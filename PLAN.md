@@ -46,6 +46,14 @@ steered toward collapse inside the horizon, and the range projection as a
 guard — screened on the static `a = 0` hole against `:damped`. It builds on
 B1's gauge sources and is independent of B2–B9.
 
+**Step I2 (added 2026-10-30) is proposed and not started**: the other
+simplification, from Erik's question of subtracting the singularity — a
+regular reference hole (I1's smoothed Kerr-Schild data) held in place by its
+own residual as a fixed source confined inside the horizon, with nothing
+clamped or driven — screened on the static `a = 0` hole, with its source at
+the hole and off it. It shares I1's smoothed background and `ΔH` and is
+otherwise independent of I1 and of B2–B9.
+
 The steps map onto `CODE.md`'s milestones G0–G6, split so that every
 step ends in a green test suite and a `CODE.md` update, and so that each
 is a brief a single agent with a fresh context can carry. The order is
@@ -1930,3 +1938,305 @@ with `checkpoint=` and `walltime=`, each study in its own remote directory.
 - **The sampled `ΔH` is static.** That is fine here. A moving hole would be
   refused, as a moving non-harmonic background with a sampled source is, and
   needs `ΔH` in closed form: a later step's.
+
+## Step I2 — A regular interior held by a fixed source (added 2026-10-30)
+
+`CODE.md`: "The interior: a pointwise damping layer" (the layer, the core and
+the projection this step does without), "Gauge and constraint damping" (the
+algebraic and the sampled source, the Gaussian `γ0`), and "Single black
+holes: recommended settings" (the `a = 0` `:damped` row).
+`SINGULARITY_HANDLING.md`: "Step 8a" (the leak per cell), "The layer against
+an inexact target (step 8c)", "The tracked analytic target (step B2)" (how
+the layer answers a wrong target), and "Single holes on the octant" (the
+baseline). Step I1 above, for the smoothed background, the frozen gauge
+correction `ΔH` and the baseline's numbers. TreeBSSN's `CODE.md`, "The
+smoothed hole".
+
+**Starts from PR #18's branch** (`eschnett-claude/binary-black-hole-setup-f5b05f`,
+tip `b97e72b`), or from `main` once it is merged, as I1 does. If I1 has landed,
+its `SmoothedKerrSchild` and `ΔH` are reused, not ported a second time;
+otherwise this step ports them to I1's specification, and the two steps may
+run in either order. Branch `claude/step-I2-held-interior`. One hole, `a = 0`,
+at rest; spin, motion and binaries are out of scope.
+
+**The question.** Erik asked on 2026-10-30 whether the singularity can be
+subtracted: the 4-metric as a known singular part `g_S` plus a regular
+remainder, only the remainder evolved, with the source terms of the singular
+part, and the remainder clamped or driven to a known state inside the
+horizon. That is two ideas:
+
+- **Evolving `δ = g − g_S`** changes what the stencils see and nothing in the
+  continuum: `∂_t δ = F(g_S + δ) − ∂_t g_S`. The code already does it with
+  `g_S = η`.
+- **Driving `δ` to zero inside** is `:damped` with the target `g_S` — B2's
+  tracked target in other variables — and carries B2's sensitivity: a target
+  `1 %` off in mass, `0.02` in velocity or a cell in center held `ℋ` just
+  outside the horizon at `7.5×`, `18×` and `16–26×` on the moving `a = 0` hole
+  on the quadrant. And `δ` is regular only where `g_S` is the hole: a center
+  off by `Δc` leaves `δ ≈ 2M Δc/r²` near it, a dipole more singular than `g`.
+
+This step tests the version that drives nothing. Take `g_S` regular — I1's
+smoothed Kerr-Schild state `u_s` — and hold it with its own residual as a
+fixed source:
+
+    ∂_t u = F_h(u) − S(x),      S = F(u_s) − ∂_t u_s .
+
+`S` vanishes identically for `r ≥ ε`, where `u_s` is Kerr-Schild with its own
+source. So `u_s` is a stationary solution of the modified system, nothing is
+singular anywhere, and outside the ball the equations are vacuum GH with no
+target. It is the turducken (Brown, Diener, Sarbach, Schnetter and Tiglio,
+2007 and 2009) with the stuffing held by a source instead of evolved, and it is
+I1's row R2 (smoothed data, `ΔH`, vacuum inside) plus `S`.
+
+- **For.**
+  - Nothing is singular. There is no core, no core rule, no `r_1`, no target,
+    no fit and no clamp.
+  - Nothing is driven. A deviation `δ = u − u_s` inside the ball propagates
+    on a regular background and is forced toward nothing. A ball off the hole
+    should therefore leave a regular `δ` in proportion to the offset, not a
+    forced mismatch in a shell eight cells from the horizon. **The conjecture
+    is that the ball tolerates a line error the layer does not**, and the
+    quadrant rows below measure it.
+  - The ball is deep. `ε = 1` against a horizon at `2` is 16 cells at `1/16`,
+    where the layer's forcing reaches `r_1 = 3/2`, 8 cells. At step 8a's
+    `0.40–0.51` e-folds per cell that is `e^{−6.4}` to `e^{−8.2}` against
+    `e^{−3.2}` to `e^{−4.1}`.
+  - `S` is a source term. The principal part, the characteristic speeds and
+    the step are unchanged.
+- **Against.**
+  - A fixed source is not conserved with respect to the metric it acts on.
+    The modified system has no Bianchi identity, so any `δ ≠ 0` inside the
+    ball generates constraint violation there, at a rate set by `δ` and the
+    ball's curvature scale `1/ε²`. Nothing bounds it but the constraint
+    damping. The linearisation about `u_s` may have modes growing at about
+    `1/ε`, which an `8 M` screen misses and a `128 M` row does not.
+  - The stuffing does not respond. A perturbation that falls in meets a rigid
+    blob, and how much of it reflects, and leaks back across 16 cells, is
+    unknown.
+  - A moving hole needs its ball to move with it, so the track or the
+    controlled line is still needed — conjecturally only to keep the ball
+    inside the horizon with its margin, not to a fraction of a cell.
+  - The smoothed data have the ring's kink at `a ≠ 0` (TreeBSSN's `CODE.md`).
+    Spin needs a smoothing in `r⁴`, a later step's.
+
+**The design**, to go into `CODE.md` under "The interior" as "A held interior
+(proposed in step I2)":
+
+1. **The reference** is `SmoothedKerrSchild` (I1's item 1), built from
+   `(α, β, γ)`: `η + 2H l⊗l` is not Lorentzian at the center. Its momentum is
+   `background_state`'s, from `∂_t g = 0`, so `∂_t h_s = 0`. The data's
+   extremes are I1's table.
+2. **The frozen gauge correction** `ΔH = −Γ[g_s] − H^{KS}(h_s)` and its
+   gradient (I1's item 2), zero for `r ≥ ε` through a branch. The data start
+   with `C_a = 0` and the exterior gauge is the baseline's. Here it has a
+   second reason: `S` is the residual at `u_s`, and without `ΔH` that is a
+   state with `|C_a|` up to `52`, about which the damping terms' linearisation
+   carries `C_a` as a coefficient.
+3. **The fixed source** `S`, 20 components, of two kinds:
+   - **Continuum (the base).** `S = F(u_s)`, from the reference's exact
+     derivatives by the nested-dual pass that samples a gauge source, with
+     `H = H^{KS}(h) + ΔH`. Its `h` rows vanish (`∂_t h_s = 0`), and its `Π`
+     rows are zero for `r ≥ ε` through a branch. It is `C²` across `ε`, since
+     the smoothed radius is `C⁴`. `u_s` is then stationary to the grid's
+     truncation error inside the ball.
+   - **Discrete.** `S = χ(r) F_h(u_s)`: the grid's own right-hand side of the
+     reference, one evaluation on the initial data, with `χ = 1` for `r ≤ ε`
+     falling `C²` to `0` at `ε + 4h`. `u_s` is then a fixed point of the
+     discrete system inside `ε`, to roundoff. **The window ends at least 8
+     cells inside the horizon.** Outside `ε`, `F_h` of Kerr-Schild is the
+     grid's truncation error, and subtracting it at the horizon would make the
+     exterior exact by construction.
+4. **No clamp, no target, no layer.** The range projection is off
+   (`bounds = nothing`) on the base. One row has I1's guard, to see whether it
+   would fire. Nothing else touches the state.
+5. **The ball's center `c`** is fixed in the screen: at the hole on the
+   octant, off it along `x` on the quadrant. `ΔH` and `S` are the reference's
+   about `c`, so both move with it. In one row `c(t)` moves, and the two are
+   refilled in pieces of `h/(4|ċ|)`, as a `:fitted` target's cache is.
+
+**Changes:**
+
+- **The smoothed background**, shared with I1.
+- **The fixed field** `Fsrc`: `ΔH_a`, `∂_c ΔH_a` and `S`, `4 + 16 + 20 = 40`
+  variables, `G = 0`, beside the algebraic source.
+  - It is sampled once on the regular reference, with no core rule (the
+    reference has no singular set). It is re-sampled when the problem is
+    rebuilt after a regrid, and per piece when `c` moves, over the blocks the
+    ball's path meets, zero elsewhere.
+  - The kernel reads it behind a seventh `Val`, and only where
+    `|x − c| < r_S`, with `r_S = ε` for the continuum kind and `ε + 4h` for
+    the discrete one. That is a branch on the position, so a point outside
+    the ball is the kernel without the field, bit for bit. On lanes, a group
+    with any lane in the ball reads it for all of them (`_anynonzero`).
+  - This settles I1's open choice (a new gauge-source kind, or `ΔH` in closed
+    form). If I1 has settled it otherwise first, follow I1.
+  - It is 40 variables at every point although it is nonzero on a few blocks:
+    about `24 GB` on the octant at `1/32` (75 M points). Price it beside the
+    state before submitting.
+- **The held interior**, an `isbits` spec (`ε`, the kind, `c` or its line,
+  the window) that `GHCase`/`hole_case` accept as `interior`. Its kernel
+  variant is `:none` plus the fixed field, with no frozen core and no `r_1`.
+  It brings:
+  - masks that cover the interior: `AllPoints` for the norms and the speed,
+    and the finder unguarded;
+  - radius checks `|c − c_hole| + r_S ≤ r_h,min − 8h` and `ε ≥ 8h`, in place of
+    `check_interior_radii`'s;
+  - the error reference `u_s` everywhere, so that the record's error inside
+    the ball is `δ`.
+- **The initial data**: `u_s`, which is `background_state` of the reference.
+- **The record**, every chunk, in one fold:
+  - shells about the hole, `[0, ε)`, `[ε, 3/2)`, `[3/2, 2)` (the band inside
+    the horizon, eight cells at `1/16`), `[2, 9/4)`, `[9/4, 3)`, `[3, 5)`,
+    `[5, 8)`, `r ≥ 8`, and the region `r ≥ 3/2` (job 568189's mask), each
+    with `ℋ`, `ℳ`, `C_a`, the error, the `h` part of the right-hand side
+    (stationarity), `min α`, `max λ(γ)` and the 6th-difference roughness;
+  - on the quadrant, the ball `|x − c| < r_S` about its own center as well;
+  - `‖δ‖_∞` in the ball, and its growth rate over the last four chunks;
+  - the finder's `M_irr`, `r_min`, and the found origin against the hole's
+    center and the ball's.
+- **Run tools**: `test/octant_runs.jl interior=held eps= held=continuum|discrete
+  dH=0|1 ball_dx= ball_v=` (the offset in finest cells along `x`, and the
+  drift), and a reader `test/held_study.jl` that prints the tables below.
+- **Tests, priced as the ground rules ask:**
+  - `S` and `ΔH` exactly zero for `r ≥ ε`, and the continuum `S`'s `h` rows
+    zero to roundoff;
+  - the modified right-hand side on `u_s` at `t = 0`: zero to roundoff inside
+    `ε` for the discrete kind, falling at order `q` inside `ε` for the
+    continuum kind (two spacings);
+  - outside `r_S`, the right-hand side `isequal` to the case's without the
+    fixed field;
+  - `C_a = 0` at `t = 0` on a small mesh, to roundoff;
+  - the radius refusals;
+  - the fixed field on SIMD lanes against the scalar kernel, to roundoff
+    (`simd_tests.jl`);
+  - a restart that refuses a changed `ε`, kind or center by name (the field
+    is rebuilt from the recipe, not stored).
+
+  The seventh `Val` is one kernel more per specialisation a test touches:
+  test it at one `q`.
+
+**The screen.** `h = 1/16` at the hole, to `8 M`, one H200 a row on Symmetry,
+with the baseline's settings: `q = 4`, `cfl = 1/2`, `ε_KO = 1/2`, the Gaussian
+`γ0`, `chunk = 1`, the finder every chunk. Two domains:
+
+- **The octant**: I1's case and mesh — Kerr-Schild `a = 0` on the reflecting
+  octant `[0, 64]³`, root brick `2³`, cubes `R = 32, 16, 8`. Its walls pin the
+  ball to the origin.
+- **The quadrant**: the same hole at the origin on `[−64, 64] × [0, 64]²`
+  (`octant = :quadrant`, `v = 0`), root brick `(4, 2, 2)`, the same cubes:
+  twice the octant's points. The ball is offset along `x`.
+
+The **base point** is `ε = 1`, `ΔH` on, the continuum `S`, the ball at the
+hole, no guard and no drivers. Each row changes one thing:
+
+| row | what it is |
+|---|---|
+| H0 | `:damped`, `r_0 = 3/4`, `r_1 = 3/2`, on the octant to `24 M`: I1's R0, whose record serves if I1 ran it on the same kernel |
+| H1 | **the base**, on the octant |
+| H2 | no `S`: the smoothed data and `ΔH`, vacuum inside (I1's R2) — what holding buys |
+| H3 | no `ΔH`: `S` absorbs the gauge mismatch (`\|C_a\|` up to 52 in the ball) |
+| H4 | the discrete `S` |
+| H5, H6 | `ε = 3/4`; `ε = 5/4` |
+| H7, H8 | `γ0` in the ball `4×` the Gaussian's; `γ0 = 0` in the ball |
+| H9 | `ε_KO` rising to `2` in the ball |
+| H10 | I1's guard, its ranges gated at `r_S`: does it fire? |
+| Q0 | `:damped` on the quadrant with H0's radii: the quadrant's own level |
+| Q1, Q2 | B2's tracked `:damped`, H0's radii, `target_dx = 1` and `4`: the layer's sensitivity at rest |
+| Q3 | the base on the quadrant |
+| Q4, Q5, Q6 | the ball `1`, `4` and `8` cells off the hole along `x` (at `8` its edge is at `3/2`, eight cells inside the horizon) |
+| Q7 | the ball drifting off the hole, `c(t) = (t/20, 0, 0)`: `0.4 M` by `8 M` |
+
+In units of the hole's mass, Q4's `0.06` is about where B3's controlled lines
+were at `6 M` (`0.03–0.05`: `0.6–1.3` cells at `1/48`, PID and PD without the
+model), and Q6's `0.5` and Q7's `0.4` are about where its holes were from the
+Newtonian seed (`0.28–0.36`).
+An offset ball starts with `C_a ≠ 0` inside it by construction (the data's
+`−Γ` about the hole against `ΔH` about `c`): Q4–Q6 are abrupt, as B2's
+`target_dx` rows are, and Q7 is gradual, as a drift is.
+
+**Cost.** About five minutes a row on the octant and ten on the quadrant at
+`8 M`, scaled from I1's `26 s/M` for the `9.4 M`-point octant; with H0 at
+`24 M` and the start-ups, about three GPU-hours. A row **passes** if it:
+
+- reaches `8 M` with every value finite;
+- has `‖δ‖_∞` in the ball levelling off or falling, or growing with an
+  e-folding time above `50 M` over `[4, 8] M` (recorded either way);
+- has `ℋ` and the error in `[2, 9/4)` within `3×` H0's on the octant or Q0's
+  on the quadrant, flat or falling from `4 M`;
+- on a centered row, keeps the found origin within a tenth of a cell of the
+  hole's.
+
+**The line's claim** holds if Q5's excess over Q3 in `[2, 9/4)` at `8 M` is
+below Q1's over Q0: the ball four cells off costs less than the layer's target
+one cell off.
+
+The failure signatures to name:
+- `δ` in the ball growing from the first chunk: the linearisation's growing
+  mode. Record its rate, and whether H7's `γ0` changes it.
+- The shell `[ε, 3/2)` or the band inside the horizon growing: a reflection
+  off the rigid stuffing.
+- The found origin moving toward an offset ball: a leak, since in the
+  continuum the exterior cannot see where the ball is.
+- `M_irr` drifting.
+
+**Promotion.** At most three passing octant rows go to `1/24` and `1/32` at
+`24 M` (about 45 minutes and 2.2 hours a row, as I1's). The best of them goes
+to `128 M` at `1/16` on `ks-octant`'s `[0, 128]³` mesh against job 568189
+(`ℋ = 7.24·10⁻⁶`, the error `5.56·10⁻⁶`, both over `r ≥ 3/2`): that row
+decides a slow growth. If the line's claim holds, Q5 and Q7 go to `24 M` at
+`1/16` and `1/24`. Long rows run with `checkpoint=` and `walltime=`, each study
+in its own remote directory.
+
+**Accept:**
+
+- The design in `CODE.md` marked (proposed in step I2). `S` and `ΔH` zero
+  outside `ε`, `C_a = 0` and the residual at `t = 0` confirmed on the grid,
+  **(measured in step I2)**.
+- H0 reproduces the baseline at `24 M` and `1/16` (`ℋ [2, 9/4) =
+  2.42·10⁻⁵`, the error there `1.08·10⁻⁵`) to two digits.
+- Every row with its outcome, its records and its failure signature where it
+  failed, in `SINGULARITY_HANDLING.md` under "A held interior (step I2)". The
+  quadrant rows against Q0–Q2, and the line's claim stated with its numbers.
+- For each promoted row:
+  - the order outside the horizon;
+  - `ℋ` and the error per shell against `:damped` at each `h` (`ℋ [2, 9/4)`
+    `2.42·10⁻⁵`, `1.46·10⁻⁶`, `4.30·10⁻⁷` at `1/16`, `1/24`, `1/32`);
+  - `dM_irr/dt` against `:damped`'s `2.09·10⁻⁸`, `4.05·10⁻⁹`, `1.27·10⁻⁹`;
+  - `‖δ‖_∞` in the ball and its growth;
+  - the `128 M` row's stationarity.
+- A recommendation:
+  - **if a row holds:** what it would retire for a single hole (the core and
+    its rule, the paste, the layer's profiles, the target and its rate, the
+    fit and its cache) and what it would not (the track or the line, which
+    would only have to keep the ball inside the horizon with its margin);
+    then the order of the next steps — a moving hole (a boosted smoothed
+    reference, with `S` and `ΔH` refilled per piece or in closed form) against
+    B2's tracked target on the quadrant at `v = 1/5`, spin (a smoothing in
+    `r⁴`), and B3's pair with each ball on its controlled line;
+  - **if none holds:** what failed, where and when, and whether I1's lapse
+    steering or a slow anchor would be the cure.
+- The suite green at one and four threads.
+
+**Sharp edges for step I2:**
+
+- **The discrete source must stop inside the horizon** (item 3). Outside `ε`
+  it is the grid's truncation error of Kerr-Schild; carried to the horizon it
+  would make `ℋ` there look better than the method is.
+- **The constraints inside the ball are not an error.** With `δ ≠ 0` the fixed
+  source is not conserved, and `ℋ`, `ℳ` and `C_a` in `[0, r_S)` measure that.
+  Read `δ` there, and the constraints outside `r_S`.
+- **`ΔH` and `S` are the reference's, about `c`.** Moving one without the
+  other is a different gauge in the ball; an offset row moves both.
+- **The octant's walls pin the ball to the origin.** Offsets go on the
+  quadrant, along `x`. A refined quadrant is not the octant's mirror image
+  (vertex centering), so compare the quadrant rows with Q0–Q3, not with the
+  octant rows.
+- **The exterior gauge must stay the baseline's**, `H^{KS}(h)` algebraic
+  outside the ball, as in I1. The sampled `−Γ` of the smoothed metric is the
+  same on the data and not off them.
+- **An `8 M` screen cannot see a slow growth.** A mode that e-folds in `20 M`
+  is a factor `1.5` in the screen and `600` by `128 M`. Record the rate, not
+  only the pass.
+- **A moving ball's refill is a nested-dual sample per piece** over the
+  blocks its path meets. Measure what it costs in Q7 before proposing it for
+  a moving hole.
