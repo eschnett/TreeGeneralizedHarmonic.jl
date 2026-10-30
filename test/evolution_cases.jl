@@ -535,3 +535,51 @@ end
 
 Base.nameof(m::CurvatureTarget) =
     "E3 target: $(nameof(m.background)) with h_tt + $(m.A) (r − $(m.r_1))² χ(r)"
+
+"""
+    held_fixture(T = Float64; N, kind = :continuum, correction = true, held = true,
+                 simd_width = nothing, center = nothing, halfwidth = 2)
+
+Step I2's held interior on the reflecting octant `[0, halfwidth]³`, one root block
+of `N³` points (`h = halfwidth/N`): the smoothed Kerr-Schild hole at `ε = 1`, the
+algebraic source, `q = 4`, the ball (a `HeldInterior` of `kind`, with or without
+`ΔH`) about `center` or the hole — or, with `held = false`, the same case without
+the fixed field. Returns `(case, U, p, u)` with `u` the smoothed data, the
+initial state, gathered.
+"""
+function held_fixture(::Type{T}=Float64; N, kind=:continuum, correction=true, held=true,
+                      simd_width=nothing, center=nothing, halfwidth=2) where {T}
+    int = held ? HeldInterior(T; kind=kind, correction=correction, center=center) :
+          nothing
+    case = kerr_schild_case(T; smoothing=1, halfwidth=halfwidth, chunk=T(1 // 8),
+                            octant=:reflecting, gauge_source=:algebraic, interior=int)
+    forest = gh_forest(T, case; N=N, roots=1)
+    U = FieldSet{T}(forest, 20; G=3, centering=vertexcentered(3),
+                    parity=state_parity(forest), rotation=state_rotation(forest))
+    sched = GhostSchedule(U, Operators(prolongation=6, restriction=6))
+    fill_exact!(U, case, zero(T))
+    u = statevector(U)
+    gather!(u, U)
+    p = GHProblem(U, sched, case; q=4, simd_width=simd_width)
+    return (case=case, U=U, p=p, u=u)
+end
+
+# The largest `|du|` over `(variables, points)` at the owned points of `U` whose
+# radius about the origin is in `[lo, hi)`, of the array `D = statearray(du, U)`
+# (or of any array of that layout, the `diag` set's slots `vars`).
+function held_band_max(D, U, lo, hi; vars=1:20)
+    T = eltype(D)
+    origins = block_origins(U.forest, T)
+    spacings = block_spacings(U.forest, T)
+    N = U.forest.N
+    m = zero(T)
+    for b in 1:nblocks(U), k in 1:N, j in 1:N, i in 1:N
+        x = TreeGeneralizedHarmonic.point_position(origins, spacings, b, (i, j, k))
+        r = sqrt(x[1]^2 + x[2]^2 + x[3]^2)
+        lo ≤ r < hi || continue
+        for v in vars
+            m = max(m, abs(D[i, j, k, v, b]))
+        end
+    end
+    return m
+end

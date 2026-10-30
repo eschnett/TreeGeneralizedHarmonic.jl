@@ -200,6 +200,12 @@ export discrete_gradient_momentum!
 
 # Checkpoint and restart (2026-10-01, on TreeAMR 0.1.4's M9a)
 export latest_checkpoint
+# Step I2: a held interior — the smoothed hole (step I1's, ported), the interior
+# that holds it, its fixed field and its record.
+export SmoothedKerrSchild, smoothed_radius, smoothing_radius
+export HeldInterior, HeldSource, held_kind, held_radius, held_reference, held_bounds
+export held_state_derivatives, held_tuple, held_source, fill_held!, held_refill!
+export held_moving, held_source_term, BallDamping, held_aux, held_diagnostics!
 
 # SimWatch status files (2026-10-02)
 export SimWatchWriter, simwatch_update!, simwatch_finish!, simwatch_document,
@@ -252,6 +258,9 @@ include("fit.jl")
 # before `driver.jl`, which writes and reads it (added 2026-10-01).
 include("checkpoint.jl")
 include("driver.jl")
+# Step I2: a held interior — the smoothed hole held by its own residual as a
+# fixed source inside the horizon. After `driver.jl`, whose methods it extends.
+include("held.jl")
 # SimWatch status files (2026-10-02): host-side, for run scripts.
 include("simwatch.jl")
 

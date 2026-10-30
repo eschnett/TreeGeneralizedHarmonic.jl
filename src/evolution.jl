@@ -258,7 +258,7 @@ whether or not inlining is forced.
     a_div = α / sqrtγ
 
     # (2) `∂ₜh`, complete: the advection, the momentum and the dissipation.
-    ∂ₜh = SVector{NC,T}(@ntuple 10 v ->
+    ∂ₜh0 = SVector{NC,T}(@ntuple 10 v ->
         _dth(work, var + (v - 1) * sv, st, εh, β, a_div, ∂h[1][v], ∂h[2][v], ∂h[3][v],
              Πv[v], wD, Val(DISS)))
 
@@ -266,8 +266,12 @@ whether or not inlining is forced.
     #     read at the owned point (`Hsrc` has no ghosts to read) or, for the
     #     algebraic source, evaluated from the state and the `∂g` just formed
     #     (added 2026-10-02), at the point's position and time (step B1).
-    Hl, dHl = gauge_source(T, Hwork, inner, b, Val(HASH), x, t, hv, ∂ₜh, ∂h)
-    msrc = gh_node_source_lean(g4, gu4, α, sqrtγ, ∂ₜh, ∂h, Hl, dHl, γ0, γ2)
+    Hl, dHl = gauge_source(T, Hwork, inner, b, Val(HASH), x, t, hv, ∂ₜh0, ∂h)
+    msrc0 = gh_node_source_lean(g4, gu4, α, sqrtγ, ∂ₜh0, ∂h, Hl, dHl, γ0, γ2)
+    # The held interior's fixed source (step I2): `∂ₜh − S_h` and `msrc − S_Π`
+    # inside its ball, after the source has read `∂ₜh`; for every other kind, and
+    # outside the ball, the same two objects ([`held_source_term`](@ref)).
+    ∂ₜh, msrc = held_source_term(T, Hwork, inner, b, Val(HASH), x, ∂ₜh0, msrc0)
 
     # (4) the coefficients of the Π components.
     A = _scale(α * sqrtγ, γu)                     # A^{jk} = α√γ γ^{jk}
@@ -465,8 +469,17 @@ no lanes for) or for each point of a group of `W` that straddles the hole's laye
         # closure, so a device compiles it without calls whether or not the
         # backend forces inlining (`CODE.md`, "The right-hand side on an H200").
         o, sd = state_offset(du, I)
-        gh_rhs_store!(du, o, sd, T, work, Hwork, inner, b, x, t, var, st, sv, inv_h,
-                      γ0, γ2, εh, Val(q), Val(HASH), Val(DISS))
+        if HASH === :held && !_in_held_ball(T, Hwork[3], x)
+            # A held interior's point outside its ball (step I2): the
+            # `:algebraic` kernel's call with the closed form alone, the same
+            # function with the same arguments, so that the point is the case's
+            # without the fixed field, value for value.
+            gh_rhs_store!(du, o, sd, T, work, Hwork[1], inner, b, x, t, var, st, sv,
+                          inv_h, γ0, γ2, εh, Val(q), Val(:algebraic), Val(DISS))
+        else
+            gh_rhs_store!(du, o, sd, T, work, Hwork, inner, b, x, t, var, st, sv, inv_h,
+                          γ0, γ2, εh, Val(q), Val(HASH), Val(DISS))
+        end
     else
         # The one hole that acts here (step B3): for several holes the hole
         # deepest in its own layer — `CODE.md`'s composition, `w = min w_A`,
@@ -720,7 +733,12 @@ speed check read it.
     # the position (added in step B1); unused, and dropped, for every other.
     xv = (Vec(ntuple(l -> xs[l][1], Val(W))), Vec(ntuple(l -> xs[l][2], Val(W))),
           Vec(ntuple(l -> xs[l][3], Val(W))))
-    if INT === :none
+    if INT === :none && HASH === :held && !_in_held_ball(V, Hl[3], xv)
+        # A held interior's group with no lane in its ball (step I2): the
+        # `:algebraic` kernel's call, as the scalar code's outside the ball.
+        gh_rhs_store!(dl, o, sd, V, wl, Hl[1], inner, b, xv, t, var, st, sv, inv_h, γ0,
+                      V(γ2), εh, Val(q), Val(:algebraic), Val(DISS))
+    elseif INT === :none
         gh_rhs_store!(dl, o, sd, V, wl, Hl, inner, b, xv, t, var, st, sv, inv_h, γ0,
                       V(γ2), εh, Val(q), Val(HASH), Val(DISS))
     elseif all(ntuple(l -> outside_all(interior, t, xs[l]), Val(W)))
@@ -1057,9 +1075,16 @@ function GHProblem(U::FieldSet{T,3}, schedule, case::GHCase{T}; q::Integer,
     # where the case carries one (added 2026-10-02) — it is then the kernel
     # argument itself, in place of the sampled `Hsrc` array — and the sample
     # otherwise.
-    HASH = case.gauge !== nothing ? :algebraic : !isharmonic(case.background)
+    # A held interior (step I2) is the closed form beside the fixed field — `ΔH`,
+    # its gradient and `S`, sampled once — `Val(:held)`: the kernel argument is
+    # the closed form, the field and the ball ([`HeldSource`](@ref)).
+    held = interior isa HeldInterior
+    HASH = held ? :held :
+           case.gauge !== nothing ? :algebraic : !isharmonic(case.background)
     Hsrc = if HASH === :algebraic
         case.gauge
+    elseif HASH === :held
+        held_source(case, interior, U, t)
     elseif HASH
         fs = FieldSet{T}(U.forest, 2NC; G=0, centering=U.centering,
                          parity=even_parity(U.forest, 2NC),
@@ -1099,14 +1124,18 @@ function GHProblem(U::FieldSet{T,3}, schedule, case::GHCase{T}; q::Integer,
     # asks for another — `simd_width = 1` is the scalar kernel.
     W = simd_width === nothing ? default_simd_width(T, backend, U.forest.N) :
         check_simd_width(simd_width, T, backend, U.forest.N)
-    return GHProblem{T,U.G,Int(q),HASH,DISS,INT,W,typeof(U),typeof(schedule),
-                     typeof(Hsrc),typeof(diag),typeof(origins),
-                     typeof(spacings),typeof(case),typeof(interior),
-                     typeof(accounting),typeof(target),typeof(fits)}(
+    p = GHProblem{T,U.G,Int(q),HASH,DISS,INT,W,typeof(U),typeof(schedule),
+                  typeof(Hsrc),typeof(diag),typeof(origins),
+                  typeof(spacings),typeof(case),typeof(interior),
+                  typeof(accounting),typeof(target),typeof(fits)}(
         U, schedule, Hsrc, diag, origins, spacings, case, interior,
         accounting, target, fits, T(t_target), target_rate, T(trail),
         target_exact, hasdirichlet, Val(U.G),
         Val(Int(q)), Val(HASH), Val(DISS), Val(INT), Val(W))
+    # The discrete kind's `S` is one right-hand side of the reference, which needs
+    # the problem (step I2).
+    held && held_kind(interior) === :discrete && held_discrete!(p, interior, t)
+    return p
 end
 
 """

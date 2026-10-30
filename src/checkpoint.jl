@@ -404,6 +404,16 @@ function run_recipe(::Type{T}, case::GHCase; q, ops, chunk, cfl, adapt, adm_ever
     seam = seam_dims(case) === nothing ? (;) : (; rotating=case.rotating)
     # The holes (step B3), only where there are any, for the same reason.
     holes = case.holes === nothing ? (;) : (; holes=repr(case.holes))
+    # A held interior (step I2), only where there is one: its fixed field is
+    # rebuilt from these at every problem, not stored, so a restart that changed
+    # one would hold another reference — refused by name.
+    hi = case.interior
+    held = !(hi isa HeldInterior) ? (;) :
+           (; held_eps=plain_reals(T(hi.ε)), held_kind=held_kind(hi),
+            held_correction=hi.correction,
+            held_center=plain_reals(collect(T, hi.center.c0)),
+            held_velocity=plain_reals(collect(T, hi.center.v)),
+            held_window=hi.window)
     return (; float_type=type_name(T), q=Int(q),
             ops=(; family=Symbol(ops.family), prolongation=Int(ops.prolongation),
                  restriction=Int(ops.restriction)),
@@ -414,7 +424,7 @@ function run_recipe(::Type{T}, case::GHCase; q, ops, chunk, cfl, adapt, adm_ever
             epsilon_KO=repr(case.ε_KO), gamma0=repr(case.γ0),
             gamma2=r(case.γ2), center=repr(case.center), interior=repr(case.interior),
             horizon=repr(case.horizon), bounds=repr(case.bounds),
-            gauge=repr(case.gauge), holes...,
+            gauge=repr(case.gauge), holes..., held...,
             chunk=r(chunk), cfl=r(cfl), adapt=Bool(adapt), adm_every=Int(adm_every),
             rho_max_factor=r(ρ_max_factor), rho_max_fixed=r(ρ_max_fixed),
             fit_initial_cont=Int(fit_initial_cont),

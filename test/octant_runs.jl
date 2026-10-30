@@ -159,6 +159,26 @@
 #                                   CSV then ends with the track's and the source
 #                                   line's center and velocity along the motion
 #                                   axis and the line's acceleration
+#   interior=held                   (added in step I2) the held interior: the smoothed
+#                                   Kerr-Schild hole (`smooth=`, its radius ε, the
+#                                   ball's) held by its own residual as a fixed
+#                                   source inside the ball, nothing clamped or
+#                                   driven; no r_0, r_1, rho, margin
+#   smooth=1                        interior=held: the smoothing radius ε, in M (the
+#                                   brief's `eps=`; `eps` is ε_KO here)
+#   held=continuum|discrete|none    the fixed source S: F(u_s) exactly, the grid's
+#                                   own χ F_h(u_s) (window 4 cells), or none
+#   dH=1                            the frozen gauge correction ΔH (0: off, S absorbs
+#                                   the gauge mismatch)
+#   ball_dx=0 ball_v=0              the ball's center along x at t = 0 in finest
+#                                   cells, and its velocity along x (quadrant only)
+#   gamma0_ball= eps_in=            γ0 in the ball times this factor (the Gaussian's
+#                                   elsewhere), and ε_KO rising to this in the ball;
+#                                   both blended C² from ε to 3/2
+#   guard=0                         I1's guard (α ∈ [10⁻³, 2], λ(γ) ∈ [10⁻³, 10³],
+#                                   |β| ≤ 3, 100/M), gated at r_S about the ball
+#   monitor=1                       the per-shell stationarity, lapse, λ(γ) and
+#                                   roughness columns (default: on for held only)
 #   margin=8                        cells from the horizon to the layer's outer edge
 #                                   (:damped: the check on r_1; :fitted: the offset)
 #   n_L=0 lmax_fit=8                :fitted only: the ramp in cells (0: step 8c's
@@ -384,8 +404,13 @@ case = if hole
     motion = quadrant || bitant ? (v=v_hole, x0=x0_hole) :
              rquadrant ? (v=v_hole, x0=x0_hole, axis=3) : (;)
     interior_kind = opt("interior", "damped")
-    interior_kind in ("damped", "fitted", "tracked") ||
-        error("interior is damped, fitted or tracked, got $interior_kind")
+    interior_kind in ("damped", "fitted", "tracked", "held") ||
+        error("interior is damped, fitted, tracked or held, got $interior_kind")
+    interior_kind == "held" || !any(k -> haskey(OPTIONS, k),
+                                    ("smooth", "held", "dH", "ball_dx", "ball_v",
+                                     "gamma0_ball", "eps_in", "guard")) ||
+        error("smooth=, held=, dH=, ball_dx=, ball_v=, gamma0_ball=, eps_in= and " *
+              "guard= are the held interior's (interior = held)")
     interior_kind == "tracked" || !any(k -> haskey(OPTIONS, k),
                                        ("prediction", "find_interval", "target_mass",
                                         "target_dv", "target_dx", "seed_dv", "feed",
@@ -393,7 +418,43 @@ case = if hole
         error("prediction=, find_interval=, target_mass=, target_dv=, target_dx=, " *
               "seed_dv=, feed= and control_time= are the tracked analytic target's " *
               "(interior = tracked)")
-    build_case(gs) = if interior_kind == "fitted"
+    build_case(gs) = if interior_kind == "held"
+        # The held interior (added in step I2): the smoothed hole about the origin,
+        # its ball about `(ball_dx h, 0, 0)` moving at `ball_v` along x, and the
+        # screen's drivers inside the ball, blended from ε to 3/2.
+        any(k -> haskey(OPTIONS, k), ("r_0", "r_1", "rho", "margin", "variant")) &&
+            error("r_0=, r_1=, rho=, margin= and variant= are a layer's; the held " *
+                  "interior has none")
+        iszero(a_spin) || error("the held interior is the smoothed a = 0 hole")
+        hfine = T(L) / (roots * N) / 2^length(radii)
+        εs = T(rat(opt("smooth", "1")))
+        dxb = T(rat(opt("ball_dx", "0"))) * hfine
+        vb = T(rat(opt("ball_v", "0")))
+        (iszero(dxb) && iszero(vb)) || quadrant ||
+            error("ball_dx= and ball_v= move the ball off the hole along x, which " *
+                  "only octant = quadrant maps onto itself")
+        cb = (dxb, zero(T), zero(T))
+        kind = Symbol(opt("held", "continuum"))
+        int = HeldInterior(T; kind=kind, correction=opt("dH", "1") in ("1", "true"),
+                           center=iszero(dxb) && iszero(vb) ? nothing : cb,
+                           velocity=(vb, zero(T), zero(T)))
+        εko = haskey(OPTIONS, "eps_in") ?
+              HorizonDissipation(T; ε_out=T(ε_KO), ε_in=T(rat(OPTIONS["eps_in"])),
+                                 r_1=εs, r_h=T(3 // 2), center=(0, 0, 0)) : ε_KO
+        g0 = haskey(OPTIONS, "gamma0_ball") ?
+             BallDamping(GaussianDamping(T; near=1, far=T(1 // 10), width=3,
+                                         center=(0, 0, 0));
+                         center=cb, r_in=εs, r_out=T(3 // 2),
+                         factor=T(rat(OPTIONS["gamma0_ball"]))) : nothing
+        # The guard's gate at the ball's reach, r_S (the discrete kind's window of
+        # four cells at the finest spacing, where the ball lives).
+        r_S = kind === :discrete ? εs + 4 * hfine : εs
+        bd = opt("guard", "0") in ("1", "true") ? held_bounds(T; r_gate=r_S, M=1) :
+             nothing
+        kerr_schild_case(T; smoothing=εs, halfwidth=L, chunk=chunk, ε_KO=εko, γ0=g0,
+                         γ2=γ2, octant=Symbol(symmetry), motion..., gauge_source=gs,
+                         interior=int, horizon=finder, bounds=bd)
+    elseif interior_kind == "fitted"
         m = parse(Int, opt("margin", "8"))
         spec = FittedSpec(T; variant=Symbol(opt("variant", "fitted")), margin=m,
                           n_L=parse(Int, opt("n_L", "0")), lmax_shape=4,
@@ -518,6 +579,12 @@ hole && isrank0 && @printf("        hole: a = %s, %s, gauge source %s\n", a_spin
                 "$(Tuple(case.interior.velocity_offset)), center + " *
                 "$(Tuple(case.interior.center_offset)), seed velocity + " *
                 "$(Tuple(case.interior.seed_velocity_offset))" :
+                case.interior isa HeldInterior ?
+                "held interior (step I2), ε = $(case.interior.ε), S " *
+                "$(held_kind(case.interior)), ΔH $(case.interior.correction ? "on" : "off"), " *
+                "ball at $(Tuple(case.interior.center.c0)) moving at " *
+                "$(Tuple(case.interior.center.v)), guard " *
+                "$(case.bounds === nothing ? "off" : "at r_gate = $(case.bounds.r_gate)")" :
                 "damped layer, r_0 = $(case.interior.r_0), r_1 = $(case.interior.r_1)",
                 case.gauge === nothing ? "sampled" :
                 case.gauge isa RolledGaugeSource ?
@@ -550,7 +617,13 @@ hole && push!(cols, "err_l2_bnd")
 shell_r = !hole ? T[] : haskey(OPTIONS, "shells") ?
           [T(rat(x)) for x in split(OPTIONS["shells"], ',')] :
           vcat([r_equator], T[9 // 4, 3, 5, 8])
-shell_names = hole ? vcat(["in"], [@sprintf("r%g", r) for r in shell_r]) : String[]
+# A held interior (added in step I2) has no layer: its shells start at the
+# center, `[0, ε)` (the ball), `[ε, 3/2)` (`in1`) and `[3/2, r_h)` (`in`, the
+# baseline's band inside the horizon).
+held_run = hole && case.interior isa HeldInterior
+shell_names = !hole ? String[] :
+              vcat(held_run ? ["ball", "in1"] : String[], ["in"],
+                   [@sprintf("r%g", r) for r in shell_r])
 for nm in shell_names, c in ("ham_l2", "ham_linf", "mom_l2", "gauge_l2", "err_l2", "err_linf")
     push!(cols, "$(c)_$nm")
 end
@@ -587,7 +660,26 @@ function target_norms(p, u, t)
                 TG.target_work(p.target), p.t_target, p.valG)
     return TG._error_rows(TG.diag_norms(p, TG.DIAG_MASK:TG.DIAG_DRIFT))
 end
+# The held interior's columns (added in step I2): the region `r ≥ 3/2` about the
+# hole (job 568189's mask); the ball `|x − c| < r_S` about its own center —
+# `ℋ`, `C_a`, `‖δ‖` — and `‖δ‖_∞`'s e-folding rate over the last four chunks;
+# the finder's numbers and the found origin against the hole's and the ball's
+# centers; the guard's hits; the field's refills; and, per shell, the monitor's
+# stationarity, least lapse, largest `λ(γ)` and roughness.
+monitor_on = hole && opt("monitor", held_run ? "1" : "0") in ("1", "true")
+held_run && append!(cols, ["ham_l2_out", "ham_linf_out", "err_l2_out", "err_linf_out",
+                           "gauge_l2_out", "ham_l2_bc", "gauge_l2_bc", "gauge_linf_bc",
+                           "err_l2_bc", "delta_linf", "delta_rate", "ball_x", "ball_r_S",
+                           "hz_ok", "hz_M_irr", "hz_r_min", "hz_ox", "hz_oy", "hz_oz",
+                           "hz_off_hole", "hz_off_ball", "bounds_hits", "bounds_r_max",
+                           "refills", "refill_s"])
+monitor_on && for nm in shell_names, c in ("stat_l2", "stat_linf", "amin", "lmax", "rough")
+    push!(cols, "$(c)_$nm")
+end
 isrank0 && !isfile(csvpath) && open(io -> println(io, join(cols, ',')), csvpath, "w")
+delta_hist = Tuple{Float64,Float64}[]
+held_aux_ref = Ref{Any}(nothing)
+held_du_ref = Ref{Any}(nothing)
 
 # `mom` and `gauge` are reported as the largest component's norm: the
 # components are related by the octant's symmetry, and one number per family
@@ -743,7 +835,7 @@ t_wall0 = time()
 # overall error and of the horizon's `M_irr` and `J`, each named like the key
 # it tracks. A restart refills the window from the CSV, which lacks the
 # horizon's numbers (`records.csv` is written at the end).
-eq_shell = hole ? shell_names[2] : ""
+eq_shell = hole ? shell_names[findfirst(==("in"), shell_names) + 1] : ""
 history_csv = vcat(["constraints.ham_l2" => "ham_l2", "constraints.mom_l2" => "mom_l2",
                     "constraints.gauge_l2" => "gauge_l2"],
                    hole ? ["shells.$eq_shell.ham_l2" => "ham_l2_$eq_shell",
@@ -817,9 +909,21 @@ if hole
         setup["gauge"] = "Kerr-Schild"
     end
     setup["shell_center"] = shell_track ? "track" : "analytic"
-    case.interior isa FittedSpec ? (setup["margin_cells"] = case.interior.margin) :
-                                   (setup["r_0"] = Float64(case.interior.r_0);
-                                    setup["r_1"] = Float64(case.interior.r_1))
+    if case.interior isa HeldInterior
+        hi = case.interior
+        setup["interior"] = "held"
+        setup["held"] = Dict{String,Any}("eps" => Float64(hi.ε),
+                                         "kind" => string(held_kind(hi)),
+                                         "correction" => hi.correction,
+                                         "center" => Float64.(collect(hi.center.c0)),
+                                         "velocity" => Float64.(collect(hi.center.v)),
+                                         "guard" => case.bounds !== nothing)
+    elseif case.interior isa FittedSpec
+        setup["margin_cells"] = case.interior.margin
+    else
+        setup["r_0"] = Float64(case.interior.r_0)
+        setup["r_1"] = Float64(case.interior.r_1)
+    end
     case.interior isa FittedSpec &&
         (setup["variant"] = string(TreeGeneralizedHarmonic.interior_variant(case.interior)))
     setup["points"] = sum(last, points_by_level)
@@ -902,10 +1006,14 @@ function observe(p, t, u, rec)
           SVector{3,T}(rec.track_center) :
           SVector{3,T}(center_at(case.center, T(t)))
     edges = if hole
-        r_in = case.interior isa FittedSpec ?
-               shell_r[1] - case.interior.margin * minimum_spacing(T, p.U.forest) :
-               case.interior.r_1
-        vcat([r_in], shell_r, [T(Inf)])
+        if held_run
+            vcat(T[0, case.interior.ε, 3 // 2], shell_r, [T(Inf)])
+        else
+            r_in = case.interior isa FittedSpec ?
+                   shell_r[1] - case.interior.margin * minimum_spacing(T, p.U.forest) :
+                   case.interior.r_1
+            vcat([r_in], shell_r, [T(Inf)])
+        end
     else
         T[]
     end
@@ -1028,6 +1136,53 @@ function observe(p, t, u, rec)
                            get_ax(rec.source_center), get_ax(rec.source_velocity),
                            get_ax(rec.source_acceleration), tn.err_l2, tn.residual)
     end
+    # The held interior's columns (added in step I2).
+    held_note = ""
+    if held_run
+        # `r ≥ 3/2` about the hole: the shells from the third (`edges[3] = 3/2`).
+        no = binnorms(foldl(TreeAMR.combine, rf.shell[3:nshell]))
+        # The ball about its own center, `|x − c| < r_S`, the field's reach.
+        hs = p.Hsrc
+        cb = SVector{3,T}(hs.ball[1], hs.ball[2], hs.ball[3])
+        rb = row_fold(p, cb, ((zero(T), T(hs.ball[4])),), dir, Val(nlev), Val(1), Val(0))
+        nb = binnorms(rb.shell[1])
+        push!(delta_hist, (Float64(t), Float64(nb.err_linf)))
+        δrate = if length(delta_hist) ≥ 5 && delta_hist[end][2] > 0 && delta_hist[end - 4][2] > 0
+            (log(delta_hist[end][2]) - log(delta_hist[end - 4][2])) /
+            (delta_hist[end][1] - delta_hist[end - 4][1])
+        else
+            NaN
+        end
+        o = rec.origin
+        ch = center_at(case.center, T(t))
+        off(c) = o === nothing ? NaN : sqrt(sum(abs2, SVector{3,Float64}(o) - SVector{3,Float64}(c)))
+        append!(row, (no.ham_l2, no.ham_linf, no.err_l2, no.err_linf, gauge2(no),
+                      nb.ham_l2, gauge2(nb), gauge∞(nb), nb.err_l2, nb.err_linf, δrate,
+                      Float64(cb[1]), Float64(hs.ball[4]),
+                      rec.horizon_success === nothing ? NaN : Float64(rec.horizon_success),
+                      something(rec.M_irr, NaN), something(rec.r_min, NaN),
+                      (o === nothing ? (NaN, NaN, NaN) : Float64.(Tuple(o)))...,
+                      off(ch), off(cb), something(rec.bounds_hits, NaN),
+                      something(rec.bounds_r_max, NaN), hs.refills, hs.refill_seconds))
+        held_note = @sprintf("   r≥3/2 ℋ %.3e err %.3e  ball ℋ %.3e C %.3e δ∞ %.3e (rate %.3g/M)  hz %s M_irr %.9f r_min %.6f off %.2e",
+                             no.ham_l2, no.err_l2, nb.ham_l2, gauge2(nb), nb.err_linf, δrate,
+                             string(rec.horizon_success), something(rec.M_irr, NaN),
+                             something(rec.r_min, NaN), off(ch))
+    end
+    if monitor_on
+        aux = held_aux_ref[]
+        (aux === nothing || aux.forest !== p.U.forest) &&
+            (aux = held_aux_ref[] = held_aux(p))
+        du = held_du_ref[]
+        (du === nothing || length(du) != length(u)) && (du = held_du_ref[] = similar(u))
+        mrows = held_diagnostics!(aux, du, p, u, T(t); edges=edges, center=c_t)
+        for m in mrows
+            append!(row, (m.stat_l2, m.stat_linf, m.α_min, m.λ_max, m.rough))
+        end
+        held_run && (held_note *= @sprintf("   ball stat %.3e α_min %.4f λ_max %.3f rough %.3e",
+                                           mrows[1].stat_l2, mrows[1].α_min, mrows[1].λ_max,
+                                           mrows[1].rough))
+    end
     isrank0 && open(csvpath, "a") do io
         println(io, join((x isa Real ? @sprintf("%.10g", x) : string(x) for x in row), ','))
     end
@@ -1048,6 +1203,7 @@ function observe(p, t, u, rec)
         @printf("  M_irr %.6f (%.6f)  J_z %.6f (%s)", something(rec.M_irr, NaN),
                 M_irr_kerr, hz_J, a_spin)
     isrank0 && print(fed_note)
+    isrank0 && print(held_note)
     isrank0 && println()
     flush(stdout)
 
@@ -1083,7 +1239,7 @@ function observe(p, t, u, rec)
     rec.bounds_hits === nothing || (extra["bounds_hits"] = rec.bounds_hits)
     msg = if hole
         @sprintf("t = %.1f M: ℋ %.2e just outside the horizon, %.2e overall; M_irr − Kerr's = %s, J − a = %s",
-                 t, extra["shells"][shell_names[2]]["ham_l2"], pts.ham_l2,
+                 t, extra["shells"][eq_shell]["ham_l2"], pts.ham_l2,
                  rec.M_irr === nothing ? "—" : @sprintf("%+.2e", rec.M_irr - M_irr_kerr),
                  rec.J === nothing ? "—" :
                  @sprintf("%+.2e", (rquadrant || bitant ? hz_J : rec.J) - a_spin)) *
@@ -1139,7 +1295,7 @@ restarting = get(ckw, :restart_file, nothing) !== nothing
 # at the corner is not of definite parity (see `add_noise!`). The default
 # `r_core` of a `:fitted` hole is the horizon's least radius less `5/4` (`3/4`
 # at `a = 0`, as before).
-core² = !hole ? zero(T) : case.interior isa FittedSpec ?
+core² = !hole || case.interior isa HeldInterior ? zero(T) : case.interior isa FittedSpec ?
         (haskey(OPTIONS, "r_core") ? T(rat(OPTIONS["r_core"])) :
          r_hmin - 5 // 4)^2 : case.interior.r_0^2
 fitkw = if hole && case.interior isa FittedSpec

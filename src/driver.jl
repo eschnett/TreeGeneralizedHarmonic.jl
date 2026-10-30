@@ -558,8 +558,9 @@ function evolve!(::Type{T}, case::GHCase{T}; forest=nothing, q::Integer, ops,
     # was given, a fixed rate if one was, and otherwise the default — read
     # from the hole's mass, and only where there is a hole, since a case
     # without an interior has neither a mass nor a layer to relax.
+    # A held interior (step I2) has no layer and no rate either.
     ρ_max_default = ρ_max_factor === nothing && ρ_max_fixed === nothing &&
-                    case.interior !== nothing
+                    case.interior !== nothing && !(case.interior isa HeldInterior)
     ρ_max_factor = ρ_max_factor === nothing ? nothing : T(ρ_max_factor)
     # The rates as given, for the recipe: what the caller said, before the
     # default is resolved from the hole.
@@ -1427,7 +1428,7 @@ function evolve!(::Type{T}, case::GHCase{T}; forest=nothing, q::Integer, ops,
                bounds_r_max=bh.r_max, val..., trk..., cad..., fr...,
                nblocks=nleaves(mesh), levels=forest_levels(mesh),
                h=R(minimum_spacing(T, mesh)),
-               finite=nonfinite == 0)
+               finite=nonfinite == 0, held_rows(p)...)
         # Several holes (step B3; `CODE.md`, "The record"): each hole's rows, and
         # the pair's separation and orbital phase — the angle of `c_2 − c_1` in
         # the plane `z = 0` — from the tracks.
@@ -1496,7 +1497,12 @@ function evolve!(::Type{T}, case::GHCase{T}; forest=nothing, q::Integer, ops,
     # number of `0.20003` against `0.2`. A 1 % margin costs 1 % of the steps.
     # Several holes move whatever their initial velocities: a pair from rest
     # accelerates (step B3).
-    moving = binary || sum(abs2, case.center.v) > 0
+    # **And a held interior (step I2, after step I1's layer-free one)** evolves
+    # its interior's speeds with the equations: no layer holds them, and a ball
+    # whose deviation grows raises them chunk by chunk (proposed in step I2: the
+    # same sizing, so that the recheck reads a growth beyond the previous
+    # chunk's, not every growth).
+    moving = binary || sum(abs2, case.center.v) > 0 || case.interior isa HeldInterior
     growth = saved === nothing ? one(T) : from_plain(T, saved.growth)
     # The previous chunk's integrator, whose scratch the next one takes over
     # while the mesh is unchanged (`reuse`); `nothing` before the first chunk
@@ -1671,6 +1677,16 @@ function evolve!(::Type{T}, case::GHCase{T}; forest=nothing, q::Integer, ops,
             npieces = clamp(nfinds * cld(nmove, nfinds), 1, steps)
             p = piece_problem(p, (tstart + piece_end(1)) / 2)
         end
+        # A moving held ball (step I2): its fixed field re-sampled about the
+        # ball's center at each piece's midpoint, on pieces of at most
+        # `h/(4|ċ|)` at the ball's spacing — a moving `:fitted` target's rule.
+        heldmove = held_moving(p.interior)
+        if heldmove
+            hb = held_radius(U.forest, p.interior; t=tstart).h
+            vb = sqrt(sum(abs2, p.interior.center.v))
+            npieces = clamp(ceilint(vb * (stop - tstart) / (hb / 4)), 1, steps)
+            held_refill!(p, (tstart + piece_end(1)) / 2)
+        end
         # Whether the piece `k` starts with a find: where `⌊(k − 1) nfinds/npieces⌋`
         # steps up, so that `nfinds − 1` finds fall evenly between the rows.
         find_before(k) = k > 1 && fld((k - 1) * nfinds, npieces) > fld((k - 2) * nfinds, npieces)
@@ -1751,6 +1767,10 @@ function evolve!(::Type{T}, case::GHCase{T}; forest=nothing, q::Integer, ops,
                 end
                 p = piece_problem(p, (integ.t + piece_end(piece)) / 2)
                 integ.p.p = p
+            elseif piece > 1 && heldmove
+                # The ball's field refilled in place: the problem the integrator
+                # holds reads it at the next stage (step I2).
+                held_refill!(p, (integ.t + piece_end(piece)) / 2)
             elseif piece > 1
                 p = refill(p, integ.t, u)
                 integ.p.p = p
@@ -2217,6 +2237,8 @@ function chunk_interior(case::GHCase, dt, factor, fixed; default::Bool=false,
     # `interior` is the geometry this chunk runs on: the case's own sphere, or
     # a tracked case's geometry built from the track (step 8d).
     interior === nothing && return nothing
+    # A held interior (step I2) has no rate.
+    interior isa HeldInterior && return interior
     fixed === nothing &&
         return _check_core_rate(with_ρ_max(interior, factor / dt), dt)
     fixed * dt ≤ 1 || throw(ArgumentError(default ?
