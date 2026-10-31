@@ -2958,7 +2958,12 @@ octant `[0, 2]³`):
 
 - **Every centered ball with an `S` holds.** That is the octant's rows and the
   quadrant's Q3, which is H1's. The exception is `ε = 3/4` at `1/16` (12 cells
-  across the ball), which collapses its lapse by `0.22 M`. Without `S` (H2) the
+  across the ball), which collapses its lapse by `0.22 M`. The discrete kind
+  (H4) fails the screen's letter: its `‖δ‖_∞` e-folds every `12.2 M` over
+  `[4, 8] M`, where the criterion asks for more than `50 M`. That is its approach
+  from roundoff to a level `28×` below the base's. Extended to `24 M` (H4L) it
+  e-folds every `79 M` over `[8, 16]` and `388 M` over `[16, 24]`, `0.188` at
+  `24 M`. On that reading it holds. Without `S` (H2) the
   smoothed ball collapses by `0.17 M`, as in step I1's unanchored starts. That is
   what holding buys.
 - **At `1/16` a centered ball beats the layer just outside the horizon.** The

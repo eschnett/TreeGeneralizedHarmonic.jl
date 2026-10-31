@@ -3922,11 +3922,22 @@ hole: `ball` `[0, ε)`, `in1` `[ε, 3/2)`, `in` `[3/2, 2)`, then `[2, 9/4)` …
 `r ≥ 8`. `‖δ‖_∞` is `‖u − u_s‖_∞` over the ball `|x − c| < r_S` about its own
 center.
 
-**H0 reproduces the baseline bit for bit.** At `24 M`, `ℋ [2, 9/4)` is
-`2.422·10⁻⁵`, the error there `1.080·10⁻⁵` and `dM_irr/dt` `2.094·10⁻⁸`. Every
-number equals the 2026-10-02 study's `dA64` row in its CSV's ten digits.
+**H0 reproduces the baseline to roundoff.** At `24 M`, `ℋ [2, 9/4)` is
+`2.422·10⁻⁵`, the error there `1.080·10⁻⁵` and `dM_irr/dt` `2.094·10⁻⁸`, as in
+the 2026-10-02 study's `dA64` row. In that row's CSV, `ℋ [2, 9/4)` agrees in all
+ten digits at `8` and `24 M`. The error there differs in the tenth digit:
+`1.002526363·10⁻⁵` against `1.002526365·10⁻⁵` at `8 M`, and `1.080200233·10⁻⁵`
+against `1.080200254·10⁻⁵` at `24 M`, about `2·10⁻⁹` relative. On the coarsest
+level, whose norms are `10⁻¹¹`, the two differ by up to `2·10⁻⁶` relative
+(`ℋ` L∞ `5.557332·10⁻¹⁰` against `5.557344·10⁻¹⁰` at `24 M`). Both rows ran on
+an H200, but on different commits: `dA64` on the 2026-10-02 code, before the
+right-hand side was rewritten on 2026-10-05 (the lean source and the split
+head; `CODE.md`, "The right-hand side on an H200") and on an older TreeAMR. The
+difference is that kernel's other summation order, roundoff of the terms that
+cancel into `du`, carried through `24 M`. It is not a difference in the
+scheme.
 
-**The octant** at `8 M` (H4 to `24 M` as H4L). The ratios are to H0 at `8 M`
+**The octant** at `8 M`. H4 is the same row extended to `24 M` as H4L, which is identical to H4 to `8 M`. The criterion (the brief's) is read at `8 M` over `[4, 8] M`, and H4's `24 M` reading is given beside it. The ratios are to H0 at `8 M`
 (`ℋ [2, 9/4) = 2.46·10⁻⁵`, error `1.00·10⁻⁵`, rising `1.21×` over `[4, 8] M`
 while it settles):
 
@@ -3935,7 +3946,7 @@ while it settles):
 | H1 | the base | passes | `5.27`, flat from `1 M` | `0.35` | `0.87` | `1.15` | — |
 | H2 | no `S` (vacuum inside) | ends at `0.17 M` | `82` at `0.16 M` | — | — | — | the ball collapses: `α_min` `0.35 → 0.066`, `ℋ` in the ball `90 → 7700` (H2b, `chunk = M/32`); step I1's unanchored start |
 | H3 | no `ΔH` | passes | `63.9`, e-folding `282 M` over [4, 8], flat from `8 M` | `0.26` | `0.82` | `0.93` | — (the slice settles into another gauge in the ball) |
-| H4L | the discrete `S` | passes (to `24 M`) | `0.166`, `0.188` at `24 M`, decelerating | `0.28` | `0.73` | `1.00` | — |
+| H4 / H4L | the discrete `S` | fails the `8 M` criterion; on the `24 M` reading the deviation saturates | `0.166`, e-folding every `12.2 M` over [4, 8] (the criterion asks for `> 50 M`); `0.188` at `24 M`, e-folding every `79 M` over [8, 16] and `388 M` over [16, 24] | `0.28` | `0.73` | `1.00` | none in the exterior: `δ` starts at roundoff, because the reference is the discrete system's fixed point, and approaches a level `28×` below H1's |
 | H5 | `ε = 3/4` (12 cells) | ends at `0.22 M` | `239` | — | — | — | `α_min` `0.30 → 0.023` and the roughness growing from the first steps, `4.7` at `M/32` and `16` at `M/8` (H5b) |
 | H6 | `ε = 5/4` | passes | `1.33` | `0.44` | `0.67` | `1.11` | — |
 | H7 | `γ0` in the ball `4×` | passes | `5.59` | `0.30` | `0.81` | `1.06` | — |
@@ -3990,13 +4001,16 @@ octant (`P1`, `P3`, `P6`; `N = 64, 96, 128`, 7.6, 25.7 and 60.8 M points;
 - **The orders** of P1 at `24 M` are `4.69/3.98` in `ℋ [2, 9/4)` (`:damped`'s
   `6.93/4.25`), and `3.97/4.00` and `3.99/4.01` in `[9/4, 3)` and `[3, 5)`. The
   error's are `4.47/4.06`, `4.11/4.05` and `4.08/4.05`, and `‖δ‖_∞`'s `2.47/3.36`.
-- **P3 (no `ΔH`)** at `8 M` is P1's from `1/24` on, at orders `3.84/3.99` and
-  `4.35/4.06`. Its `‖δ‖_∞` is `63.9`, `1.75`, `0.596`: the gauge it settles into
-  at `1/16` is not the continuum's.
-- **P6 (`ε = 5/4`)** at `16 M`: orders `5.18/3.90` and `3.83/4.12`, `‖δ‖_∞`
-  `1.33`, `0.377`, `0.118` (order `3.1/4.0`). Its `1/32` row and P3's ran to
-  `24 M`, but were copied back at `16 M` and `21 M` before the ssh tunnel to
-  Symmetry dropped.
+- **P3 (no `ΔH`)** at `24 M`: `ℋ [2, 9/4)` `6.41·10⁻⁶`, `1.35·10⁻⁶`,
+  `4.30·10⁻⁷` (orders `3.84/3.99`); the error there `9.68·10⁻⁶`, `1.69·10⁻⁶`,
+  `5.24·10⁻⁷` (`4.31/4.06`); `dM_irr/dt` `2.10·10⁻⁸`, `4.07·10⁻⁹`, `1.27·10⁻⁹`.
+  From `1/24` on that is P1's. Its `‖δ‖_∞` is `63.9`, `1.75`, `0.597`: the gauge
+  it settles into at `1/16` is not the continuum's.
+- **P6 (`ε = 5/4`)** at `24 M`: `ℋ [2, 9/4)` `1.09·10⁻⁵`, `1.33·10⁻⁶`,
+  `4.34·10⁻⁷` (orders `5.19/3.89`); the error `8.11·10⁻⁶`, `1.71·10⁻⁶`,
+  `5.24·10⁻⁷` (`3.84/4.11`); `dM_irr/dt` `2.10·10⁻⁸`, `4.08·10⁻⁹`, `1.27·10⁻⁹`;
+  `‖δ‖_∞` `1.33`, `0.377`, `0.118` (orders `3.1/4.0`). Every shell from `9/4`
+  out converges at order `4.0` in all three families.
 - **From `1/24` on every held row is `:damped`** in every shell outside the
   horizon, to `0.93–1.02×` at `1/24` and to the third digit at `1/32`. That
   includes the mass drift, which is the exterior's truncation error and not the

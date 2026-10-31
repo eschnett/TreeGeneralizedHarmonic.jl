@@ -91,6 +91,7 @@ const SHELL_E = "err_l2_r2"
 
 function table_rows(labels, control; t_end=8.0, h=1 / 16)
     ctl = run(control).csv
+    late_notes = String[]
     println("| row | reached | `‖δ‖_∞` ball at $(Int(t_end)) M | its e-folding time over [$(Int(t_from)), $(Int(t_end))] M | `ℋ [2, 9/4)` at $(Int(t_end)) M | / control | error `[2, 9/4)` | / control | `ℋ` 8M/4M | `dM_irr/dt` | origin off, cells | outcome |")
     println("|---|---|---|---|---|---|---|---|---|---|---|---|")
     for l in labels
@@ -118,8 +119,18 @@ function table_rows(labels, control; t_end=8.0, h=1 / 16)
              (isnan(δ) || isnan(efold) || efold > 50 || efold == Inf) &&
              hm ≤ 3hc && er ≤ 3ec && flat ≤ max(1.05, flat_ctl) &&
              (isnan(off) || off ≤ 0.1)
+        # A row that ran past `t_end` (H4L): its deviation's e-folding time over
+        # each later window too, beside the criterion's reading at `t_end`.
+        if te > t_end + 1e-9 && haskey(c, "delta_linf")
+            late = [(a, b) for (a, b) in ((t_end, 2t_end), (2t_end, 3t_end)) if b ≤ te + 1e-9]
+            notes = join(("over [$(Int(a)), $(Int(b))] M $(fmt(1 / logslope(c["t"], c["delta_linf"], a, b)))"
+                          for (a, b) in late), ", ")
+            isempty(late) || push!(late_notes, "$l: `‖δ‖_∞` e-folds " * notes *
+                                               " (the criterion reads [$(Int(t_from)), $(Int(t_end))] M)")
+        end
         println("| $l | $(fmt(te)) M | $(fmt(δ)) | $(efold == Inf ? "falling" : fmt(efold)) | $(fmt(hm)) | $(fmt(hm / hc)) | $(fmt(er)) | $(fmt(er / ec)) | $(fmt(flat)) | $(fmt(dM)) | $(fmt(off)) | $(ok ? "passes" : "fails") |")
     end
+    isempty(late_notes) || println("\n" * join(("- " * n for n in late_notes), "\n"))
 end
 
 function shells(labels; t=8.0)
