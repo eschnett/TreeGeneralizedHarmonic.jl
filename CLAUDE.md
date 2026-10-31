@@ -806,7 +806,7 @@ no `Manifest.toml` (deliberately, and permanently: it is what makes the
 clean-checkout check below mean something), no `bin/`, and there is now a
 remote — `git@github.com:eschnett/TreeGeneralizedHarmonic.jl.git`.
 
-The suite is **6016 assertions in 17m26** at four threads and **6008 in 20m59**
+The suite is **6222 assertions in 17m20** at four threads and **6214 in 22m03** at one after step I2 (2026-10-30, `9784358`, on the aarch64 development machine: the ssh tunnel to Symmetry dropped before the final commit's run there; its first commit, `2d1c24c`, passed both suites on Symmetry's EPYC nodes, jobs 586259 and 586260): its 206 new claims are `held_tests.jl`'s, `51 s` at one thread inside the suite. It was **6016 assertions in 17m26** at four threads and **6008 in 20m59**
 at one after the review's second round (2026-10-30, the PID law): its 24 new claims
 are `source_line_tests.jl`'s, `16.3 s` and `20.7 s` inside the suite — the PID
 loop against its closed form and the junk, `∂_t H` under the PID law, a PID line
