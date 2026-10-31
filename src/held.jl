@@ -636,7 +636,10 @@ function held_discrete!(p, int::HeldInterior, t)
     c = SVector{3,T}(hs.ball[1], hs.ball[2], hs.ball[3])
     ref = held_reference(p.case.background, c)
     w0 = copy(U.work)
-    fill_by_coordinates!(AllVariables(x -> state_tuple(ref, T(t), x)), U)
+    # The time as a value: a callback that captured `T` would not be a kernel
+    # argument on a device (`CLAUDE.md`, "A callback must capture no `Type`").
+    tt = T(t)
+    fill_by_coordinates!(AllVariables(x -> state_tuple(ref, tt, x)), U)
     us = statevector(U)
     gather!(us, U)
     du = similar(us)
