@@ -2956,9 +2956,11 @@ octant `[0, 2]³`):
 
 **What the screen and the promotion measured** (`SINGULARITY_HANDLING.md`):
 
-- **Every centered ball holds.** That is the octant's rows and the quadrant's
-  H1-alike Q3, except `ε = 3/4` at `1/16` (12 cells across the ball), which
-  collapses its lapse by `0.22 M`.
+- **Every centered ball with an `S` holds.** That is the octant's rows and the
+  quadrant's Q3, which is H1's. The exception is `ε = 3/4` at `1/16` (12 cells
+  across the ball), which collapses its lapse by `0.22 M`. Without `S` (H2) the
+  smoothed ball collapses by `0.17 M`, as in step I1's unanchored starts. That is
+  what holding buys.
 - **At `1/16` a centered ball beats the layer just outside the horizon.** The
   base's `ℋ [2, 9/4)` is `0.37×` `:damped`'s at `24 M`, and `r ≥ 3/2` is `0.33×`
   for `ℋ` and the error alike at `128 M`. Its `‖δ‖_∞` is flat at `5.27` to
