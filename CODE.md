@@ -86,6 +86,7 @@ research project; the inherited documents live in `notes/`.
     - [The tracked geometry](#the-tracked-geometry)
     - [The fitted target](#the-fitted-target)
     - [What the layer costs](#what-the-layer-costs)
+    - [A held interior (proposed in step I2)](#a-held-interior-proposed-in-step-i2)
 - [Initial data and backgrounds](#initial-data-and-backgrounds)
 - [Refinement and regridding](#refinement-and-regridding)
 - [Time integration](#time-integration)
@@ -2825,6 +2826,173 @@ prescribed sources; whether exact interior and boundary data anchor the
 gauge better is **(predicted: partly — the drift rate falls but does not
 vanish)** and is the main risk to a long run. G4 records the rate; the
 damped harmonic gauge driver is the extension that would remove it.
+
+#### A held interior (proposed in step I2)
+
+Erik asked on 2026-10-30 whether the singularity can be subtracted: the metric
+as a known singular part plus a regular remainder, with the remainder driven to
+a known state inside the horizon. Driving is `:damped` toward that part, with
+step B2's sensitivity to the target. Step I2 tests the version that drives
+nothing. A **regular** reference hole — the smoothed Kerr-Schild state `u_s` —
+is held in place by its own residual as a fixed source confined inside the
+horizon:
+
+    ∂_t u = F_h(u) − S(x),      S = F(u_s) − ∂_t u_s ,
+
+with nothing clamped, relaxed or pasted. `S` vanishes where `u_s` is Kerr-Schild
+with its own source, so outside the ball the equations are vacuum GH with no
+target. It is the turducken (Brown, Diener, Sarbach, Schnetter and Tiglio, 2007
+and 2009) with the stuffing held by a source instead of evolved. The runs are in
+[`SINGULARITY_HANDLING.md`, "A held interior (step
+I2)"](SINGULARITY_HANDLING.md#a-held-interior-step-i2-2026-10-30).
+
+**The design, as built** (`src/held.jl`):
+
+1. **The reference** is `SmoothedKerrSchild(T; M, ε)`, step I1's port of
+   TreeBSSN's smoothed hole (the `Exact` thorn's `parabolic` smoothing, `a = 0`,
+   the metric from its 3+1 parts). Step I1's branch has not landed, so step I2
+   ports it verbatim (`initialdata.jl`, `kerr_schild_case(; smoothing = ε)`). It
+   is the data, the error reference and the Dirichlet data. The ball holds the
+   same hole translated to the ball's center `c` (`held_reference`), the
+   background itself where `c` is the hole's center.
+2. **The frozen gauge correction** `ΔH = −Γ[g_s] − H^{KS}(h_s)` and its gradient,
+   step I1's item 2. It is zero for `|x − c| ≥ ε` through a branch. The data
+   then start with `C_a = 0` pointwise (`1.4·10⁻¹³` at the reference's exact
+   derivatives against `40` without `ΔH`), and the exterior gauge is the
+   baseline's **(measured in step I2)**.
+3. **The fixed source** `S`, 20 components, of three kinds:
+   - **`:continuum`** (the base) is `F(u_s)`, the expanded right-hand side of the
+     reference's exact state and derivatives under `H = H^{KS}(h_s) + ΔH`. Its
+     `h` rows are `∂_t h_s`, `2.7·10⁻¹⁵`, and it is zero for `|x − c| ≥ ε`
+     through a branch. On Kerr-Schild itself the same chain gives `S` and `ΔH`
+     below `10⁻¹¹`. The exact `∂_i Π` is the chain rule of
+     `Π_ab = V^μ ∂_μ g_ab` with `V^μ = −√(−g) g^{tμ}`, from one `ddmetric` pass
+     (`held_state_derivatives`).
+   - **`:discrete`** is `χ F_h(u_s)`, the grid's own right-hand side of the
+     reference, one evaluation when the problem is built. `χ = 1` inside `ε`
+     and falls `C²` to `0` at `r_S = ε + 4h`.
+   - **`:none`** has no `S`: the smoothed data and `ΔH`, vacuum inside (the
+     screen's H2).
+4. **No clamp, no target, no layer.** The range projection is off; one screen
+   row (H10) has step I1's guard, `held_bounds`, gated at `r_S` about the ball.
+5. **The ball's center** `c(t) = c₀ + v t` (`HeldInterior(; center, velocity)`,
+   the hole's center by default). A moving ball's field is refilled about
+   `c(t)` at each piece's midpoint, pieces of `h/(4|v|)` as a moving `:fitted`
+   target's cache is refilled.
+
+**What was built:**
+
+- **`HeldInterior`**, the `isbits` object a case carries as `interior`
+  (`hole_case`/`kerr_schild_case`, refused beside `r_0` and `r_1` and without a
+  `SmoothedKerrSchild`). Its kernel variant is `:none`: there is no core and no
+  `r_1`. Its masks are `AllPoints`, so the norms, the speed and the finder cover
+  the interior. Its rules replace `check_interior_radii`'s:
+  `|c − c_hole| + r_S ≤ r_h,min − 8h` and `ε ≥ 8h`, each `h` the coarsest of the
+  blocks meeting its ball. `in_layer` is the ball, so the record's `residual` is
+  `‖δ‖_∞ = ‖u − u_s‖_∞` there. The record carries the ball's center and reach
+  and the field's refills and their wall time.
+- **The fixed field**, `HeldSource`: `ΔH`, `∂ΔH` and `S`, 40 variables on a
+  `G = 0` field set. It is read behind the gauge-source kind `Val(:held)` only
+  where `|x − c| < r_S`. `ΔH` joins `H` in every kernel that reads `H`; `S` is
+  subtracted in `gh_rhs_head` after the source has read `∂_t h`
+  (`held_source_term`). It is sampled on the host, per block the ball meets
+  (`fill_held!`, `0.13 s` on the octant at `1/16`), and copied to the device one
+  block's slab at a time. It is rebuilt with every problem and never stored, so
+  the recipe names `held_eps`, `held_kind`, `held_correction`, `held_center`,
+  `held_velocity` and `held_window`, and a restart refuses a changed one by
+  name.
+- **The run tools**: `test/octant_runs.jl interior=held smooth= held= dH= ball_dx=
+  ball_v= gamma0_ball= eps_in= guard= monitor=`, and `test/held_study.jl`.
+  `BallDamping` and `HorizonDissipation` give `γ0` and `ε_KO` in the ball,
+  blended from `ε` to `3/2`. `held_diagnostics!` gives the per-shell
+  stationarity, least lapse, largest `λ(γ)` and roughness, step I1's
+  `layerfree_diagnostics!` without the volume. The CSV adds the region
+  `r ≥ 3/2`, the ball about its own center, `‖δ‖_∞` and its growth rate, and
+  the finder's origin against both centers.
+
+**On the grid at `t = 0`** (measured in step I2; `test/held_tests.jl`, the
+octant `[0, 2]³`):
+
+- The discrete kind holds the data to `5.7·10⁻¹⁴` inside `r < 0.9` at `1/16`.
+- The continuum kind's residual there is `31` at `1/16`, falling at order
+  `3.78` to `1/32`. It is the truncation error of `F_h` on data whose
+  Hamiltonian constraint is `1182` at the center.
+- The mesh's `C_a` in the ball falls at order `3.78`, from `0.77` at `1/16`
+  (L∞). Without `ΔH` it is `51`.
+- Outside the ball the held right-hand side is the unheld case's: bit for bit on
+  the lanes (aarch64), `9.3·10⁻¹⁵` in the scalar kernel.
+- On the screen's octant at `1/16` the data's ranges are step I1's: `min α =
+  0.3468` and `max λ(γ) = 4.883` in the ball, and its `C_a` is `0.048` there
+  (L2).
+
+**Decisions (proposed in step I2):**
+
+- **The fixed field rides the gauge-source `Val`, as `Val(:held)`, not a seventh
+  `Val`.** `ΔH` is part of `H`, and the right-hand side, the gauge constraint and
+  the ADM monitor all read `H` through `gauge_source`, which the gauge-source
+  kind already reaches. A seventh `Val` would have had to be threaded through
+  each of them. Step I1's `Val(:corrected)` (`ΔH` alone) made the same choice.
+- **A point outside the ball takes the `:algebraic` kernel's call**, and so does a
+  group of lanes with no lane inside, with the closed form alone. That makes the
+  exterior the unheld case's value for value. It cannot make it bit for bit in
+  every specialisation: the scalar held kernel differs from the unheld one by
+  `9.3·10⁻¹⁵` (`CLAUDE.md`, "Two spellings of one expression").
+- **The field is sampled on the host** per block the ball meets. The nested dual
+  passes of `ddmetric` and `gauge_source_grad` are host work, and the field is
+  nonzero on one block of the octant at `1/16` and a few at `1/32`. It still
+  occupies 40 variables at every point: `19.5 GB` at `1/32` (61 M points).
+- **A moving ball holds the static reference about `c(t)`**, re-sampled at each
+  piece's midpoint. Its `S` has no `−∂_t u_s` of the moving reference, since a
+  reference translated in time with `∂_t g = −ċ·∇g` is not the data's gauge
+  either.
+- **A held run sizes its step as a moving hole's**, as step I1's layer-free one
+  does. Nothing holds the interior's speeds, and the recheck should read a
+  growth beyond the previous chunk's.
+- **`smooth=` is the smoothing radius** in `test/octant_runs.jl`, where the brief
+  says `eps=`, because `eps` is already `ε_KO` there.
+- **"Flat or falling from 4 M"** is read against the control's own rise over
+  `[4, 8] M` (`H0`: `1.21×`, the baseline settling until about `8 M`), and the
+  found origin against a tenth of a cell.
+
+**What the screen and the promotion measured** (`SINGULARITY_HANDLING.md`):
+
+- **Every centered ball holds.** That is the octant's rows and the quadrant's
+  H1-alike Q3, except `ε = 3/4` at `1/16` (12 cells across the ball), which
+  collapses its lapse by `0.22 M`.
+- **At `1/16` a centered ball beats the layer just outside the horizon.** The
+  base's `ℋ [2, 9/4)` is `0.37×` `:damped`'s at `24 M`, and `r ≥ 3/2` is `0.33×`
+  for `ℋ` and the error alike at `128 M`. Its `‖δ‖_∞` is flat at `5.27` to
+  `128 M`, and everything is stationary to four digits from `24 M` on.
+- **The advantage is the layer's truncation, not the method's.** At `1/24` the
+  held rows and `:damped` agree in every shell outside the horizon to `0.93–1.02×`
+  in `ℋ` and the error, and `dM_irr/dt` is `:damped`'s to `0.3 %`.
+- **The ball tolerates no line error.** A ball `1/16` of a cell off the hole
+  (`0.004 M`) ends by `4 M`, and one, four and eight cells off end in their first
+  chunk. That holds with `ΔH` and without it. A ball drifting at `M/20` per `M`
+  ends after `0.75 M`. The layer's target one and four cells off holds at `24×` and
+  `286×` `:damped`'s `ℋ`. **The line's claim does not hold.** The fixed source is
+  a forcing, not a damping: a reference off the data's hole has no stationary
+  state near the data, and the deviation grows at `9–16/M` until the lapse
+  collapses.
+
+**The recommendation (proposed in step I2).**
+
+- **For a hole whose center is known exactly** — static, or a symmetry axis —
+  the held interior would retire the core, the core rule, the paste and the
+  layer's profiles and rate. It works at `1/16`, the coarsest spacing
+  `:damped` runs at, with a better band just outside the horizon. It is not
+  better from `1/24` on, and it puts a 40-variable field at every point.
+- **It is not a way to hold a moving hole, or B3's pair.** Its tolerance to the
+  ball's center is below `1/16` of a cell, against the `0.6–1.3` cells of B3's
+  controlled lines and the `0.0006–0.015` cells of B2's recovered track. A moving
+  ball would need the center to a fraction of `0.004 M` at every piece, and a
+  fixed source refilled per piece is a step in `S` every piece.
+- **The cure would be a damping inside the ball.** A slow anchor
+  `−ρ_a (u − u_s)`, step I1's anchor, turns the forcing back into a relaxation.
+  That is `:damped` with a regular target, and it brings back B2's sensitivity,
+  which is what the held interior was meant to escape. Neither the next step for
+  a moving hole (B2's tracked target on the quadrant) nor spin (a smoothing in
+  `r⁴`) is proposed on the held interior.
 
 ## Initial data and backgrounds
 

@@ -718,6 +718,24 @@ the line's: in every row they fall faster than free fall for `2 M`, stop near
 `test/binary_runs.jl feed=controlled` its runs, `test/fed_study.jl` and
 `test/binary_study.jl` their tables.
 
+From 2026-10-30 (step I2) a hole can be **held** instead of layered:
+`src/held.jl` has `HeldInterior` (a case's `interior`, kernel variant `:none`,
+`AllPoints` masks, the rules `|c − c_hole| + r_S ≤ r_h,min − 8h` and `ε ≥ 8h`),
+the fixed field `HeldSource` (`ΔH`, `∂ΔH` and `S`, 40 variables on a `G = 0`
+field set, sampled on the host per block the ball meets, read behind the
+gauge-source kind `Val(:held)` only inside the ball), the moving ball's refill,
+`BallDamping` and `held_diagnostics!`. `initialdata.jl` has step I1's
+`SmoothedKerrSchild` and `kerr_schild_case(; smoothing)`, ported verbatim from
+I1's branch, which is shelved and has not landed. `test/held_tests.jl` is its
+file, `test/octant_runs.jl interior=held` its runs and `test/held_study.jl` their
+tables. **Measured** (`SINGULARITY_HANDLING.md`, "A held interior (step I2)"):
+a centered ball holds the static `a = 0` hole to `128 M`, stationary, with
+`ℋ [2, 9/4)` `0.37×` `:damped`'s at `1/16`, and it is `:damped` to three digits
+from `1/24` on (order four, the same `dM_irr/dt`). But a ball `1/16` of a cell
+off the hole ends by `4 M`, and one drifting at `M/20` per `M` by `0.8 M`, so
+the line's claim fails and the held interior is not proposed for a moving hole
+(`CODE.md`, "A held interior (proposed in step I2)").
+
 What exists in `test/` is `precision_tests.jl`, `prerequisite_tests.jl`
 (the pinned TreeAMR still exports the names the design calls, a
 `SpacetimeMetrics` background compiles and runs as a kernel argument on
@@ -1411,6 +1429,23 @@ julia --project=. test/octant_runs.jl backend=cuda case=ks octant=quadrant L=64 
 julia --project=. test/binary_runs.jl backend=cuda d=8 L=32 roots=8 radii=16,8,4,2 N=24 t_end=6 chunk=1/4 cfl=1/2 momentum=gauge feed=controlled control_time=10 control_law=pid control_model=0 out=out/b3iz48 checkpoint=out/b3iz48/ck checkpoint_every=4 walltime=3000
 julia test/fed_study.jl dir=.claude/data/step-B3 base=<B2's .claude/data/step-B2>/b2t24 runs=b3fa24,b3fb24,b3fd24,b3fp24,b3fc24,b3fe24,b3fpr24
 julia test/binary_study.jl dir=.claude/data/step-B3 runs=b3sl48,b3cg48,b3cd48,b3ng48,b3nd48,b3ig48,b3iz48
+```
+
+From 2026-10-30 (step I2) `test/octant_runs.jl interior=held` is the held
+interior: `smooth=` (the smoothing radius `ε`; `eps=` is `ε_KO`),
+`held=continuum|discrete|none`, `dH=0|1`, `ball_dx=` (finest cells along `x`)
+and `ball_v=` (the quadrant only), `gamma0_ball=`, `eps_in=`, `guard=1` and
+`monitor=`. The CSV adds `r ≥ 3/2`, the ball about its own center, `‖δ‖_∞` and
+its rate, the found origin against both centers and the per-shell monitor. The
+first line is a local smoke run, the second the screen's base (H1, one H200,
+`8 M` in `5 min` after `4 min` of compilation, from a copy with `CUDA` added),
+the third the tables (no package needed):
+
+```bash
+julia --project=. --threads=4 test/octant_runs.jl case=ks interior=held L=8 N=16 roots=1 radii=4,3 t_end=1/4 chunk=1/8 cfl=1/2 amplitude=0 out=out/held
+julia --project=. test/octant_runs.jl backend=cuda case=ks L=64 roots=2 radii=32,16,8 N=64 chunk=1 cfl=1/2 amplitude=0 interior=held t_end=8 group=step-I2 out=out/H1 checkpoint=out/H1/ck walltime=3000
+julia test/held_study.jl dir=.claude/data/step-I2
+julia test/held_study.jl dir=.claude/data/step-I2 family=P1x16,P1x24,P1x32:16,24,32 times=8,16,24 t_from=8
 ```
 
 Later: the CLI (`julia --project bin/gh.jl --case=boosted_kerr …`) and
@@ -2390,6 +2425,20 @@ what is specific to a GR code. Each is in `CODE.md` with its reason.
   reason; a script without that branch has to be resubmitted by hand, and the
   row then continues from its last checkpoint. Read `sacct` for a job that
   vanished from `squeue` before its `40 M`.
+
+- **A held ball must sit on the data's hole** (step I2). Its `S` and `ΔH` are
+  the reference's about the ball's center, and a reference off the data's hole
+  has no stationary state near the data: the fixed source forces the deviation
+  instead of damping it. A ball `1/16` of a cell off (`0.004 M` at `1/16`) ended
+  by `4 M`; one cell off, with or without `ΔH`, within `0.25 M`. Read a held
+  run's initial `C_a` in its ball (`gauge_l2_bc`): it is proportional to the
+  offset (`0.043` centered, `0.17`, `0.66`, `2.6` at `1/16`, `1/4`, `1` cell).
+- **A held problem's fixed field is host work and every point's memory** (step
+  I2). `fill_held!` evaluates `ddmetric` and `gauge_source_grad` on the host for
+  the blocks the ball meets and copies them by slab, `0.13 s` at `1/16`. The
+  field set has 40 variables everywhere, `19.5 GB` at `1/32` on the octant.
+  The discrete kind's `held_discrete!` overwrites the working array and restores
+  it, because a problem is built after a regrid before the state is gathered.
 
 ## Conventions
 

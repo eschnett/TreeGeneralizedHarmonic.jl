@@ -22,6 +22,7 @@ here; links have been pointed at the right file.
 - [Spin across the motion: the bitant (2026-10-24)](#spin-across-the-motion-the-bitant-2026-10-24)
 - [The damped harmonic gauge rolled on (step B1, 2026-10-25)](#the-damped-harmonic-gauge-rolled-on-step-b1-2026-10-25)
 - [The tracked analytic target (step B2, 2026-10-26)](#the-tracked-analytic-target-step-b2-2026-10-26)
+- [A held interior (step I2, 2026-10-30)](#a-held-interior-step-i2-2026-10-30)
 - [The interior's questions, opened in step 5 and closed through step 8′](#the-interiors-questions-opened-in-step-5-and-closed-through-step-8)
 
 ## Step 5: the static hole's interior and the driver (G4a)
@@ -3898,6 +3899,134 @@ put it — whether a target without the companion's tidal field is good enough l
 in the inspiral — with a scale: at `d = 10` its error is a twentieth of the mass
 row's, at `d = 3` twice it. Beside step B1's (β), `6–31×` the Kerr-Schild hole outside
 `r = 3` at `1/32` and still growing, the numbers favour (α).
+
+## A held interior (step I2, 2026-10-30)
+
+The design is `CODE.md`'s [A held interior (proposed in step
+I2)](CODE.md#a-held-interior-proposed-in-step-i2). The smoothed Kerr-Schild
+hole is held inside its ball by its own residual as a fixed source, with nothing
+clamped or driven.
+
+**The setup.** Kerr-Schild `a = 0`, smoothed at `ε = 1` unless a row says
+otherwise, with `ΔH` on and the continuum `S`. The octant is `[0, 64]³` (root
+brick `2³`, cubes `R = 32, 16, 8`, `N = 64`: `h = 1/16` on `[0, 8]³`, 7.6 M
+points). The quadrant is `[−64, 64] × [0, 64]²` (root brick `(4, 2, 2)`, the
+same cubes, 15.2 M points, `split=0`). The baseline's settings: `q = 4`,
+`cfl = 1/2`, `ε_KO = 1/2`, the Gaussian `γ0`, the algebraic source, `chunk = M`,
+the finder every chunk. One H200 a row. The runs are in Symmetry's
+`step-I2-screen` (`2d1c24c`: H0–H10, Q0–Q7) and `step-I2-screen2` (`0b2325a`,
+the discrete kind's device fix: H4, H4L, the diagnostic rows and the promotion),
+jobs 586262–586401. The CSVs are in `.claude/data/step-I2/` and are read by
+`julia test/held_study.jl dir=.claude/data/step-I2`. The shells are about the
+hole: `ball` `[0, ε)`, `in1` `[ε, 3/2)`, `in` `[3/2, 2)`, then `[2, 9/4)` …
+`r ≥ 8`. `‖δ‖_∞` is `‖u − u_s‖_∞` over the ball `|x − c| < r_S` about its own
+center.
+
+**H0 reproduces the baseline bit for bit.** At `24 M`, `ℋ [2, 9/4)` is
+`2.422·10⁻⁵`, the error there `1.080·10⁻⁵` and `dM_irr/dt` `2.094·10⁻⁸`. Every
+number equals the 2026-10-02 study's `dA64` row in its CSV's ten digits.
+
+**The octant** at `8 M` (H4 to `24 M` as H4L). The ratios are to H0 at `8 M`
+(`ℋ [2, 9/4) = 2.46·10⁻⁵`, error `1.00·10⁻⁵`, rising `1.21×` over `[4, 8] M`
+while it settles):
+
+| row | what | outcome | `‖δ‖_∞` at 8 M | `ℋ [2, 9/4)` / H0 | error / H0 | `ℋ` 8 M/4 M | signature |
+|---|---|---|---|---|---|---|---|
+| H1 | the base | passes | `5.27`, flat from `1 M` | `0.35` | `0.87` | `1.15` | — |
+| H2 | no `S` (vacuum inside) | ends at `0.17 M` | `82` at `0.16 M` | — | — | — | the ball collapses: `α_min` `0.35 → 0.066`, `ℋ` in the ball `90 → 7700` (H2b, `chunk = M/32`); step I1's unanchored start |
+| H3 | no `ΔH` | passes | `63.9`, e-folding `282 M` over [4, 8], flat from `8 M` | `0.26` | `0.82` | `0.93` | — (the slice settles into another gauge in the ball) |
+| H4L | the discrete `S` | passes (to `24 M`) | `0.166`, `0.188` at `24 M`, decelerating | `0.28` | `0.73` | `1.00` | — |
+| H5 | `ε = 3/4` (12 cells) | ends at `0.22 M` | `239` | — | — | — | `α_min` `0.30 → 0.023` and the roughness growing from the first steps, `4.7` at `M/32` and `16` at `M/8` (H5b) |
+| H6 | `ε = 5/4` | passes | `1.33` | `0.44` | `0.67` | `1.11` | — |
+| H7 | `γ0` in the ball `4×` | passes | `5.59` | `0.30` | `0.81` | `1.06` | — |
+| H8 | `γ0 = 0` in the ball | passes | `5.42` | `0.38` | `0.91` | `1.20` | — |
+| H9 | `ε_KO → 2` in the ball | passes | `6.01` | `0.33` | `0.69` | `1.09` | — |
+| H10 | step I1's guard at `r_S` | passes: never fires | H1's | H1's | H1's | H1's | H1 bit for bit in every column but the hit count |
+
+At `t = 0` the base's ball has `ℋ = 90` (L2; `1182` at the center), `C_a = 0.048`
+(L2, `0.77` L∞: truncation), `|∂_t h| = 0.019` (L2), `min α = 0.3468` and
+`max λ(γ) = 4.883` — step I1's table on the grid. Its `|∂_t h|` falls to
+`1.5·10⁻⁴` by `8 M`. The ball settles into a stationary state `‖δ‖_∞ = 5.27`
+from `u_s` within the first `M`, and it is the same state to `128 M`. Every
+passing row's `dM_irr/dt` over `[4, 8] M` is H0's, `1.05–1.23·10⁻⁷`. The found
+origin is `5·10⁻⁷` cells from the hole.
+
+**The quadrant** at `8 M`, against Q0, `:damped` with H0's radii (`ℋ [2, 9/4) =
+2.41·10⁻⁵`, error `9.97·10⁻⁶`):
+
+| row | what | outcome | `ℋ [2, 9/4)` / Q0 | error / Q0 | signature |
+|---|---|---|---|---|---|
+| Q1 | B2's tracked target `1` cell off | passes the run, `24×` | `23.8` | `23.2` | the layer's mismatch held just outside the horizon (B2's `16–26×`) |
+| Q2 | the same `4` cells off | holds, `286×` | `286` | `262` | the same |
+| Q3 | the base, centered | passes | `0.36` | `0.87` | — (H1's to three digits) |
+| Q4 | the ball `1` cell off | ends at `0.23 M` | — | — | `C_a` in the ball `2.6` at `t = 0`; `‖δ‖_∞` `20 → 430`, `α_min` `0.35 → 0.11`, roughness `1.4 → 71` (Q4b, `chunk = M/32`) |
+| Q5 | `4` cells off | ends in the first chunk | — | — | `C_a` in the ball `8.8` at `t = 0` |
+| Q6 | `8` cells off | ends in the first chunk | — | — | — |
+| Q7 | drifting at `M/20` per `M` | ends after `0.75 M` | — | — | `‖δ‖_∞` grows at `9/M` from `0.4 M` (`1.3` at `M/32`, `150` at `0.62 M`), `α_min` `0.35 → 0.11` (Q7b) |
+| Q4n | `1` cell off, no `ΔH` | ends in the first chunk | — | — | `C_a` in the ball `8.3` at `t = 0`: the offset `S` alone suffices |
+| Q4q | `1/4` cell off | ends in the first chunk | — | — | `C_a` `0.66` at `t = 0` |
+| Q4s | `1/16` cell off (`0.004 M`) | ends between `3` and `4 M` | — | — | `‖δ‖_∞` `25, 46, 47` at `1, 2, 3 M`, roughness `2.8, 11, 16` |
+
+Q4q, Q4s and Q4n are not in the brief. They were added to find the ball's
+tolerance once Q4 ended. **The line's claim does not hold.** The layer's target
+one and four cells off costs `24×` and `286×` in `ℋ [2, 9/4)` and runs; a ball
+`1/16` of a cell off does not run. An offset reference has no stationary state
+near the data. Its `S` and `ΔH` are not the data's, the initial `C_a` in the
+ball is proportional to the offset, and the fixed source forces the deviation
+until the lapse collapses. The layer relaxes toward a wrong target and stays
+bounded, at a cost. The fixed source has no damping to bound it.
+
+**The promotion**: H1, H3 and H6 to `24 M` at `1/16`, `1/24`, `1/32` on the same
+octant (`P1`, `P3`, `P6`; `N = 64, 96, 128`, 7.6, 25.7 and 60.8 M points;
+`1/32` took `56 min`), against `:damped`'s rows of the 2026-10-02 study (jobs 568343–568363:
+`dA64`, `dA96`, `dA128` in `ks-octant/out/study`):
+
+| `h` | `ℋ [2, 9/4)` held (P1) | `:damped` | error `[2, 9/4)` held | `:damped` | `dM_irr/dt` held | `:damped` | `‖δ‖_∞` |
+|---|---|---|---|---|---|---|---|
+| `1/16` | `9.04·10⁻⁶` | `2.42·10⁻⁵` | `1.03·10⁻⁵` | `1.08·10⁻⁵` | `2.09·10⁻⁸` | `2.09·10⁻⁸` | `5.27` |
+| `1/24` | `1.35·10⁻⁶` | `1.46·10⁻⁶` | `1.69·10⁻⁶` | `1.65·10⁻⁶` | `4.07·10⁻⁹` | `4.05·10⁻⁹` | `1.93` |
+| `1/32` | `4.30·10⁻⁷` | `4.30·10⁻⁷` | `5.24·10⁻⁷` | `5.24·10⁻⁷` | `1.27·10⁻⁹` | `1.27·10⁻⁹` | `0.735` |
+
+- **The orders** of P1 at `24 M` are `4.69/3.98` in `ℋ [2, 9/4)` (`:damped`'s
+  `6.93/4.25`), and `3.97/4.00` and `3.99/4.01` in `[9/4, 3)` and `[3, 5)`. The
+  error's are `4.47/4.06`, `4.11/4.05` and `4.08/4.05`, and `‖δ‖_∞`'s `2.47/3.36`.
+- **P3 (no `ΔH`)** at `8 M` is P1's from `1/24` on, at orders `3.84/3.99` and
+  `4.35/4.06`. Its `‖δ‖_∞` is `63.9`, `1.75`, `0.596`: the gauge it settles into
+  at `1/16` is not the continuum's.
+- **P6 (`ε = 5/4`)** at `16 M`: orders `5.18/3.90` and `3.83/4.12`, `‖δ‖_∞`
+  `1.33`, `0.377`, `0.118` (order `3.1/4.0`). Its `1/32` row and P3's ran to
+  `24 M`, but were copied back at `16 M` and `21 M` before the ssh tunnel to
+  Symmetry dropped.
+- **From `1/24` on every held row is `:damped`** in every shell outside the
+  horizon, to `0.93–1.02×` at `1/24` and to the third digit at `1/32`. That
+  includes the mass drift, which is the exterior's truncation error and not the
+  interior's.
+
+**To `128 M` at `1/16`** on `ks-octant`'s `[0, 128]³` (`N = 32`, cubes `64, 32,
+16, 8`, 9.4 M points; `L1` = H1, `L3` = H3; 31 min each), against job 568189
+(`:damped`, the masked `r ≥ 3/2`: `ℋ = 7.24·10⁻⁶`, error `5.56·10⁻⁶`):
+
+- L1's `r ≥ 3/2` is `ℋ = 2.356·10⁻⁶` and error `1.81·10⁻⁶` at `128 M`, `0.33×`
+  both. It is stationary from `24 M` to four digits (`2.355·10⁻⁶` there), and
+  so is `ℋ [2, 9/4)` (`9.036`, `9.047`, `9.049·10⁻⁶` at `24, 64, 128 M`).
+- L1's `‖δ‖_∞` is `5.268` at `24 M` and `5.270` at `128 M`. **No slow growth.**
+- `M_irr − 1` is `1.50·10⁻⁶` at `24 M` and `6.5·10⁻⁷` at `128 M`
+  (`−8.4·10⁻⁹/M` over `24–128 M`).
+- L3: `ℋ = 1.340·10⁻⁶`, error `1.339·10⁻⁶` at `r ≥ 3/2` (`0.19×` and `0.24×`),
+  `‖δ‖_∞ = 63.88` at `128 M` against `63.87` at `24 M`.
+
+**What it says.**
+
+- The held interior holds a hole whose center it is given exactly. At `1/16` it
+  is better than the layer just outside the horizon (the layer's own truncation:
+  `:damped`'s first shell converges at order `6.9` from `1/16`). From `1/24` on
+  it is the layer to three digits.
+- It does not tolerate an error in its center. Its tolerance is below `1/16` of
+  a cell at `1/16`, two orders below B3's controlled lines.
+- The recommendation is `CODE.md`'s (proposed in step I2): do not take it to a
+  moving hole, to spin or to B3's pair. The cure for the offset would be a
+  damping in the ball (step I1's anchor), which is `:damped` with a regular
+  target again.
 
 ## The interior's questions, opened in step 5 and closed through step 8′
 

@@ -46,7 +46,10 @@ steered toward collapse inside the horizon, and the range projection as a
 guard — screened on the static `a = 0` hole against `:damped`. It builds on
 B1's gauge sources and is independent of B2–B9.
 
-**Step I2 (added 2026-10-30) is proposed and not started**: the other
+**Step I2 (added 2026-10-30) ran on 2026-10-30** (branch
+`claude/step-I2-held-interior`, awaiting review): a centered ball holds the
+static hole and is `:damped` from `1/24` on, and no ball off the hole runs, so
+the line's claim fails (`CODE.md`, "A held interior"). The brief, as proposed: the other
 simplification, from Erik's question of subtracting the singularity — a
 regular reference hole (I1's smoothed Kerr-Schild data) held in place by its
 own residual as a fixed source confined inside the horizon, with nothing
