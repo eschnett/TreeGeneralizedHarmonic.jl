@@ -901,8 +901,9 @@ step does not.
   yet: the wave or random data, the ball's radii and roots, the frozen or
   live sphere, CSV and SimWatch. Its rows are `jobs/b5-ball.toml`: the
   convergence at `N = 8, 12, 16, 24`, the reflection at `R1 = 4, 8`, and
-  random data to `t = 100`. They ran as Symmetry job 611479 on 2026-11-25. The
-  results are in `CODE.md`, "The cube and the shells".)**
+  random data to `t = 100`. They ran as Symmetry job 611479 on 2026-11-25 and,
+  on TreeAMR 0.3 with checkpoints and Julia 1.13, as job 620108 on 2026-11-29.
+  The results are in `CODE.md`, "The cube and the shells".)**
 
 **Accept:**
 
@@ -916,7 +917,7 @@ step does not.
   `ε²` is below truncation, through the three kinds of glue: the cube to
   the inner shells, between shells, and the middle sphere. The glues'
   reflection is at truncation. **(Done 2026-11-25: L2 order 3.9–4.4 at
-  `t = 2` on every patch, job 611479.)**
+  `t = 2` on every patch, jobs 611479 and 620108.)**
 - **The ball is stable** at `ε_KO = 1/2`, on random data to many crossings,
   and keeps the inversion and the mirrors to rounding. **(Stability done
   2026-11-25: random data decay tenfold by `t = 100`. The inversion and the

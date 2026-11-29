@@ -17,9 +17,9 @@
 #
 # Every run checkpoints each chunk and continues from the newest checkpoint
 # after a requeue or at its walltime (SimLaunch's restart contract;
-# `test/ball_runs.jl`'s header). Job 611479 (2026-11-25, TreeAMR 0.2.12) took
-# 62 minutes for all nine runs. The longest were `live-R8` (62 min), `refl-R8`
-# and `noise` (56 min each), and `conv-24` (26 min).
+# `test/ball_runs.jl`'s header). Job 620108 (2026-11-29, TreeAMR 0.3) took
+# 70 minutes for all nine runs. The longest were `refl-R8` (69 min), `noise`
+# (62 min), `live-R8` (60 min) and `conv-24` (29 min).
 name = "b5-ball"
 # Julia 1.13, the package's floor and the only version CI runs (CLAUDE.md,
 # "Repository facts"): a site's own default may move to a beta, as

@@ -8212,16 +8212,19 @@ it and the ghosts beyond.
   no-one-sided-stencil rule is about the holes' interior, not the outer
   boundary.
 
-**Measured on the ball (step B5, `jobs/b5-ball.toml`).** The ball is
+**Measured on the ball (step B5, `jobs/b5-ball.toml`, Symmetry job 620108 on
+TreeAMR 0.3; job 611479 on 0.2.12 gave the same to two digits,
+[history](HISTORY.md#step-b5-on-treeamr-03-2026-11-29)).** The ball is
 `(Lc, Rm, R1) = (1, 5/2, 4)` with roots `(2, 1, 1)`, the wave is the Teukolsky
 wave of width `2` and amplitude `10⁻⁶`, and the live sphere is used. At `t = 2`
 the √g-weighted L2 error converges at order `3.9–4.4` between `N = 8, 12, 16`
 and `24`, in the cube, the inner shells and the outer shells alike. L∞
 converges at `4.3–4.5`. So the three kinds of glue converge at the interior's
 order, and the glue reflects at truncation. Random data of size `10⁻⁶` on flat
-space with the frozen sphere, at `N = 8` and `ε_KO = 1/2`, rise from `2.6·10⁻⁶`
-to `3.0·10⁻⁶` in L2 by `t = 2`. They then decay to `2.7·10⁻⁷` by `t = 100`,
-about twelve crossings of the ball: it is stable.
+space with the frozen sphere, at `N = 8` and `ε_KO = 1/2`, settled once so that
+the copies of a glued point agree, start at `2.3·10⁻⁶` in L2, do not grow, and
+decay to `2.5·10⁻⁷` by `t = 100`, about twelve crossings of the ball: it is
+stable.
 
 **Causal disconnection** sets two radii:
 

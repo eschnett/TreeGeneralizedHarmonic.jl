@@ -3157,8 +3157,26 @@ that `main` on 2026-11-29 and ported:
 
 `test/ball_tests.jl` passes on the development machine (94 assertions, the
 Teukolsky right-hand side at order 3.93–4.01 on every patch between `N = 8`
-and `16`). Job 611479's rows were measured on 0.2.12 and have not been run
-again on 0.3.
+and `16`).
+
+Erik asked for job 611479's rows again on 0.3, and they ran as job 620108
+(2026-11-29, study `tgh-b5-ball-f708c6b`, Julia 1.13, with the checkpoints
+`test/ball_runs.jl` now writes). They are 611479's to about two digits:
+
+| | 0.2.12 (611479) | 0.3 (620108) |
+| --- | --- | --- |
+| L2 order at `t = 2`, `N = 8 … 24`, by region | 3.94–4.36 | 3.95–4.38 |
+| L∞ order, the same | 4.33–4.48 | 4.31–4.46 |
+| frozen sphere, ball L2 at `t = 16`, `R1 = 4` / `8` | `7.3·10⁻⁷` / `1.8·10⁻⁷` | `7.0·10⁻⁷` / `1.8·10⁻⁷` |
+| live sphere, the same | `6.7·10⁻¹¹` / `5.0·10⁻¹¹` | `6.3·10⁻¹¹` / `4.9·10⁻¹¹` |
+| noise, ball L2 at `t = 0`, its largest to `t = 2`, at `t = 100` | `2.6`, `3.0`, `0.27` (`·10⁻⁶`) | `2.3`, `2.3`, `0.25` (`·10⁻⁶`) |
+
+The noise row differs at its start. Its draw is now settled before the first
+step, which makes the copies of a glued point their mean (a smaller L2) and
+removes the rise over the first `2 M` that 611479 showed: that rise was
+presumably the disagreeing copies relaxing, which no longer exist. Each run took
+about as long as before (`conv-24` 29 min, `refl-R8` 69, `live-R8` 60, `noise`
+62).
 
 ## Possible extensions
 
