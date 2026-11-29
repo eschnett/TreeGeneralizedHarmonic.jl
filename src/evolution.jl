@@ -1113,8 +1113,10 @@ function GHProblem(U::FieldSet{T,3}, schedule, case::GHCase{T}; q::Integer,
     else
         nothing
     end
-    # The cube and the shells (step B5): the atlas, and a `diag` set that holds
-    # the appendix's points too, so that a fold over it counts them.
+    # The cube and the shells (step B5): the atlas, and a `diag` set interpolated
+    # across the glues as the state is, so that its primary mask is the state's
+    # and a fold with `primaries = true` takes a glued point once, at the lowest
+    # patch's copy (TreeAMR 0.3, "Closed blocks across a kinked glue").
     # Over the whole forest, so that every rank refuses alike.
     patched = any(k -> patch(U.forest, k) != 1, U.forest.leaves)
     patched && layout === nothing && throw(ArgumentError(
@@ -1520,10 +1522,8 @@ It reads the working array, not a state vector: call it after a
 """
 function max_speed(p::GHProblem{T}; t=zero(T),
                    mask=interior_mask(p.interior, t)) where {T}
-    # `appendix = true` covers the high glued face planes of a ball's blocks
-    # (step B5); on a brick the keyword changes nothing.
     map_blocks!(gh_speed_kernel!, p.U, p.diag.work, p.U.work, p.origins,
-                p.spacings, mask, p.valG; appendix=true)
+                p.spacings, mask, p.valG)
     # `zero(T)` as the identity rather than `typemin`: a characteristic
     # speed is `α√(tr γ^{ij}) + |β| ≥ 0`, and `typemin` is not defined for
     # every type this package runs in. A `NaN` still propagates, which is

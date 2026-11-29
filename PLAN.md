@@ -854,7 +854,7 @@ causally disconnected from the extraction, with a simple radiative condition
 there. No boundary condition for the Cartesian grid is built.
 
 **Needs from upstream** (`CODE.md`'s "Upstream prerequisites", item 8):
-TreeAMR 0.2.12, released, and TreeMultiPatch, through a `[sources]` pin
+TreeAMR 0.3, released, and TreeMultiPatch, through a `[sources]` pin
 until it is registered. The step needs neither M19 (it has no hole, and its
 extraction radii lie on radial nodes) nor M21: it runs on the whole ball.
 The grading's row waits for a graded radius in TreeMultiPatch, and
@@ -867,22 +867,20 @@ step does not.
   quadrupole wave (Teukolsky 1982) as an `isbits` `AbstractMetric`,
   `η + ε h`. **(Done 2026-11-25:** `TeukolskyWave`, `src/teukolsky.jl`,
   tested in `test/teukolsky_tests.jl`; `CODE.md`, "The Teukolsky wave".**)**
-- **The dependencies and the field set:** TreeAMR 0.2.12, TreeIOHDF5
-  0.1.11, TreeMultiPatch; `glue = :interpolate`, `Operators(…; glue = 6)`,
+- **The dependencies and the field set:** TreeAMR 0.3, TreeIOHDF5
+  0.2, TreeMultiPatch; `glue = :interpolate`, `Operators(…; glue = 6)`,
   and the atlas passed to every `GhostSchedule`, to `regrid!` and on a
-  restore. **(Dependencies done 2026-11-25; the field set and its schedule
+  restore. **(Dependencies done 2026-11-25, and raised to TreeAMR 0.3 and
+  TreeIOHDF5 0.2 on 2026-11-29; the field set and its schedule
   in `ball_problem`; `regrid!` and a restore with the atlas not yet: no
   `evolve!` on the ball.)**
 - **First, a check:** whether IMEXRungeKutta's partition by block owner
-  covers the state's appendix. **(Done 2026-11-25:** not as it was — the
-  cores alone, which IMEXRungeKutta refuses — and now two ranges per thread,
-  its blocks' cores and their appendix; `CODE.md`, "The cube and the
-  shells", and `test/ball_tests.jl`.**)**
-- **The appendix wherever the state is walked:** `appendix = true` on every
-  `map_blocks!` over the state, writes through `statearray(du, fs;
-  appendix = true)` and `isowned`. **(Done 2026-11-25 for the right-hand
-  side, the speed and the error; the limiters, the monitors and the fits are
-  refused on a ball by TreeAMR, which asks for the keyword.)**
+  covers the state on a ball. **(Done:** on TreeAMR 0.3 each block's closed
+  box is one range, as on a brick; `test/ball_tests.jl`. Under 0.2.12 it took
+  two ranges per thread for M20's appendix, `HISTORY.md`, "Step B5".**)**
+- **The closed boxes wherever the state is walked.** **(Done 2026-11-29:**
+  TreeAMR 0.3 needs nothing beyond the brick's; the constraint monitors and
+  the brick's error refuse a ball, since their kernels have no chain rule.**)**
 - **The ball:** TreeMultiPatch's `ThirteenPatchBall`, with physical
   positions through `chart_map` wherever a position is formed,
   `volume_element`-weighted norms, and `refine_flags` kept off the shells
@@ -909,7 +907,7 @@ step does not.
 **Accept:**
 
 - **Minkowski stays Minkowski** on the ball to rounding, on every patch,
-  the appendix included.
+  every copy of a glued point included.
 - **The shell kernel is right.** Its right-hand side of the Teukolsky wave
   is the wave's time derivative to truncation, at order `q`, on every
   patch, the points on a glue and beside a patch corner included. The

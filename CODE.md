@@ -5061,12 +5061,12 @@ What this package needs from TreeAMR. None blocks G0–G3.
    device helpers, a test utility for the job — so that the applications call
    them rather than copy them.
 8. **Patches for a vertex-centered, second-order system**, for [the cube
-   and the shells](#the-cube-and-the-shells). TreeAMR 0.2.12 (its M20) has
-   most of it: ghosts interpolated across a glue at faces, edges and patch
-   corners (`glue = :interpolate`), closed ownership with the state's
-   appendix, coordinates aligned across a glue, and all of it over MPI and
-   on a device; TreeIOHDF5 0.1.11 checkpoints the appendix, and
-   TreeMultiPatch holds the balls' maps. What remains:
+   and the shells](#the-cube-and-the-shells). TreeAMR 0.3 has most of it:
+   ghosts interpolated across a glue at faces, edges and patch corners
+   (`glue = :interpolate`, its M20), closed blocks across a kinked glue (its
+   M22), coordinates aligned across a glue, and all of it over MPI and on a
+   device; TreeIOHDF5 0.2 checkpoints the closed boxes, and TreeMultiPatch
+   holds the balls' maps. What remains:
    - **Point interpolation on patches**, TreeAMR's M19: designed, on a
      TreeAMR branch, not released. The horizon finder, the fits and the ADM
      provider call `interpolate`, which refuses a forest of patches. It
@@ -5113,7 +5113,7 @@ says that TreeAMR's `[compat]` selects **0.1.1**.
 | `src/stencils.jl` | rational finite-difference and Kreiss–Oliger weights at order `q`: `derivative_weights`, `dissipation_weights`, both `@generated` over `(T, Val(q), Val(m))` and returning `SVector`s of `T` for unit spacing; `lagrange_derivative_weights` and the two `rational_*` constructors behind them, exposed unexported so that the exactness claims can be asserted in `Rational` rather than through a tolerance; `dissipation_rank(Val(q)) = Val(q/2 + 1)`, one spelling of `2r = q + 2`; the host-side `apply_stencil` and `apply_mixed_stencil`, which are the reference contractions the tests measure with and the definitions the streaming kernel has to agree with |
 | `src/evolution.jl` | the fused RHS kernel in streaming order, the linear-index stencil contractions it evaluates, `GHProblem` with the **six** `Val`s (the SIMD width the sixth) and the per-chunk geometry, `gh_rhs!` (whose `matter` adds the kernel's seventh, `HASMATTER`, GH-3) and its two halves `prepare!` and `rhs!` (GH-4), the speed kernel, `max_speed` with its checked method `max_speed(p, u, t)`, `gh_dt`, and `convergence_rate` — TreeWave's, in the file TreeWave keeps it in. The streaming body is split out of the kernel into `gh_rhs_at_point`, an `@inline` plain function, because `F` must not be evaluated in the frozen core and **KernelAbstractions refuses a `return` statement anywhere in a kernel body** — so the core branch cannot be an early exit and has to be an `if` around the whole computation; and the file has `gh_paste_kernel!` with `gh_step_limiter!` and `paste_interior!`, the `:pasted` variant's one write to the state |
 | `src/teukolsky.jl` | step B5's wave: `TeukolskyWave`, the linearised `ℓ = 2`, `m = 0` quadrupole, regular at the origin, with the series in `r²` near it ([The Teukolsky wave](#the-teukolsky-wave)) |
-| `src/ball.jl` | the cube and the shells (step B5): `BallGeometry` and `ball_geometry`, `ball_case` and `ball_problem`, the shells' chain rule (`shell_geometry`, `gh_shell_head`, `gh_shell_pi`, `gh_shell_point!`, `gh_shell_lanes!`), `AppendixLinear` (the `AppendixArray` by a linear index), the ball's kernel `gh_ball_rhs_kernel!`, the hook through the atlas (`ball_dirichlet`), the error kernel and the `√g`-weighted norms (`ball_error!`, `ball_norms`), `ball_state_callback`, and the refinement rule `glue_frozen` ([The cube and the shells](#the-cube-and-the-shells)) |
+| `src/ball.jl` | the cube and the shells (step B5): `BallGeometry` and `ball_geometry`, `ball_case` and `ball_problem`, the shells' chain rule (`shell_geometry`, `gh_shell_head`, `gh_shell_pi`, `gh_shell_point!`, `gh_shell_lanes!`), the ball's kernel `gh_ball_rhs_kernel!`, the hook through the atlas (`ball_dirichlet`), the error kernel and the `√g`-weighted norms (`ball_error!`, `ball_norms`), `ball_state_callback`, and the refinement rule `glue_frozen` ([The cube and the shells](#the-cube-and-the-shells)) |
 | `src/lanes.jl` | the right-hand-side kernel's SIMD lanes on the CPU: `default_simd_width` and `check_simd_width`, `Lanes` (an array read and written `W` consecutive elements at a time, with the `Const` wrapper unwrapped; a dense array or a contiguous segment of a state vector, `LaneArray`, GH-4), `is_lane_leader` (every `W`-th item, and the overlapping last group of a row), and the `Vec` methods of `pointwise.jl`'s `_anynonzero` and `_select`; the kernel's group is `evolution.jl`'s `gh_rhs_lanes!` |
 | `src/gauge.jl` | sampling prescribed sources into `Hsrc` and reading them back at a point (`gauge_at`, the kernel's half of the packing); `isharmonic` as a table over the background types and `isstatic` as an exact measurement, with the reason each is what it is; the two `γ0` profiles and the `ε_KO(r)` profile `HorizonDissipation`, with `dissipation_rate` the identity on a number; the algebraic sources — `KerrSchildSource`, `CompositeKerrSchildSource` of `TrackedHole`s, `DampedHarmonicSource`, `RolledGaugeSource`, `effective_source` — and `gauge_consistent_momentum` |
 | `src/boundaries.jl` | the time-dependent Dirichlet hook, and the declarations TreeAMR's symmetries ask of every field set: the parities of the reflecting faces (`state_parity`, `even_parity`) and the signed maps of the rotating seam (`state_rotation`, `identity_rotation`) |
@@ -5148,8 +5148,8 @@ Dependencies: `TreeAMR` (registered, `[compat]` `0.3`: its M20 and the closed bl
 of its tests), `LinearAlgebra` (`det`, `dot`
 and `tr` on `StaticArrays`, which the pointwise algebra uses; a standard
 library), `TreeIOHDF5` (TreeAMR's companion package for checkpoints, registered,
-`[compat]` `0.2`, which checkpoints the appendix of [the cube and the
-shells](#the-cube-and-the-shells)), `TreeMultiPatch` (the balls' maps and
+`[compat]` `0.2`, which checkpoints the closed boxes of [the cube and the
+shells](#the-cube-and-the-shells) as of a brick), `TreeMultiPatch` (the balls' maps and
 their atlas, step B5; unregistered, pinned to GitHub `main` by `[sources]`),
 `ApparentHorizonFinder` and `KorzynskiSpin` (from G4,
 both pinned to GitHub `main` by `[sources]` like `SpacetimeMetrics` and both
@@ -8024,7 +8024,7 @@ grid surfaces, and a far region that grows as `log L`. Cost is not the
 reason; it is about even (below).
 
 **What is upstream.** TreeAMR glues patches at their faces (its M17) and,
-since 0.2.12, fills a field set built with `glue = :interpolate` across a
+since 0.2.12 (M20), fills a field set built with `glue = :interpolate` across a
 glue by interpolation in the patch across, at faces, edges and patch
 corners alike (its M20, "Finite differences across a glue" in its
 `CODE.md`). A finite-difference scheme needs that on a cubed sphere: the
@@ -8078,13 +8078,15 @@ map, and Cartesian components need none — and only the derivatives see the
 map. Every background, mask, symmetry map and analysis quantity keeps its
 meaning.
 
-**Closed ownership.** Under `glue = :interpolate` a point on a glued face is
-owned and evolved by every patch that holds it, each with its own stencil,
-so the copies differ by the scheme's error. The high glued face planes
-follow the cores as the state's **appendix**: every `map_blocks!` over the
-state passes `appendix = true` (TreeAMR refuses the call without the
-keyword) and writes through `statearray(du, fs; appendix = true)`, asking
-`isowned` before a write. A fold counts each point once.
+**Closed blocks** (TreeAMR 0.3, "Closed blocks across a kinked glue" in its
+`CODE.md`). Every block holds its closed box, as on a brick, and a point on a
+glued face has a copy on every patch holding it, each evolved by its own
+patch's stencil, so the copies differ by the scheme's error until the fill
+makes them their mean (TreeAMR's stage A). The state is the closed boxes,
+block by block: `statearray`, `map_blocks!` and the folds take no keyword, a
+right-hand side writes every copy, and a fold with `primaries = true` counts a
+glued point once, at the lowest patch's copy. A state is read settled
+([`settle!`](#time-integration)), as on a brick.
 
 **The shells' right-hand side** (built in step B5, `src/ball.jl`): one pass,
 the existing kernel's stencils in logical coordinates with the chain rule
@@ -8138,12 +8140,11 @@ contracted in.
   last field and type parameter, so every existing method dispatches as
   before), `rhs!` launches `gh_ball_rhs_kernel!` over the closed range on a
   ball and the brick's kernel otherwise, and a cube block's points run
-  `gh_rhs_point!` or `gh_rhs_lanes!` with the cube's **physical** origins and
-  spacings (the affine map applied to TreeAMR's logical ones). The cube's
-  cores are the brick kernel's bits at `W = 1` and `W = 4`
-  (`test/ball_tests.jl`). An owned appendix point is stored through the
-  state's `AppendixArray` by the linear index the point functions form
-  (`AppendixLinear`), one point at a time.
+  `gh_rhs_point!` or `gh_rhs_lanes!` with the cube's **physical** corners and
+  spacings (the affine map applied to the patch's anchor and spacing, the
+  block's integer corner kept, so that a point is TreeAMR's `nodeposition` in
+  physical units). The cube's blocks are the brick kernel's bits at `W = 1`
+  and `W = 4` (`test/ball_tests.jl`).
 - **The dissipation acts along logical axes**, at `ε_KO = 1/2`: where three
   patches meet the prototype found a spatial instability that `0.5` damps
   and a smaller time step does not. GHSO2's recipe is `0.5` already.
@@ -8158,7 +8159,7 @@ contracted in.
   3/10` on the ball `(1, 5/2, 4)` of roots `(2, 1, 1)`): the right-hand side
   is the wave's time derivative to a truncation error that converges at
   order 3.9–4.1 on every patch between `N = 8`, `12` and `16`, the glued
-  faces, the patch corners and the appendix included. At width `1`, eight of
+  faces and the patch corners included, every copy of a glued point. At width `1`, eight of
   the cube's spacings at `N = 8`, the cube's glued faces are pre-asymptotic:
   their largest error is at the face centres, and the ghosts there,
   interpolated in the inner shells, converge at 4.1, 5.2, 5.6 and 5.8 between
@@ -8185,8 +8186,11 @@ it and the ghosts beyond.
   **(Built in step B5:** `ball_problem(…; frozen = true)`, whose hook,
   `ball_dirichlet`, writes the background at `t = 0`; without it the hook
   writes the background at the fill's time, which is how the convergence rows
-  see no sphere at all. `test/ball_runs.jl` runs both, and `jobs/b5-ball.toml`
-  the acceptance rows.**)** The frozen sphere reflects the `ℓ = 2` wave
+  see no sphere at all. Both prescribe the sphere's plane (`wall =
+  :prescribed`), where the brick's hook evolves its walls: the frozen data are
+  the boundary condition, not the solution, and the sphere was a plane the hook
+  wrote when the rows below were measured. `test/ball_runs.jl` runs both, and
+  `jobs/b5-ball.toml` the acceptance rows.**)** The frozen sphere reflects the `ℓ = 2` wave
   completely, as a Dirichlet face must: the wave of width `2` and amplitude
   `10⁻⁶` at `N = 12` leaves an error of `7·10⁻⁷` in L2 over the ball at
   `R1 = 4` and `2·10⁻⁷` at `R1 = 8`, against the live sphere's `4–7·10⁻¹¹`.
@@ -8250,11 +8254,13 @@ about twelve crossings of the ball: it is stable.
   `p.ball.cspacings`. A ball takes no interior and no gauge source yet
   (`GHProblem` refuses both, saying why): a hole there needs M19.
 - **Norms are weighted by `volume_element`.** As built, `ball_norms` is a
-  fold over `diag` (built with `glue = :interpolate` on a ball, so that it
-  holds the appendix's points) whose weight is `√g h³` from the fold
-  point's logical position and its block's patch, each point counted once.
+  fold over `diag` (built with `glue = :interpolate` on a ball, so that its
+  primary mask is the state's) whose weight is `√g h³` from the fold point's
+  logical position and its block's patch, each point counted once
+  (`primaries = true`).
   The constraint and ADM monitors take derivatives, so they need the chain
-  rule too **(not built)**.
+  rule too **(not built)**; `gh_constraint!`, `adm_constraint!` and the
+  brick's `gh_error!` refuse a ball, saying why.
 - **`refine_flags` flags no shell block and no cube block within reach of a
   glue**; `regrid!` would drop the flag or refuse the change. The cube's
   floors and the holes' nesting stay inside a margin of its faces. As built
@@ -8317,29 +8323,17 @@ shell point is counted as `1.75`.
 
 **What this package builds:**
 
-- **The dependencies.** TreeAMR `0.2.12` and TreeIOHDF5 `0.1.11` (the
-  appendix in a checkpoint), and TreeMultiPatch through a `[sources]` pin
+- **The dependencies.** TreeAMR `0.3` and TreeIOHDF5 `0.2` (the closed
+  boxes in a checkpoint), and TreeMultiPatch through a `[sources]` pin
   until it is registered: a necessary pin, by the rule of [File
   layout](#file-layout).
 - **The field set and its schedule.** `glue = :interpolate`,
   `Operators(…; glue = 6)`, and the atlas passed to every `GhostSchedule`,
   to `regrid!` and on a restore.
-- **The appendix wherever the state is walked**: fourteen `map_blocks!`
-  calls in `driver.jl`, `constraints.jl`, `bounds.jl`, `fit.jl`,
-  `evolution.jl` and `refinement.jl` — the right-hand side, the limiter, the
-  initial data, the error reference and the monitors.
-- **The integrator's partition covers the appendix** (checked in step B5).
-  The appendix lies after all the cores, block by block, so a partition of
-  the cores alone misses it, which IMEXRungeKutta refuses (`check_cover`), and
-  this package's `state_partition` refused the length before. IMEXRungeKutta
-  takes several ranges per thread, so [`state_partition`] gives each thread
-  two: its blocks' cores and their appendix, which is contiguous because the
-  appendix is in block order. A block's appendix length is counted through
-  the public `isowned` on its high planes, so nothing of TreeAMR's layout is
-  read. On a brick the partition is the one range per thread of before.
-  `test/ball_tests.jl` checks that every appendix entry lands in its block's
-  thread's range and that the stage arithmetic by owner is the broadcast's to
-  the bit.
+- **The closed boxes wherever the state is walked**: nothing beyond the
+  brick's, since TreeAMR 0.3 holds a glued face plane in the block's own box.
+  The integrator's partition is the brick's, one range per thread, and
+  `test/ball_tests.jl` checks that each block's box lands on its thread.
 - **Positions through the atlas, `√g`-weighted norms and the refinement
   rule** above. **(Built in step B5**, for a run without a hole: the
   right-hand side, the speed, the time step, the initial data, the hook, the

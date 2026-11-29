@@ -1,7 +1,6 @@
 # The cube and the shells (step B5): the state on TreeMultiPatch's
-# thirteen-patch ball, interpolated across its glues, with the high glued face
-# planes in the state's appendix (TreeAMR's M20). `CODE.md`, "The cube and the
-# shells".
+# thirteen-patch ball, interpolated across its glues, every block holding its
+# closed box (TreeAMR 0.3). `CODE.md`, "The cube and the shells".
 
 # TreeMultiPatch and IMEXRungeKutta through the package's own bindings, as
 # `stepping_tests.jl` takes the integrator: both are dependencies of the package
@@ -20,14 +19,16 @@ const IRK_B5 = TreeGeneralizedHarmonic.IRK
 # corner ghosts at `N = 8` reach `√3 (1 + 6/16) = 2.38`) and the outer one at `4`.
 ball_layout_b5(T) = TMP_B5.ThirteenPatchBall{T}(1, 5 // 2, 4, (2, 1, 1))
 
-# The points of a state on the ball, its appendix included, with their patch:
-# `f(patch, value)` for every owned entry.
-function foreach_owned(f, p, u)
-    a = statearray(u, p.U; appendix=true)
-    N = p.U.forest.N
+# The entries of a state on the ball with their patch: `f(patch, value)` for
+# every copy of every point of every block's closed box. A point on a glued face
+# has a copy on each patch holding it, evolved by that patch's own stencils, so
+# every copy is read, not only the primary.
+function foreach_point(f, p, u)
+    a = statearray(u, p.U)
     pat = block_patches(p.U.forest)
-    for b in 1:nblocks(p.U), v in 1:p.U.nvars, I in CartesianIndices((N + 1, N + 1, N + 1))
-        isowned(a, Tuple(I)..., v, b) && f(pat[b], a[Tuple(I)..., v, b])
+    for b in 1:nblocks(p.U), v in 1:p.U.nvars,
+        I in CartesianIndices(size(a)[1:3])
+        f(pat[b], a[Tuple(I)..., v, b])
     end
     return nothing
 end
@@ -40,40 +41,26 @@ end
 @testset verbose = true "The cube and the shells" begin
     T = Float64
 
-    # Guards the integrator's partition on a state with an appendix: the
-    # appendix follows every core, so a partition of the cores alone misses it
-    # (IMEXRungeKutta refuses that) and one that gave it to a single thread
-    # would combine every block's high planes off its owner. Each thread owns
-    # its blocks' cores and their appendix, exactly once.
-    @testset "the partition gives each block's appendix to its owner" begin
+    # Guards the integrator's partition on the ball: each block's closed box is
+    # one contiguous range of the state (TreeAMR 0.3 has no appendix), so each
+    # thread owns its blocks' boxes, exactly once, and runs them.
+    @testset "the partition gives each block's closed box to its owner" begin
         layout = TMP_B5.ThirteenPatchBall{T}(1, 5 // 2, 4, (2, 1, 1))
         forest = TMP_B5.layout_forest(T, layout; N=8)
         fs = FieldSet{T}(forest, 20; G=3, centering=vertexcentered(3),
                          glue=:interpolate)
         u = statevector(fs)
-        L = forest.N^3 * fs.nvars
-        ncore = L * nblocks(fs)
-        @test length(u) > ncore
+        L = (forest.N + 1)^3 * fs.nvars
+        @test length(u) == L * nblocks(fs)
         part = state_partition(fs, u)
         @test length(part) == Threads.nthreads()
-        @test sort(reduce(vcat, [collect(r) for p in part for r in p])) == 1:length(u)
-
-        # Every appendix entry of block `b` lies in the range of `b`'s thread:
-        # write `b` into each and read the ranges back.
-        a = statearray(u, fs; appendix=true)
-        N = forest.N
-        for b in 1:nblocks(fs), v in 1:fs.nvars,
-            I in CartesianIndices((N + 1, N + 1, N + 1))
-            any(==(N + 1), Tuple(I)) || continue
-            isowned(a, Tuple(I)..., v, b) && (a[Tuple(I)..., v, b] = b)
-        end
+        @test sort(reduce(vcat, collect.(part))) == 1:length(u)
         chunks = TreeAMR.threadchunks(nblocks(fs))
         for (c, r) in enumerate(chunks)
-            @test part[c][1] == (first(r) - 1) * L + 1:last(r) * L
-            @test all(b -> b in r, u[part[c][2]])
+            @test part[c] == (first(r) - 1) * L + 1:last(r) * L
         end
         tid = zeros(Int, nblocks(fs))
-        map_blocks!(ball_owner_kernel!, fs, tid; appendix=false)
+        map_blocks!(ball_owner_kernel!, fs, tid)
         offset = Threads.threadpoolsize(:interactive)
         if Threads.nthreads() > 1
             for (c, r) in enumerate(chunks), b in r
@@ -94,11 +81,11 @@ end
     end
 
     # Guards the plumbing of a run on the ball: the positions through the atlas,
-    # the hook on the outer sphere, the appendix in the right-hand side and the
-    # integrator, and the time step. Flat space is `h = Π = 0` in Cartesian
+    # the hook on the outer sphere, every copy of a glued point in the
+    # right-hand side and the integrator, and the time step. Flat space is `h = Π = 0` in Cartesian
     # components on every patch, and every operator here is linear in a state
     # that is zero, so anything but exact zeros is a term that does not vanish.
-    @testset "Minkowski stays Minkowski on every patch, the appendix included" begin
+    @testset "Minkowski stays Minkowski on every patch, every copy included" begin
         layout = ball_layout_b5(T)
         case = ball_case(T, Minkowski(); layout=layout, ε_KO=T(1 // 2), γ0=one(T),
                          γ2=zero(T))
@@ -119,12 +106,28 @@ end
         @test dt ≈ dt_spacing(p) / (4 * sqrt(T(3)))
         u1 = gh_solve(p, u, (zero(T), 10dt); dt=dt)
         worst = zeros(T, 13)
-        foreach_owned((q, v) -> (worst[q] = max(worst[q], abs(v))), p, u1)
+        foreach_point((q, v) -> (worst[q] = max(worst[q], abs(v))), p, u1)
         @test all(iszero, worst)
     end
 
-    # Guards the norms on the ball: each point counted once, across the glues'
-    # closed ownership, and weighted by its physical volume `√g h³`; a constant
+    # Guards the monitors that are not built on a ball: their kernels form
+    # positions from TreeAMR's logical origins and take derivatives without the
+    # chain rule. TreeAMR 0.2.12 refused their launch for a missing keyword;
+    # TreeAMR 0.3 would run them, so they refuse a ball themselves.
+    @testset "the brick's monitors refuse a ball" begin
+        layout = ball_layout_b5(T)
+        case = ball_case(T, Minkowski(); layout=layout, ε_KO=T(1 // 2), γ0=one(T),
+                         γ2=zero(T))
+        p = ball_problem(T, case, layout; N=8, q=4)
+        u = statevector(p.U)
+        TreeGeneralizedHarmonic.initial_state!(u, p, zero(T))
+        @test_throws ArgumentError TreeGeneralizedHarmonic.gh_constraint!(p, u, zero(T))
+        @test_throws ArgumentError TreeGeneralizedHarmonic.adm_constraint!(p, u, zero(T))
+        @test_throws ArgumentError TreeGeneralizedHarmonic.gh_error!(p, u, zero(T))
+    end
+
+    # Guards the norms on the ball: each point counted once, at the lowest
+    # patch's copy across a glue (`primaries = true`), and weighted by its physical volume `√g h³`; a constant
     # is its own norm, and the volume is the ball's to the first order a point
     # sum without face weights has.
     @testset "the norms weigh each point by √g h³ and count it once" begin
@@ -185,7 +188,7 @@ end
 
     # Guards the per-block branch of the ball's kernel: the cube's blocks must be
     # the brick kernel's bits — `gh_rhs_kernel!` launched on the same working
-    # array with the cube's physical origins and spacings — on one point at a
+    # array with the cube's physical corners and spacings — on one point at a
     # time and on the CPU's lanes. A second call site that the compiler
     # contracted differently would show here, in the last bit.
     @testset "the cube's blocks are the brick kernel's bits (W = $W)" for W in (1, 4)
@@ -198,7 +201,7 @@ end
         dk .= NaN
         args = gh_rhs_kernel_args(p, dk, t)
         map_blocks!(gh_rhs_kernel!, p.U, args[1:3]..., p.ball.corigins,
-                    p.ball.cspacings, args[6:end]...; appendix=false)
+                    p.ball.cspacings, args[6:end]...)
         cube = findall(==(1), block_patches(p.U.forest))
         @test isequal(statearray(du, p.U)[:, :, :, :, cube],
                       statearray(dk, p.U)[:, :, :, :, cube])
@@ -222,8 +225,8 @@ end
     # the interpolated ghosts at every kind of glue and the hook: on every patch
     # the right-hand side of the Teukolsky wave is its time derivative, `∂_t g`
     # from `dmetric` and `∂_t Π` by a dual in `t`, to a truncation error that
-    # falls at order four — the points on a glue, beside a patch corner and in
-    # the appendix included. A wrong term of the chain rule leaves an error
+    # falls at order four — every copy of the points on a glue and beside a
+    # patch corner included. A wrong term of the chain rule leaves an error
     # that does not converge; a ghost interpolated at too low an order, one
     # that converges at order two.
     @testset "the right-hand side of the Teukolsky wave converges at order 4" begin
@@ -245,7 +248,7 @@ end
             ex = statevector(p.U)
             gather!(ex, p.U)
             worst = zeros(T, 13)
-            foreach_owned((q, v) -> (worst[q] = max(worst[q], abs(v))), p, du .- ex)
+            foreach_point((q, v) -> (worst[q] = max(worst[q], abs(v))), p, du .- ex)
             worst ./ maximum(abs, ex)
         end
         order = log2.(errs[1] ./ errs[2])

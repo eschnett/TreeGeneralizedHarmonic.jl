@@ -558,6 +558,7 @@ record holds.
 """
 function gh_constraint!(p::GHProblem{T}, u, t;
                         mask=interior_mask(p.interior, T(t))) where {T}
+    refuse_on_ball(p, "gh_constraint!")
     _prepare_monitor!(p, u, t)
     map_blocks!(gh_constraint_kernel!, p.U, p.diag.work, p.U.work,
                 gauge_work(p.Hsrc, t), p.origins, p.spacings, mask,
@@ -584,6 +585,7 @@ point only, so the owned vertices the adapter answers for suffice.
 function adm_constraint!(p::GHProblem{T}, u, t;
                          mask=interior_mask(p.interior, T(t)),
                          matter=nothing) where {T}
+    refuse_on_ball(p, "adm_constraint!")
     _prepare_monitor!(p, u, t)
     at = bind_matter(matter, p.U)
     map_blocks!(adm_constraint_kernel!, p.U, p.diag.work, p.U.work,
@@ -628,6 +630,7 @@ and sees how much larger it is.
 """
 function gh_error!(p::GHProblem{T}, u, t; mask=interior_mask(p.interior, T(t)),
                    shell=(zero(T), -one(T))) where {T}
+    refuse_on_ball(p, "gh_error! (on a ball, ball_error!)")
     scatter!(p.U, u)
     map_blocks!(gh_error_kernel!, p.U, p.diag.work, p.U.work, p.origins,
                 p.spacings, p.case.background, p.interior, mask, T(t),

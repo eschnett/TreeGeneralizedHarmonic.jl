@@ -12,8 +12,10 @@
 
 What a [`GHProblem`](@ref) on a forest of patches needs beyond the brick's: the
 atlas `layout` (a TreeMultiPatch layout, `isbits`, a kernel argument), each local
-block's patch, the cube's blocks' **physical** origins and spacings (the cube's
-map is affine, `x = origin + scale ⋅ ξ`), and `hmin`, the smallest of the cube's
+block's patch, the cube's blocks' **physical** corners and spacings (the cube's
+map is affine, `x = origin + scale ⋅ ξ`; a corner is `(lo, B)`, the patch's anchor
+and the block's integer corner, from which [`point_position`](@ref) places a point
+as TreeAMR's `nodeposition` does), and `hmin`, the smallest of the cube's
 physical spacings and the shells' logical spacings over their largest logical
 speed of light, which is what the time step reads. `frozen` makes the outer
 sphere's hook the data at `t = 0` (`CODE.md`, "The outer boundary and the wave
@@ -45,12 +47,15 @@ function ball_geometry(U::FieldSet{T,3}, layout; frozen::Bool=false) where {T}
     patches = block_patches(forest)
     origins = block_origins(forest, T)
     spacings = block_spacings(forest, T)
+    corners = block_corners(forest, T)
     o1, s1 = TreeMultiPatch.affine_map(layout, 1)
     scale = T(s1)
+    # The cube's corners in physical coordinates: the anchor mapped, the integer
+    # corner kept, so that a point is `fma(B + I − 1, scale h, o1 + scale lo)`.
     corigins = map(1:nblocks(U)) do b
-        o = origins[b]
+        lo, B = corners[b]
         patches[b] == 1 ?
-            ntuple(d -> T(o1[d]) + scale * o[d], Val(3)) : o
+            (ntuple(d -> T(o1[d]) + scale * lo[d], Val(3)), B) : (lo, B)
     end
     cspacings = map(b -> patches[b] == 1 ? scale * spacings[b] : spacings[b],
                     1:nblocks(U))
@@ -77,6 +82,15 @@ end
 
 ball_layout(::Nothing) = nothing
 ball_layout(g::BallGeometry) = g.layout
+
+# A kernel that forms positions from `p.origins` or takes derivatives without the
+# map's chain rule would run on a ball and give a brick's numbers at logical
+# positions. Under TreeAMR 0.2.12 such a launch was refused for the missing
+# `appendix` keyword; TreeAMR 0.3 runs it, so the monitors refuse it here.
+refuse_on_ball(p, what) = p.ball === nothing || throw(ArgumentError(
+    "$what is not built on a ball: its kernel forms positions from TreeAMR's " *
+    "logical origins and its derivatives have no chain rule for the shells' maps " *
+    "(CODE.md, \"The cube and the shells\")."))
 
 """
     ball_case(T = Float64, background; layout, ε_KO, γ0, γ2)
@@ -370,57 +384,30 @@ end
     return nothing
 end
 
-# --- the appendix ---------------------------------------------------------------
-
-# The state's `AppendixArray` addressed by the linear index of an array of its
-# size, which is how the cube's and the shells' point functions store
-# (`state_offset`): the closed range's `(N + 1)³ × nvars × nblocks`. A write to a
-# point the block does not own is discarded, as the `AppendixArray`'s is.
-struct AppendixLinear{A}
-    a::A
-end
-
-Adapt.adapt_structure(to, w::AppendixLinear) = AppendixLinear(Adapt.adapt(to, w.a))
-@inline Base.size(w::AppendixLinear, d::Integer) = size(w.a)[d]
-@inline Base.eltype(w::AppendixLinear) = eltype(w.a)
-@inline function Base.setindex!(w::AppendixLinear, x, k::Int)
-    n1, n2, n3, nv = size(w.a)
-    k0 = k - 1
-    i1 = k0 % n1
-    k0 = k0 ÷ n1
-    i2 = k0 % n2
-    k0 = k0 ÷ n2
-    i3 = k0 % n3
-    k0 = k0 ÷ n3
-    v = k0 % nv
-    b = k0 ÷ nv
-    @inbounds w.a[i1 + 1, i2 + 1, i3 + 1, v + 1, b + 1] = x
-    return w
-end
-
 # --- the kernel ---------------------------------------------------------------------
 
 """
-    gh_ball_rhs_kernel!(du, da, work, Hwork, origins, spacings, corigins, cspacings,
+    gh_ball_rhs_kernel!(du, work, Hwork, origins, spacings, corigins, cspacings,
                         patches, layout, bg, damping, γ2, ε_KO, interior, t, tw, t_f,
                         rate, trail, fitp, ::Val{G}, ::Val{q}, ::Val{HASH}, ::Val{DISS},
                         ::Val{INT}, ::Val{W}, mat, ::Val{HASMATTER})
 
-The right-hand side on the ball, one launch over the closed range `(N + 1)³` of
-every block (`map_blocks!(…; appendix = true)`). The branch is per block, on its
-patch:
+The right-hand side on the ball, one launch over every block's closed box
+`(N + 1)³` (TreeAMR 0.3), every copy of every shared point. The branch is per
+block, on its patch:
 
 - **the cube** runs [`gh_rhs_kernel!`](@ref)'s body — [`gh_rhs_point!`](@ref), or
   [`gh_rhs_lanes!`](@ref) on the CPU's lanes — with its physical origins and
-  spacings `corigins`, `cspacings`, so that its cores are the brick kernel's bits
-  (`test/ball_tests.jl` compares them);
+  corners and spacings `corigins`, `cspacings`, so that it is the brick kernel's
+  bits (`test/ball_tests.jl` compares them);
 - **a shell** runs [`gh_shell_point!`](@ref) or [`gh_shell_lanes!`](@ref).
 
-`du` is the cores' array (`statearray(du, U)`), which the point functions store
-into by a linear index; `da` is the whole state's `AppendixArray`, through which
-an owned point of the appendix is stored, one point at a time.
+`du` is the state's array (`statearray(du, U)`), which the point functions store
+into by a linear index. A point on a glued face is a copy on every patch holding
+it, each evolved by its own patch's stencils; the fill makes them their mean
+(TreeAMR's stage A, "Closed blocks across a kinked glue" in its `CODE.md`).
 """
-@kernel function gh_ball_rhs_kernel!(du, da, @Const(work), Hwork, @Const(origins),
+@kernel function gh_ball_rhs_kernel!(du, @Const(work), Hwork, @Const(origins),
                                      @Const(spacings), @Const(corigins),
                                      @Const(cspacings), @Const(patches), layout, bg,
                                      damping, γ2, ε_KO, interior, t, tw, t_f, rate,
@@ -429,43 +416,27 @@ an owned point of the appendix is stored, one point at a time.
                                      ::Val{HASMATTER}) where {G,q,HASH,DISS,INT,W,
                                                               HASMATTER}
     I = @index(Global, NTuple)                    # (i1, i2, i3, block), closed
-    N = size(du, 1)
     b = I[4]
     cube = patches[b] == 1
-    if I[1] ≤ N && I[2] ≤ N && I[3] ≤ N
-        if W == 1
-            if cube
-                gh_rhs_point!(du, work, Hwork, corigins, cspacings, bg, damping, γ2,
-                              ε_KO, interior, t, tw, t_f, rate, trail, fitp, I, Val(G),
-                              Val(q), Val(HASH), Val(DISS), Val(INT), mat,
-                              Val(HASMATTER))
-            else
-                gh_shell_point!(du, work, Hwork, origins, spacings, patches, layout,
-                                damping, γ2, ε_KO, t, I, Val(G), Val(q), Val(HASH),
-                                Val(DISS), mat, Val(HASMATTER))
-            end
-        elseif is_lane_leader(I[1], N, W)
-            if cube
-                gh_rhs_lanes!(du, work, Hwork, corigins, cspacings, bg, damping, γ2,
-                              ε_KO, interior, t, tw, t_f, rate, trail, fitp, I, Val(W),
-                              Val(G), Val(q), Val(HASH), Val(DISS), Val(INT), mat,
-                              Val(HASMATTER))
-            else
-                gh_shell_lanes!(du, work, Hwork, origins, spacings, patches, layout,
-                                damping, γ2, ε_KO, t, I, Val(W), Val(G), Val(q),
-                                Val(HASH), Val(DISS), mat, Val(HASMATTER))
-            end
-        end
-    elseif isowned(da, I[1], I[2], I[3], 1, b)
-        dl = AppendixLinear(da)
+    if W == 1
         if cube
-            gh_rhs_point!(dl, work, Hwork, corigins, cspacings, bg, damping, γ2, ε_KO,
+            gh_rhs_point!(du, work, Hwork, corigins, cspacings, bg, damping, γ2, ε_KO,
                           interior, t, tw, t_f, rate, trail, fitp, I, Val(G), Val(q),
                           Val(HASH), Val(DISS), Val(INT), mat, Val(HASMATTER))
         else
-            gh_shell_point!(dl, work, Hwork, origins, spacings, patches, layout,
+            gh_shell_point!(du, work, Hwork, origins, spacings, patches, layout,
                             damping, γ2, ε_KO, t, I, Val(G), Val(q), Val(HASH),
                             Val(DISS), mat, Val(HASMATTER))
+        end
+    elseif is_lane_leader(I[1], size(du, 1), W)
+        if cube
+            gh_rhs_lanes!(du, work, Hwork, corigins, cspacings, bg, damping, γ2, ε_KO,
+                          interior, t, tw, t_f, rate, trail, fitp, I, Val(W), Val(G),
+                          Val(q), Val(HASH), Val(DISS), Val(INT), mat, Val(HASMATTER))
+        else
+            gh_shell_lanes!(du, work, Hwork, origins, spacings, patches, layout,
+                            damping, γ2, ε_KO, t, I, Val(W), Val(G), Val(q),
+                            Val(HASH), Val(DISS), mat, Val(HASMATTER))
         end
     end
 end
@@ -474,14 +445,12 @@ end
 function ball_rhs!(du, p, t, at)
     g = p.ball
     args = gh_rhs_kernel_args(p, du, t, at)
-    # `gh_rhs_kernel_args` begins with the cores' array, the working array, the
-    # gauge source, the origins and the spacings; the ball's kernel takes the
-    # appendix after the cores and its own geometry after TreeAMR's.
+    # `gh_rhs_kernel_args` begins with the state's array, the working array, the
+    # gauge source, the corners and the spacings; the ball's kernel takes its own
+    # geometry after TreeAMR's.
     rest = args[6:end]
-    map_blocks!(gh_ball_rhs_kernel!, p.U, args[1],
-                statearray(du, p.U; appendix=true), args[2], args[3], args[4],
-                args[5], g.corigins, g.cspacings, g.patches, g.layout, rest...;
-                appendix=true)
+    map_blocks!(gh_ball_rhs_kernel!, p.U, args[1], args[2], args[3], args[4],
+                args[5], g.corigins, g.cspacings, g.patches, g.layout, rest...)
     return nothing
 end
 
@@ -494,13 +463,21 @@ The outer sphere's hook: the case's background at each ghost's physical
 position, through the atlas (TreeWave's `PlaneWaveHook`), at time `t`, or at
 `t = 0` for a frozen sphere (`g.frozen`; `CODE.md`, "The outer boundary and the
 wave zone", option 1).
+
+The sphere's plane is **prescribed** (`wall = :prescribed`), not evolved as the
+brick's walls are ([`dirichlet`](@ref)): the frozen hook's data are the boundary
+condition itself, not the solution, which is the case TreeAMR 0.3's migration
+note says to prescribe; and under half-open ownership the sphere was the outer
+shells' high radial plane, a ghost the hook wrote, which is what step B5's rows
+measured. The live hook takes the same rule, so that the two differ in their
+time alone.
 """
 function ball_dirichlet(g::BallGeometry, case::GHCase{T}, t) where {T}
     bg = case.background
     layout = g.layout
     tt = g.frozen ? zero(T) : T(t)
     return CellBoundary(WithPatch(AllVariables((ξ, q, δ) ->
-        state_tuple(bg, tt, TreeAMR.chart_map(layout, ξ, q)))))
+        state_tuple(bg, tt, TreeAMR.chart_map(layout, ξ, q)))); wall=:prescribed)
 end
 
 # The physical-boundary hook of a problem at `t`: the brick's or the ball's.
@@ -511,11 +488,10 @@ _gh_boundary(g::BallGeometry, case, t) = ball_dirichlet(g, case, t)
 """
     gh_ball_error_kernel!(diag, work, origins, spacings, patches, layout, bg, t, ::Val{G})
 
-`|u − u_exact|` over the twenty components at every point of the closed range,
-the exact state at the point's physical position through the atlas, into
-`DIAG_ERR`, and `1` into `DIAG_MASK`. Launched with `appendix = true`; a point a
-block does not own is written and never read, since the fold counts owned
-points only.
+`|u − u_exact|` over the twenty components at every point of the closed box,
+every copy of a shared point, the exact state at the point's physical position
+through the atlas, into `DIAG_ERR`, and `1` into `DIAG_MASK`. [`ball_norms`](@ref)
+counts each point once, at its primary copy.
 """
 @kernel function gh_ball_error_kernel!(diag, @Const(work), @Const(origins),
                                        @Const(spacings), @Const(patches), layout, bg, t,
@@ -541,7 +517,9 @@ end
 
 The error of the state `u` at time `t` against the case's background on the
 ball, into `p.diag` ([`gh_ball_error_kernel!`](@ref)). [`ball_norms`](@ref) reads
-it.
+it. Like [`gh_error!`](@ref) it scatters `u` and reads it as it is, so `u` must be
+settled ([`settle!`](@ref)): an integrator's raw state holds the copies of a
+shared point as integrated, each by its own patch.
 """
 function ball_error!(p::GHProblem{T}, u, t) where {T}
     g = p.ball
@@ -550,8 +528,7 @@ function ball_error!(p::GHProblem{T}, u, t) where {T}
         "brick: use gh_error!"))
     scatter!(p.U, u)
     map_blocks!(gh_ball_error_kernel!, p.U, p.diag.work, p.U.work, p.origins,
-                p.spacings, g.patches, g.layout, p.case.background, T(t), p.valG;
-                appendix=true)
+                p.spacings, g.patches, g.layout, p.case.background, T(t), p.valG)
     return p
 end
 
@@ -578,7 +555,7 @@ end
 
 The L2 norm of `diag` slot `slot` over the ball, each point weighted by its
 physical volume `√g h³` (TreeMultiPatch's `volume_element`) and counted once
-(TreeAMR's fold over a set with an appendix), divided by the ball's volume; and
+(TreeAMR's fold with `primaries = true`), divided by the ball's volume; and
 its L∞. `patches`, a range, restricts both to those patches: `1:1` the cube,
 `2:7` the inner shells, `8:13` the outer ones.
 """
@@ -588,7 +565,8 @@ function ball_norms(p::GHProblem{T}, slot::Integer; patches::UnitRange=1:13) whe
     init = (vol=Sum(zero(T)), s2=Sum(zero(T)), mx=Max(zero(T)))
     r = mesh_fold(BallSlotNorm(g.layout, first(patches), last(patches)),
                   TreeAMR.combine, init, p.diag;
-                  vars=Int(slot):Int(slot), tag=k -> Int32(patch(forest, k)))
+                  vars=Int(slot):Int(slot), tag=k -> Int32(patch(forest, k)),
+                  primaries=true)
     return (l2=sqrt(r.s2.value / r.vol.value), linf=r.mx.value, volume=r.vol.value)
 end
 

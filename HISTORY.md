@@ -139,6 +139,7 @@ The briefs of the finished steps are under
   - [The cube and the shells chosen for the wave zone (2026-11-22)](#the-cube-and-the-shells-chosen-for-the-wave-zone-2026-11-22)
   - [The cube and the shells on TreeAMR's M20 (2026-11-25)](#the-cube-and-the-shells-on-treeamrs-m20-2026-11-25)
   - [Step B5 as built (2026-11-25)](#step-b5-as-built-2026-11-25)
+  - [Step B5 on TreeAMR 0.3 (2026-11-29)](#step-b5-on-treeamr-03-2026-11-29)
 - [Possible extensions](CODE.md#possible-extensions)
   - [Extensions since built](#extensions-since-built)
   - [Dates of the remaining extensions' notes](#dates-of-the-remaining-extensions-notes)
@@ -3117,6 +3118,47 @@ predicted. The longest runs were `live-R8` (3690 s), `refl-R8` (3527 s) and
 
 None of the runs checkpointed. Erik kept the job as it was; checkpointing goes
 into `test/ball_runs.jl` and the spec before the next submission.
+
+### Step B5 on TreeAMR 0.3 (2026-11-29)
+
+While step B5 was parked, `main` moved to TreeAMR 0.3 and TreeIOHDF5 0.2
+(closed blocks, M22), which removed M20's appendix: `AppendixArray`,
+`isowned`, the `appendix` keywords of `statearray` and `map_blocks!`, and with
+them the two ranges per thread of B5's partition. The branch was rebased onto
+that `main` on 2026-11-29 and ported:
+
+- **The appendix went.** The ball's kernel launches over every block's closed
+  box and writes every copy of a glued point through the plain `statearray`;
+  `AppendixLinear`, the appendix branch of the kernel and of
+  `state_partition`, and `appendix_counts` are gone. The partition is the
+  brick's, one range per thread.
+- **The cube's origins became corners.** `main` forms every position from the
+  patch's anchor and the block's integer corner (`block_corners`,
+  `nodeposition`), so the cube's physical geometry is the anchor mapped,
+  `o₁ + s·lo`, with the corner kept and the spacing `s·h`. The cube is still
+  the brick kernel's bits at `W = 1` and `W = 4`.
+- **The sphere is prescribed.** Under 0.2.12 the sphere was the outer
+  shells' high radial plane, a ghost the hook wrote; under 0.3 it is an own
+  point, evolved unless the hook says otherwise. `ball_dirichlet` passes
+  `wall = :prescribed`, the choice TreeAMR's migration note gives for data
+  that are the boundary condition itself, so that the frozen sphere is what
+  job 611479 measured. The brick's hook evolves its walls (its data are the
+  solution); the ball's live hook takes the ball's rule, so that the two
+  hooks differ in their time alone. Erik agreed to the prescribed sphere on
+  2026-11-29.
+- **The monitors refuse a ball.** Under 0.2.12 a brick kernel launched on a
+  ball was refused for its missing `appendix` keyword, which is what kept
+  the constraint monitors and the brick's error off it. TreeAMR 0.3 runs
+  them, at logical positions and without the chain rule, so
+  `gh_constraint!`, `adm_constraint!` and `gh_error!` refuse a ball
+  themselves (`refuse_on_ball`).
+- **The norms count a glued point once** through `primaries = true`, at the
+  lowest patch's copy, where the appendix did it before.
+
+`test/ball_tests.jl` passes on the development machine (94 assertions, the
+Teukolsky right-hand side at order 3.93–4.01 on every patch between `N = 8`
+and `16`). Job 611479's rows were measured on 0.2.12 and have not been run
+again on 0.3.
 
 ## Possible extensions
 
