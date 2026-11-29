@@ -15,15 +15,27 @@
 #   space with the frozen sphere, at N = 8 to `t = 100`, about twelve crossing
 #   times of the ball; its "error" is the state itself.
 #
-# No run checkpoints yet; add `checkpoint=`/`walltime=` before the next
-# submission. Job 611479 (2026-11-25) took 62 minutes for all nine runs. The
-# longest were `live-R8` (62 min), `refl-R8` and `noise` (56 min each), and
-# `conv-24` (26 min).
+# Every run checkpoints each chunk and continues from the newest checkpoint
+# after a requeue or at its walltime (SimLaunch's restart contract;
+# `test/ball_runs.jl`'s header). Job 611479 (2026-11-25, TreeAMR 0.2.12) took
+# 62 minutes for all nine runs. The longest were `live-R8` (62 min), `refl-R8`
+# and `noise` (56 min each), and `conv-24` (26 min).
 name = "b5-ball"
+# Julia 1.13, the package's floor and the only version CI runs (CLAUDE.md,
+# "Repository facts"): a site's own default may move to a beta, as
+# Symmetry's juliaup did to 1.14.0-beta1 by 2026-11-29.
+julia = "1.13"
 site = "symmetry"
 time = "8:00:00"
 resources = { nodes = 1 }
 mode = "parallel"
+checkpoints = true
+
+[restart]
+to = "checkpoint"
+from = "restart_from"
+walltime = "walltime"
+continue_code = 3
 
 [[run]]
 label = "conv-8"

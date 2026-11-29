@@ -16,7 +16,13 @@
 #   `eps_KO` (`1/2`), `gamma0` (1), `frozen` (0: the exact wave on the outer
 #   sphere at every time; 1: the data at `t = 0`, `CODE.md`'s option 1);
 # - output: `out` (a directory for `records.csv` and `simwatch.toml`), `group`
-#   (the SimWatch group), `name`.
+#   (the SimWatch group), `name`;
+# - restarts, SimLaunch's contract (its `SPEC.md`, "Restarts"): `checkpoint`
+#   (a directory: every chunk writes `ck.jls` there, through a temporary name),
+#   `restart_from` (an earlier job's checkpoint directory, read only), and
+#   `walltime` (seconds: a run that would pass it stops after a chunk with its
+#   checkpoint written and exit code 3). A run continues from `restart_from`, or
+#   else from its own `checkpoint` directory, and a finished run starts nothing.
 #
 # Each chunk prints and records the time, the `√g`-weighted L2 and the L∞ of
 # `|u − u_exact|` (over the twenty components) in the cube, the inner shells,
@@ -24,6 +30,7 @@
 
 using Printf: @printf, @sprintf
 using Random: Xoshiro
+using Serialization: serialize, deserialize
 using SpacetimeMetrics: Minkowski
 using TreeAMR
 using TreeGeneralizedHarmonic
@@ -52,6 +59,9 @@ cfl = T(num("cfl", 1 // 4))
 γ0 = T(num("gamma0", 1))
 frozen = opt("frozen", "0") == "1"
 outdir = opt("out", nothing)
+ckdir = opt("checkpoint", nothing)
+fromdir = opt("restart_from", nothing)
+walltime = num("walltime", Inf)
 
 layout = TMP.ThirteenPatchBall{T}(Lc, Rm, R1, roots)
 bg = casename == "teukolsky" ?
@@ -64,8 +74,48 @@ if casename == "noise"
     A = T(num("noise", 1e-6))
     rng = Xoshiro(parse(Int, opt("seed", "1")))
     u .= A .* (2 .* rand(rng, T, length(u)) .- 1)
+    # One draw per entry gives the copies of a shared point different values
+    # (TreeAMR 0.3, closed blocks); settling makes them one, the mean across a
+    # glue, before the first step.
+    TreeGeneralizedHarmonic.settle!(p, u, zero(T))
 end
 dt0 = gh_dt(p, u; cfl=cfl)
+
+# The checkpoint: the time, the step and the state, on this run's mesh, which
+# never changes (no regrid on the ball yet).
+function read_checkpoint()
+    for d in (fromdir, ckdir)
+        d === nothing && continue
+        f = joinpath(d, "ck.jls")
+        isfile(f) && return open(deserialize, f)
+    end
+    return nothing
+end
+function write_checkpoint(t)
+    ckdir === nothing && return nothing
+    mkpath(ckdir)
+    f = joinpath(ckdir, "ck.jls")
+    open(io -> serialize(io, (; t, dt0, N, roots, casename, u)), f * ".tmp", "w")
+    mv(f * ".tmp", f; force=true)
+    return nothing
+end
+ck = read_checkpoint()
+t_start = zero(T)
+if ck !== nothing
+    (ck.N, ck.roots, ck.casename) == (N, roots, casename) ||
+        error("the checkpoint is of another run: N = $(ck.N), roots = $(ck.roots), " *
+              "case = $(ck.casename)")
+    length(ck.u) == length(u) || error("the checkpoint's state has $(length(ck.u)) " *
+                                       "entries and this run's $(length(u))")
+    u .= ck.u
+    dt0 = ck.dt0
+    t_start = ck.t
+    if t_start ≥ t_end - chunk / 1000
+        @info "nothing left to run: the checkpoint is at t = $t_start, t_end = $t_end"
+        write_checkpoint(t_start)
+        exit(0)
+    end
+end
 npoints = statelength(p.U) ÷ p.U.nvars
 @printf("ball %s: Lc=%g Rm=%g R1=%g roots=%s N=%d, %d blocks, %d points, dt=%.4g, frozen=%s\n",
         casename, Lc, Rm, R1, string(roots), N, nblocks(p.U), npoints, dt0, frozen)
@@ -86,7 +136,8 @@ if outdir !== nothing
                         summary=[(key="error.ball_l2", label="err"),
                                  (key="error.cube_l2", label="cube"),
                                  (key="error.outer_l2", label="outer")])
-    simwatch_update!(sw; force=true, status="starting", time_end=Float64(t_end),
+    simwatch_update!(sw; force=true, status="starting", time=Float64(t_start),
+                     time_end=Float64(t_end),
                      message="building the ball and compiling",
                      extra=Dict("setup" => Dict("case" => casename, "N" => N,
                                                 "roots" => collect(roots),
@@ -114,21 +165,41 @@ end
 
 println(header)
 wall0 = time()
-t = zero(T)
+t = t_start
+t_start > 0 && @printf("continuing from t = %g\n", t_start)
 record(t, 0.0)
 status = "finished"
+last_chunk = 0.0
 try
     while t < t_end - chunk / 1000
+        # Stop before a chunk that would pass the walltime, as SimLaunch's
+        # contract asks: the checkpoint is the last chunk's, written below.
+        if time() - wall0 + 1.2 * last_chunk > walltime
+            global status = "stopped"
+            break
+        end
+        c0 = time()
         t1 = min(t + chunk, t_end)
         gh_solve(p, u, (t, t1); dt=dt0, alias_u0=true)
         global t = t1
         rows = record(t, time() - wall0)
         all(r -> isfinite(r.l2), rows) || error("the state is not finite at t = $t")
+        write_checkpoint(t)
+        global last_chunk = time() - c0
     end
 catch err
     global status = "failed"
     sw === nothing || simwatch_finish!(sw; status="failed", message=sprint(showerror, err))
     rethrow()
+end
+if status == "stopped"
+    write_checkpoint(t)
+    sw === nothing || simwatch_update!(sw; force=true, status="stopped", time=Float64(t),
+                                       time_end=Float64(t_end),
+                                       message="stopped at the walltime; continues from the checkpoint")
+    @printf("stopped at t = %g before the walltime (%g s); continue from the checkpoint\n",
+            t, walltime)
+    exit(3)
 end
 sw === nothing || simwatch_finish!(sw; status=status, time=Float64(t),
                                    time_end=Float64(t_end))
