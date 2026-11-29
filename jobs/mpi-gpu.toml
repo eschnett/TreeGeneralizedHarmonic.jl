@@ -13,6 +13,10 @@
 # by hand, and a SimLaunch recipe cannot yet (reported to SimLaunch,
 # 2026-11-20). Until it can, the `hpcx-*` runs are expected to fail at load.
 name = "mpi-gpu"
+# Julia 1.13, the package's floor and the only version CI runs (CLAUDE.md,
+# "Repository facts"): a site's own default may move to a beta, as
+# Symmetry's juliaup did to 1.14.0-beta1 by 2026-11-29.
+julia = "1.13"
 site = "symmetry"
 env = "cuda"
 time = "2:00:00"
