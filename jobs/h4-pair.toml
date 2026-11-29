@@ -18,6 +18,10 @@
 # before the first job, or copy an earlier run's checkpoints there to continue
 # it — the way step B7 restarts H4's rows near the plunge.
 name = "h4-pair"
+# Julia 1.13, the package's floor and the only version CI runs (CLAUDE.md,
+# "Repository facts"): a site's own default may move to a beta, as
+# Symmetry's juliaup did to 1.14.0-beta1 by 2026-11-29.
+julia = "1.13"
 site = "trillium"
 time = "12:00:00"
 resources = { nodes = 1 }
