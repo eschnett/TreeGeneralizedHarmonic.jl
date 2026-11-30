@@ -13,6 +13,10 @@
 # `<scratch>/<study>/char-probe-48-<label>/mutable/ck/` before the first job.
 # Copy, do not link: the run rotates the files in its `ck/`.
 name = "char-probe-48"
+# Julia 1.13, the package's floor and the only version CI runs (CLAUDE.md,
+# "Repository facts"): a site's own default may move to a beta, as
+# Symmetry's and Trillium's juliaup did to 1.14.0-beta1 by 2026-11-29.
+julia = "1.13"
 site = "trillium"
 time = "3:00:00"                    # one row of the handover at 96 threads took 40 min to 40 M
 resources = { nodes = 1 }

@@ -13,6 +13,10 @@
 # `<scratch>/<study>/common-probe-96-<label>/mutable/ck/` before the first job. Copy,
 # do not link: the run rotates the files in its `ck/`.
 name = "common-probe-96"
+# Julia 1.13, the package's floor and the only version CI runs (CLAUDE.md,
+# "Repository facts"): a site's own default may move to a beta, as
+# Symmetry's and Trillium's juliaup did to 1.14.0-beta1 by 2026-11-29.
+julia = "1.13"
 site = "trillium"
 time = "6:00:00"                    # per row: compilation, 2.5 M at 1600 s/M, the attempts
 resources = { nodes = 1 }
