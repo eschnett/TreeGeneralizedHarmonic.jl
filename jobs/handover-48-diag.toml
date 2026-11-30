@@ -21,6 +21,10 @@
 # `<scratch>/<study>/handover-48-diag-<label>/mutable/ck/` before the first
 # job. Copy, do not link: the run rotates the files in its `ck/`.
 name = "handover-48-diag"
+# Julia 1.13, the package's floor and the only version CI runs (CLAUDE.md,
+# "Repository facts"): a site's own default may move to a beta, as
+# Symmetry's and Trillium's juliaup did to 1.14.0-beta1 by 2026-11-29.
+julia = "1.13"
 site = "trillium"
 time = "3:00:00"                    # four rows at 48 threads, each about twice the 40 min of one at 96
 resources = { nodes = 1 }
