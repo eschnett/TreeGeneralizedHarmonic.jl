@@ -304,15 +304,23 @@ end
 # state is interpolated, which is what lets the finder and the fit run on
 # rank 0 alone.
 function interpolate_state(fs::FieldSet{T,3}, xs::AbstractArray, q::Integer,
-                           mask, derivs; vars=1:fs.nvars) where {T}
+                           mask, derivs; vars=1:fs.nvars, atlas=nothing) where {T}
     check_interpolation_order(q)
+    # On the ball (holes in the cube, added 2026-11-30) TreeAMR maps a physical
+    # point to its patch through the atlas, returns physical derivatives through
+    # the chain rule, and tests the guard's region at the image of every stencil
+    # point.
+    atlas === nothing && TreeAMR.ispatched(fs.forest) && throw(ArgumentError(
+        "this field set's forest has patches, and a physical point names a patch " *
+        "only through the atlas: pass `atlas`, the TreeMultiPatch layout of the " *
+        "forest (CODE.md, \"The cube and the shells\")."))
     served_request!(fs, (:interp, Int(q), derivs, collect(Int, vars), mask))
     n = Int(q) + 2
     xv = vec(xs)
     pts = to_backend(get_backend(fs.work),
                      [SVector{3,T}(T(x[1]), T(x[2]), T(x[3])) for x in xv])
     res = TreeAMR.interpolate(fs, pts, Lagrange(n); derivs=derivs, vars=vars,
-                              exclude=exclude_region(mask))
+                              exclude=exclude_region(mask), atlas=atlas)
     vals = res.values isa Array ? res.values : Array(res.values)
     excluded = res.excluded isa Array ? res.excluded : Array(res.excluded)
     j = findfirst(excluded)
@@ -365,14 +373,14 @@ must be filled before either function is called; [`find_gh_horizon`](@ref)
 does that.
 """
 function gh_interpolate(fs::FieldSet{T,3}, xs::AbstractArray; q::Integer,
-                        mask=AllPoints()) where {T}
-    vals = interpolate_state(fs, xs, q, mask, INTERP_VALUE)
+                        mask=AllPoints(), atlas=nothing) where {T}
+    vals = interpolate_state(fs, xs, q, mask, INTERP_VALUE; atlas=atlas)
     return unpack_values(vals, 1, Val(fs.nvars), size(xs))
 end
 
 function gh_interpolate_grad(fs::FieldSet{T,3}, xs::AbstractArray; q::Integer,
-                             mask=AllPoints()) where {T}
-    vals = interpolate_state(fs, xs, q, mask, INTERP_VALUE_GRAD)
+                             mask=AllPoints(), atlas=nothing) where {T}
+    vals = interpolate_state(fs, xs, q, mask, INTERP_VALUE_GRAD; atlas=atlas)
     return _unpack_grad(vals, Val(fs.nvars), size(xs))
 end
 
@@ -433,21 +441,23 @@ surface — misses it and is recomputed, and nothing stale can be returned.
 # (15:20). `Π_tt` and `Π_ti` (11:14) are not interpolated.
 const ADM_VARS = [1:NC; (NC + 5):(2NC)]
 
-mutable struct GHADMProvider{T,F,M}
+mutable struct GHADMProvider{T,F,M,A}
     const fs::F
     const q::Int
     const mask::M
+    const atlas::A
     lastxs::Any
     lastvals::Any
 end
 
-function GHADMProvider(fs::FieldSet{T,3}, q::Integer, mask) where {T}
+function GHADMProvider(fs::FieldSet{T,3}, q::Integer, mask; atlas=nothing) where {T}
     check_interpolation_order(q)
     fs.nvars == 2NC || throw(ArgumentError(
         "the ADM provider reads the packed state (h, Π), $(2NC) variables, " *
         "but this field set holds $(fs.nvars)."))
-    return GHADMProvider{T,typeof(fs),typeof(mask)}(fs, Int(q), mask,
-                                                    nothing, nothing)
+    return GHADMProvider{T,typeof(fs),typeof(mask),typeof(atlas)}(fs, Int(q), mask,
+                                                                  atlas, nothing,
+                                                                  nothing)
 end
 
 function (p::GHADMProvider{T})(xs::AbstractArray) where {T}
@@ -456,7 +466,7 @@ function (p::GHADMProvider{T})(xs::AbstractArray) where {T}
     # `∂_{k−1}`, point `j` — read straight into the pointwise algebra's
     # arguments.
     vals = interpolate_state(p.fs, xs, p.q, p.mask, INTERP_VALUE_GRAD;
-                             vars=ADM_VARS)
+                             vars=ADM_VARS, atlas=p.atlas)
     out = similar(xs, ADMVars{Float64})
     for (j, i) in enumerate(eachindex(xs))
         hv = SVector{NC,T}(ntuple(v -> vals[v, 1, j], Val(NC)))
@@ -498,7 +508,8 @@ moves with the hole, because it is built at this call's `t` like every
 other hook (`CLAUDE.md`, "Hooks depend on time").
 """
 function gh_adm_provider(p::GHProblem{T,G,q}, t) where {T,G,q}
-    return GHADMProvider(p.U, q, interior_mask(p.interior, T(t)))
+    return GHADMProvider(p.U, q, interior_mask(p.interior, T(t));
+                         atlas=ball_layout(p.ball))
 end
 
 # --- the find ---------------------------------------------------------------
@@ -519,7 +530,7 @@ ghosts with it (`src/distributed.jl`; added 2026-10-19).
 function fill_state!(p::GHProblem{T}, u, t) where {T}
     served_request!(p.U, (:fill, T(t)))
     scatter!(p.U, u)
-    boundary = dirichlet(p.case, T(t))
+    boundary = gh_boundary(p, T(t))
     if boundary === nothing
         fill_ghosts!(p.U, p.schedule)
     else

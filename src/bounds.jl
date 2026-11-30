@@ -213,8 +213,8 @@ check.
 """
 function check_bounds_gate(forest::Forest{3}, int::Interior{T},
                            bounds::StateBounds{T}, q::Integer;
-                           t=zero(T)) where {T}
-    h, _ = layer_spacing(forest, int, T(t))
+                           t=zero(T), ball=nothing) where {T}
+    h, _ = layer_spacing(forest, int, T(t); ball=ball)
     R = _stencil_reach(q, T)
     allowed = int.r_1 - R * h
     bounds.r_gate ≤ allowed || throw(ArgumentError(
@@ -229,15 +229,15 @@ function check_bounds_gate(forest::Forest{3}, int::Interior{T},
     return (h=h, reach=R, allowed=allowed)
 end
 
-check_bounds_gate(forest, ::Nothing, bounds, q; t=0) = nothing
-check_bounds_gate(forest, ::Nothing, ::Nothing, q; t=0) = nothing
+check_bounds_gate(forest, ::Nothing, bounds, q; t=0, ball=nothing) = nothing
+check_bounds_gate(forest, ::Nothing, ::Nothing, q; t=0, ball=nothing) = nothing
 
 # On the tracked geometry (step 8d): the innermost point an evolved stencil
 # reads is one reach inside the offset surface's smallest radius.
 function check_bounds_gate(forest::Forest{3}, int::FittedInterior{T},
                            bounds::StateBounds{T}, q::Integer;
-                           t=zero(T), h_cap=nothing) where {T}
-    h, _ = geometry_spacing(forest, int, T(t))
+                           t=zero(T), h_cap=nothing, ball=nothing) where {T}
+    h, _ = geometry_spacing(forest, int, T(t); ball=ball)
     # The mesh the next regrid makes (step B7; `check_interior_radii`'s `h_cap`).
     h_cap === nothing || (h = min(h, T(h_cap)))
     R = _stencil_reach(q, T)
@@ -251,7 +251,7 @@ function check_bounds_gate(forest::Forest{3}, int::FittedInterior{T},
         "Move r_gate inward — default_gate proposes (r_in − offset) − 2Gh."))
     return (h=h, reach=R, allowed=allowed)
 end
-check_bounds_gate(forest, int, ::Nothing, q; t=0, h_cap=nothing) = nothing
+check_bounds_gate(forest, int, ::Nothing, q; t=0, h_cap=nothing, ball=nothing) = nothing
 
 # --- the pointwise map ------------------------------------------------------
 

@@ -259,14 +259,16 @@ const TREEIOHDF5_NAMES = (:save_checkpoint, :load_checkpoint)
 # turned glue's plane and whether it is a half turn).
 const TREEAMR_INTERNAL = (:threadchunks, :inside, :stencil_hits, :stencil_position,
                           :commrank, :commsize, :allgather, :allgatherv, :bcast,
-                          :RegridMark, :combine, :hasreflecting, :patch_turn)
+                          :RegridMark, :combine, :hasreflecting, :patch_turn,
+                          :ispatched)
 
 # The TreeMultiPatch names `src/ball.jl` reaches for beyond its exports (added
 # 2026-11-30): a reduced ball's patch count and the full ball's patch each of its
 # patches is cut from, which `ball_norms` selects by.
 const TREEMULTIPATCH_INTERNAL = (:npatches, :full_patch, :check_layout,
                                  :affine_patch, :affine_map, :logical_speed,
-                                 :volume_element, :outer_radius, :radial_dimension)
+                                 :volume_element, :outer_radius, :radial_dimension,
+                                 :patch_roots)
 
 # The backgrounds of `CODE.md`'s "Initial data and backgrounds" table, the
 # two derivative passes the pointwise algebra is tested against, the ADM

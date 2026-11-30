@@ -173,6 +173,77 @@ end
 ball_layout(::Nothing) = nothing
 ball_layout(g::BallGeometry) = g.layout
 
+"""
+    BallCorners(corners, patches, layout)
+
+The positions of a problem on the ball, in the place of the brick's
+`origins` (holes in the cube, added 2026-11-30): every kernel that forms a
+position through [`point_position`](@ref) gets the **physical** position of its
+point on every patch. A cube block's corner is the cube's physical one
+(`BallGeometry.corigins`), so the cube's positions are the cube kernel's, bit
+for bit; a shell block's is its logical one, mapped through the atlas. With
+`BallGeometry.cspacings` as the spacings, a kernel that reads a position and
+the interior — the core rule, the paste, the range projection, the target's
+cache, a mask — is right on the ball without knowing it. One that takes
+derivatives is not: its spacings on a shell are logical and it has no chain
+rule, so it refuses a ball ([`refuse_on_ball`](@ref)) or has a ball kernel of
+its own.
+"""
+struct BallCorners{O,P,L}
+    corners::O
+    patches::P
+    layout::L
+end
+
+Adapt.@adapt_structure BallCorners
+
+"""
+    check_interior_in_cube(g::BallGeometry, interior, G; t = 0)
+
+Refuse an interior that is not inside the ball's cube with room to spare: its
+outermost radius (`r_1`, or a tracked layer's `r_out − offset`) plus `G` of the
+cube's finest spacing about its center, at `t`, must lie inside the cube. The
+interior's kernels run on the cube's blocks and its checks read the cube's
+spacings ([`leaf_box`](@ref)); a shell holds no hole (holes in the cube, added
+2026-11-30).
+"""
+function check_interior_in_cube(g::BallGeometry, int, G::Integer; t=0)
+    T = typeof(g.hmin)
+    c = center_at(int.center, T(t))
+    pats, hs = Array(g.patches), Array(g.cspacings)
+    hc = minimum((hs[b] for b in eachindex(hs) if pats[b] == 1); init=typemax(T))
+    r = interior_outer_radius(int) + G * hc
+    o, s = TreeMultiPatch.affine_map(g.layout, 1)
+    n = TreeMultiPatch.patch_roots(g.layout, 1)
+    lo = ntuple(d -> T(o[d]), Val(3))
+    hi = ntuple(d -> T(o[d]) + T(s) * n[d], Val(3))
+    inside = all(d -> lo[d] + r ≤ c[d] ≤ hi[d] - r, 1:3)
+    inside || throw(ArgumentError(
+        "the hole's interior reaches out of the ball's cube: its outermost radius " *
+        "and a stencil's reach, $r, about the center $(Tuple(c)) at t = $t, against " *
+        "the cube $(lo) … $(hi). The interior runs on the cube's blocks only; move " *
+        "the hole inward or enlarge the cube (CODE.md, \"The cube and the shells\")."))
+    return nothing
+end
+
+interior_outer_radius(int::Interior) = int.r_1
+interior_outer_radius(int::FittedInterior) = int.r_out - int.offset
+
+function leaf_box(::Type{T}, forest, k, g::BallGeometry) where {T}
+    patch(forest, k) == 1 || return nothing
+    o, s = TreeMultiPatch.affine_map(g.layout, 1)
+    ext = block_extent(T, forest, k)
+    S = T(s)
+    return (ntuple(d -> (T(o[d]) + S * ext[d][1], T(o[d]) + S * ext[d][2]), Val(3)),
+            S * spacing(T, forest, k))
+end
+
+@inline function point_position(c::BallCorners, spacings, b::Int, I)
+    ξ = point_position(c.corners, spacings, b, I)
+    p = Int(c.patches[b])
+    return p == 1 ? ξ : TreeAMR.chart_map(c.layout, ξ, p)
+end
+
 # A kernel that forms positions from `p.origins` or takes derivatives without the
 # map's chain rule would run on a ball and give a brick's numbers at logical
 # positions. Under TreeAMR 0.2.12 such a launch was refused for the missing
@@ -546,9 +617,12 @@ function ball_rhs!(du, p, t, at)
     # `gh_rhs_kernel_args` begins with the state's array, the working array, the
     # gauge source, the corners and the spacings; the ball's kernel takes its own
     # geometry after TreeAMR's.
+    # The shells read their logical corners and spacings, which are the shells'
+    # entries of `corigins` and `cspacings`; the problem's own `origins` are the
+    # physical `BallCorners`.
     rest = args[6:end]
-    map_blocks!(gh_ball_rhs_kernel!, p.U, args[1], args[2], args[3], args[4],
-                args[5], g.corigins, g.cspacings, g.patches, g.layout, rest...)
+    map_blocks!(gh_ball_rhs_kernel!, p.U, args[1], args[2], args[3], g.corigins,
+                g.cspacings, g.corigins, g.cspacings, g.patches, g.layout, rest...)
     return nothing
 end
 
@@ -625,8 +699,8 @@ function ball_error!(p::GHProblem{T}, u, t) where {T}
         "ball_error! is the error on a forest of patches, and this problem's is a " *
         "brick: use gh_error!"))
     scatter!(p.U, u)
-    map_blocks!(gh_ball_error_kernel!, p.U, p.diag.work, p.U.work, p.origins,
-                p.spacings, g.patches, g.layout, p.case.background, T(t), p.valG)
+    map_blocks!(gh_ball_error_kernel!, p.U, p.diag.work, p.U.work, g.corigins,
+                g.cspacings, g.patches, g.layout, p.case.background, T(t), p.valG)
     return p
 end
 
@@ -677,18 +751,18 @@ function ball_norms(p::GHProblem{T}, slot::Integer; patches::UnitRange=1:13) whe
 end
 
 """
-    ball_state_callback(case::GHCase, layout, t) -> WithPatch
+    ball_state_callback(case::GHCase, layout, t; interior = case.interior) -> WithPatch
 
 The case's exact state at time `t` on the patches of `layout`, as the
 `WithPatch` callback `fill_by_coordinates!` takes: each point's logical `ξ` in
-patch `q` mapped through the atlas. No interior: a hole on the ball needs
-TreeAMR's M19.
+patch `q` mapped through the atlas, then the brick's [`state_callback`](@ref)
+at that physical position, the core rule of `interior` included (holes in the
+cube, added 2026-11-30).
 """
-function ball_state_callback(case::GHCase{T}, layout, t) where {T}
-    bg = case.background
-    tt = T(t)
-    return WithPatch(AllVariables((ξ, q) -> state_tuple(bg, tt,
-                                                         TreeAMR.chart_map(layout, ξ, q))))
+function ball_state_callback(case::GHCase{T}, layout, t;
+                             interior=case.interior) where {T}
+    f = state_callback(case, t; interior=interior).f
+    return WithPatch(AllVariables((ξ, q) -> f(TreeAMR.chart_map(layout, ξ, q))))
 end
 
 # --- refinement ---------------------------------------------------------------------

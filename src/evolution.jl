@@ -1130,26 +1130,34 @@ function GHProblem(U::FieldSet{T,3}, schedule, case::GHCase{T}; q::Integer,
             "interpolation, which a finite-difference stencil needs at a kinked " *
             "glue: build the field set with `glue = :interpolate` (CODE.md, \"The " *
             "cube and the shells\")."))
-        interior === nothing || throw(ArgumentError(
-            "a hole on the ball needs TreeAMR's M19 (point interpolation on " *
-            "patches) for its finder, its fits and its ADM provider, which is not " *
-            "released: step B5's ball runs without an interior (CODE.md, " *
-            "\"Upstream prerequisites\", item 8)."))
+        interior === nothing || interior isa Union{Interior,FittedInterior} ||
+            throw(ArgumentError(
+                "the ball holds one hole in its cube so far, an Interior or a " *
+                "FittedInterior, and this problem's interior is a " *
+                "$(nameof(typeof(interior))): several holes on the ball are not " *
+                "built yet (CODE.md, \"The cube and the shells\")."))
         HASH === false || throw(ArgumentError(
-            "the ball runs a harmonic background in step B5: a sampled gauge " *
-            "source needs the atlas in its sampling, and an algebraic one a " *
-            "hole, neither of which is built on patches yet."))
+            "the ball runs a harmonic background so far: a sampled gauge source " *
+            "needs the atlas in its sampling, and an algebraic one its own kernel " *
+            "argument through the atlas, neither of which is built on patches yet " *
+            "(CODE.md, \"The cube and the shells\")."))
     end
     ball = layout === nothing ? nothing :
            ball_geometry(U, layout; frozen=frozen, schedule=schedule)
+    ball === nothing || interior === nothing ||
+        check_interior_in_cube(ball, interior, q ÷ 2 + 1; t=t)
     diag = FieldSet{T}(U.forest, NDIAG; G=0, centering=U.centering,
                        parity=even_parity(U.forest, NDIAG),
                        rotation=identity_rotation(U.forest, NDIAG),
                        halfturn=identity_halfturn(U.forest, NDIAG), backend=backend,
                        glue=layout === nothing ? :copy : :interpolate)
 
-    origins = to_backend(backend, block_corners(U.forest, T))
-    spacings = to_backend(backend, block_spacings(U.forest, T))
+    # On the ball the positions are physical on every patch (`BallCorners`), so
+    # that every kernel reading a position and the interior is right there.
+    origins = ball === nothing ? to_backend(backend, block_corners(U.forest, T)) :
+              BallCorners(ball.corigins, ball.patches, ball.layout)
+    spacings = ball === nothing ? to_backend(backend, block_spacings(U.forest, T)) :
+               ball.cspacings
     DISS = has_dissipation(case.ε_KO)
     hasdirichlet = has_outer_face(case)
 
@@ -1161,8 +1169,8 @@ function GHProblem(U::FieldSet{T,3}, schedule, case::GHCase{T}; q::Integer,
     INT = interior_variant(interior)
     if interior !== nothing && margin_check
         check_interior_radii(U.forest, interior, case.background, q ÷ 2 + 1;
-                             t=t, center=case.center)
-        check_bounds_gate(U.forest, interior, case.bounds, q; t=t)
+                             t=t, center=case.center, ball=ball)
+        check_bounds_gate(U.forest, interior, case.bounds, q; t=t, ball=ball)
     end
 
     INT === :fitted && target === nothing && throw(ArgumentError(

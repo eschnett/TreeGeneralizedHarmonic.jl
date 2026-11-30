@@ -8197,6 +8197,35 @@ glue, so the shells and the cube's face blocks are one level.
   which TreeAMR refuses (item 8, **open**).
 - The radial spacing is free: `m′` sets it.
 
+**A hole in the cube** **(in progress)**. The interior runs on the cube's
+blocks and nowhere else:
+- `GHProblem` takes one hole on the ball, an `Interior` or a `FittedInterior`,
+  and refuses one whose outermost radius plus a stencil's reach leaves the cube
+  (`check_interior_in_cube`). The radius checks read the cube's physical
+  spacings (`leaf_box`).
+- A problem's positions on the ball are a `BallCorners`: the cube's physical
+  corners, and on a shell the logical position through the atlas. So every
+  kernel that reads a position and the interior is right there unchanged: the
+  core rule of the data (`ball_state_callback`), the paste, the range
+  projection, the target's cache. The cube's right-hand side with the interior
+  is the brick kernel's, bit for bit.
+- The finder, the fits and the ADM provider pass the layout to TreeAMR's
+  `interpolate` as its `atlas`, which maps a physical point to its patch,
+  returns physical derivatives and tests the guard's region at the image of
+  every stencil point.
+- **Blocked upstream:** TreeAMR 0.3.1 refuses `Lagrange` on every forest of
+  patches, `glue = :interpolate` sets included, whose ghosts are on the
+  patch's own grid; its `CODE.md` leaves that case "until an application
+  asks". Until it is lifted no find, fit or ADM row runs on the ball.
+- **Measured** (a harmonic hole of mass `1` at rest, the `:damped` layer
+  `r_0 = 1/4`, `r_1 = 3/4`, margin `4`, the ball `(2, 4, 6; 8, 1, 1)` at `N = 8`,
+  `h = 1/16` in the cube, `q = 4`, eight steps of `dt = 0.0053`): finite, and
+  outside `r = 1` the error is `1.4·10⁻³` in the cube, `5.7·10⁻⁴` in each inner
+  shell alike and `2.1·10⁻⁶` in the outer shells.
+- **Not yet:** the constraint monitors with the chain rule, `evolve!` on the
+  ball (the analysis row, regridding and restores with the atlas), a sampled or
+  algebraic gauge source on the ball, and several holes.
+
 **The state stays in Cartesian components** on every patch. A glue then
 interpolates each component as a scalar — TreeAMR's glue has no variable
 map, and Cartesian components need none — and only the derivatives see the

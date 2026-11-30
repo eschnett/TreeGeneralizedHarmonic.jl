@@ -1062,17 +1062,27 @@ is in place (step 6) they are all the same block size and the distinction
 is moot; on a hand-built hierarchy it is not, which is the case this
 package tests first.
 """
-function layer_spacing(forest::Forest{3}, int::Interior{T}, t) where {T}
+function layer_spacing(forest::Forest{3}, int::Interior{T}, t;
+                       ball=nothing) where {T}
     c = center_at(int.center, t)
     h = zero(T)
     n = 0
     for k in forest.leaves
-        _box_meets_sphere(block_extent(T, forest, k), c, int.r_1) || continue
-        h = max(h, spacing(T, forest, k))
+        box = leaf_box(T, forest, k, ball)
+        box === nothing && continue
+        _box_meets_sphere(box[1], c, int.r_1) || continue
+        h = max(h, box[2])
         n += 1
     end
     return h, n
 end
+
+# A leaf's extent and spacing in physical coordinates (holes in the cube, added
+# 2026-11-30): the brick's own; on the ball (`ball`, a `BallGeometry`) a cube
+# leaf's mapped by the cube's affine map, and `nothing` for a shell leaf, which
+# holds no hole.
+leaf_box(::Type{T}, forest, k, ::Nothing) where {T} =
+    (block_extent(T, forest, k), spacing(T, forest, k))
 
 """
     check_interior_radii(forest, interior, background, G; t = 0)
@@ -1102,7 +1112,8 @@ do not remove the assertion, and do not lower `m`. The message names which
 of the two failed, by how much, and the three remedies.
 """
 function check_interior_radii(forest::Forest{3}, int::Interior{T}, background,
-                              G::Integer; t=zero(T), center=nothing) where {T}
+                              G::Integer; t=zero(T), center=nothing,
+                              ball=nothing) where {T}
     # `center` is the tracked geometry's (step 8d): the sphere's own center
     # is the analytic one, so there is no distance between the two to add.
     int.margin ≥ G + 1 || throw(ArgumentError(
@@ -1111,7 +1122,7 @@ function check_interior_radii(forest::Forest{3}, int::Interior{T}, background,
         "to cover a whole stencil, or a point outside the horizon reaches " *
         "into the layer and the claim that the horizon is evolved by the " *
         "unmodified equations is false."))
-    h, nb = layer_spacing(forest, int, t)
+    h, nb = layer_spacing(forest, int, t; ball=ball)
     nb > 0 || throw(ArgumentError(
         "no block of this forest contains the sphere r_1 = $(int.r_1) around " *
         "the center $(center_at(int.center, t)) at t = $t: the layer is " *
@@ -2060,22 +2071,25 @@ center — the blocks the profiles live in, which is [`layer_spacing`](@ref)'s
 "the blocks containing `r_1`" for a surface that is not a sphere (added in
 step 8d).
 """
-function geometry_spacing(forest::Forest{3}, int::FittedInterior{T}, t) where {T}
+function geometry_spacing(forest::Forest{3}, int::FittedInterior{T}, t;
+                          ball=nothing) where {T}
     c = center_at(int.center, t)
     lo = (int.r_in - int.offset) - int.thickness
     hi = int.r_out - int.offset
     h = zero(T)
     n = 0
     for k in forest.leaves
-        _box_meets_annulus(block_extent(T, forest, k), c, lo, hi) || continue
-        h = max(h, spacing(T, forest, k))
+        box = leaf_box(T, forest, k, ball)
+        box === nothing && continue
+        _box_meets_annulus(box[1], c, lo, hi) || continue
+        h = max(h, box[2])
         n += 1
     end
     return h, n
 end
 
-layer_spacing(forest::Forest{3}, int::FittedInterior, t) =
-    geometry_spacing(forest, int, t)
+layer_spacing(forest::Forest{3}, int::FittedInterior, t; ball=nothing) =
+    geometry_spacing(forest, int, t; ball=ball)
 
 """
     check_interior_radii(forest, int::FittedInterior, background, G;
@@ -2114,13 +2128,13 @@ handover, which then also checks that one regrid can get there).
 """
 function check_interior_radii(forest::Forest{3}, int::FittedInterior{T},
                               background, G::Integer; t=zero(T),
-                              center=nothing, h_cap=nothing) where {T}
+                              center=nothing, h_cap=nothing, ball=nothing) where {T}
     int.margin ≥ G + 1 || throw(ArgumentError(
         "the interior's margin is m = $(int.margin) but the ghost width is " *
         "G = $G, and CODE.md's floor is m ≥ G + 1 = $(G + 1): the margin has " *
         "to cover a whole stencil, or a point outside the horizon reaches " *
         "into the layer."))
-    h, nb = geometry_spacing(forest, int, t)
+    h, nb = geometry_spacing(forest, int, t; ball=ball)
     nb > 0 || throw(ArgumentError(
         "no block of this forest meets the tracked layer's annulus around " *
         "$(center_at(int.center, t)) at t = $t: the layer is outside the " *
