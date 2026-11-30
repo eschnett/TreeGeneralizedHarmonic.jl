@@ -4047,6 +4047,16 @@ status (`ci/full-suite.sh`, `ci/full-suite-symmetry.sh`) were added on
 an EPYC 8534P (cn112) and an H200 host (cn111, Xeon Gold 6442Y), the MPI
 comparison in its own job (cn079, cn113).
 
+`ci/full-suite-symmetry.sh` did not resolve afresh from 2026-11-14 to
+2026-11-30. Its `rsync --delete --exclude 'Manifest*.toml'` was meant to keep a
+manifest out of the fixed tree, but an excluded file is also kept from
+`--delete`, so the manifest the job of 2026-11-14 resolved stayed in the tree
+and every later job instantiated it. The run of 2026-11-20 (`1354ed7`) passed
+on it because the dependencies had not changed. Job 621929 (2026-11-30, GH-9's
+commit) failed in 3 s: TreeMultiPatch, a dependency since step B5, was not in
+that manifest. The exclude was dropped the same day, so the tree is the
+archive exactly and every job resolves.
+
 ## The documents
 
 ### `CODE.md`'s status line (2026-09-17)

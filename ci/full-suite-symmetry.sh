@@ -9,7 +9,8 @@
 #
 # `submit` unpacks a clean `git archive` of the commit into one fixed
 # directory in the home file system (one compile-cache slot, rather than one
-# per commit; `CLAUDE.md`, "Commands") and submits one `amdq` job, refusing
+# per commit; `CLAUDE.md`, "Commands"), with no manifest left from an earlier
+# job, and submits one `amdq` job, refusing
 # while another of its jobs is queued or running. Its log and its result go to
 # `/mnt/beegfs/eschnetter/claude/full-suite/<sha>/`. With `--post` the commit's
 # status `full-suite/symmetry` is set to pending. `collect` reads the result and
@@ -67,7 +68,13 @@ submit)
     trap 'rm -rf "$local_tree"' EXIT
     git archive "$sha" | tar -x -C "$local_tree"
     ssh -n "$host" "mkdir -p $tree $out"
-    rsync -a --delete --exclude 'Manifest*.toml' "$local_tree/" "$host:$tree/"
+    # No exclude: the tree becomes the archive exactly, so the manifests an
+    # earlier job resolved there are deleted and every job resolves afresh,
+    # as the clean-checkout check means to. An excluded file is also kept
+    # from `--delete`, which is how a manifest of 2026-11-14 outlived the
+    # dependency changes after it (`HISTORY.md`, "Commands and runs on
+    # Symmetry").
+    rsync -a --delete "$local_tree/" "$host:$tree/"
     ssh "$host" "cat > $out/job.sh" <<EOF
 #!/bin/bash
 #SBATCH --partition=amdq
