@@ -104,7 +104,7 @@ the dependency order.
 - [Step B1 — Two gauge sources and the initial momentum](#step-b1--two-gauge-sources-and-the-initial-momentum)
 - [Step B2 — The tracked analytic target](#step-b2--the-tracked-analytic-target)
 - [Step B3 — Several holes in one case](#step-b3--several-holes-in-one-case)
-- [Step B4 — The symmetric domains and the half turn](#step-b4--the-symmetric-domains-and-the-half-turn)
+- [Step B4 — The ball reduced by a symmetry](#step-b4--the-ball-reduced-by-a-symmetry)
 - [Step B5 — The cube and the shells, a radiative sphere and a Teukolsky wave](#step-b5--the-cube-and-the-shells-a-radiative-sphere-and-a-teukolsky-wave)
 - [Step B6 — `Ψ₄` and the extraction](#step-b6--ψ₄-and-the-extraction)
 - [Step B7 — Merger: the common horizon and the handover (G7)](#step-b7--merger-the-common-horizon-and-the-handover-g7)
@@ -814,34 +814,48 @@ Done (it ran 2026-10-26, on Erik's decisions of that day; its review, to
 `CODE.md`'s "What step B3 built and measured" and "The controlled source
 line"; the brief is in `HISTORY.md`, "Step B3 — Several holes in one case".
 
-## Step B4 — The symmetric domains and the half turn
+## Step B4 — The ball reduced by a symmetry
 
-`CODE.md`: "The symmetric domains"; "Reflecting faces", "The rotating
-octant"; TreeAMR's `CODE.md` on the half turn (M14).
+*(Rewritten 2026-11-30: Erik takes orbiting holes onto the thirteen-patch
+ball, whose outer sphere is causally disconnected, not onto a Cartesian box,
+so the half turn that matters is the ball's, TreeMultiPatch's `SymmetricBall`
+on TreeAMR 0.3.1's M21. The brick's half turn, `GHCase(; halfturn)` and the
+root brick `(r, 2r, r)`, is not built; `HISTORY.md`, "The symmetric domains".)*
 
-**Changes:**
+`CODE.md`: "The symmetric domains", "The cube and the shells"; TreeAMR's
+`CODE.md`, "Symmetries on patches"; TreeMultiPatch's `CODE.md`, "Symmetric
+balls" and "Ties between shells".
 
-- **The half turn:** `GHCase(; halfturn)` beside `rotating`, and
-  `state_halfturn` with the `G = 0` sets' identity map at every `FieldSet`
-  site. `gh_forest` takes the half turn and the brick `(r, 2r, r)`.
-- **`binary_case(; symmetry)`**, one of `:octant`, `:rotating_octant`,
-  `:halfturn`, `:bitant` or `:none`. Each refuses a pair its symmetry does
-  not hold, and says why.
+**Part 1, the reduced ball without a hole** (this step's first part):
+
+- **The state's maps on a reduced forest:** `state_parity` per mirror
+  label, found from the patches' own faces (`TreeAMR.hasreflecting`);
+  `state_rotation` under a quarter turn and a new `state_halfturn` under a
+  half turn, found from the turned glue (`TreeAMR.patch_turn`); the `G = 0`
+  sets' identities at every `FieldSet` site.
+- **`ball_problem`** on a `SymmetricBall`, and `ball_norms` selecting
+  patches by their number in the full ball.
+- **Accept:** each of the seven reductions (`:bitant`, `:quadrant`,
+  `:octant`, `:quarter`, `:half`, `:quarter_bitant`, `:half_bitant`) keeps
+  flat space exactly, and runs the Teukolsky wave as the full ball's run
+  restricted, every copy of every point, to rounding, the full ball taking
+  the tie rule its reduction keeps (`test/symmetric_ball_tests.jl`).
+
+**Part 2, holes on the reduced ball**, after holes in the cube (the
+interior, the finder, the fits and the ADM provider through TreeAMR's M19,
+and `evolve!`, regridding and the monitors on the ball):
+
+- **`binary_case(; symmetry)`**, one of the reductions or `:none`. Each
+  refuses a pair its symmetry does not hold, and says why.
 - **The image geometry** under the half turn, and the single track.
-- **`add_noise!`** leaves the seam plane alone.
-- **The checkpoint's recipe** carries the half turn.
-
-**Accept:**
-
-- **On uniform meshes:**
-  - the head-on octant is the box;
-  - the half-turn quarter is the box for a pair in circular motion over
-    16 steps, to the moving holes' roundoff bound.
-- **Across the seam:** a find of hole 1 at `x < 0` agrees with the box's
-  find to the finder's tolerance.
-- **Every refusal** fires with its reason.
-- **A hole crosses the seam:** tracked through the crossing, with no
-  refusal and no failed find.
+- **`add_noise!`** leaves the seam's and the mirrors' planes alone.
+- **The checkpoint's recipe** carries the layout and its symmetry.
+- **Accept:** on uniform meshes the head-on `:octant` is the full ball and
+  the `:half_bitant` ball is the full ball for a pair in circular motion
+  over 16 steps, to the moving holes' roundoff bound; a find of hole 1
+  across the seam agrees with the full ball's to the finder's tolerance;
+  every refusal fires with its reason; a hole crosses the seam, tracked
+  through the crossing with no refusal and no failed find.
 
 ## Step B5 — The cube and the shells, a radiative sphere and a Teukolsky wave
 

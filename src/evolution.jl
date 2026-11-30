@@ -1107,7 +1107,8 @@ function GHProblem(U::FieldSet{T,3}, schedule, case::GHCase{T}; q::Integer,
     elseif HASH
         fs = FieldSet{T}(U.forest, 2NC; G=0, centering=U.centering,
                          parity=even_parity(U.forest, 2NC),
-                         rotation=identity_rotation(U.forest, 2NC), backend=backend)
+                         rotation=identity_rotation(U.forest, 2NC),
+                         halfturn=identity_halfturn(U.forest, 2NC), backend=backend)
         sample_gauge_source!(fs, case.background, t; interior=interior)
         fs
     else
@@ -1140,12 +1141,11 @@ function GHProblem(U::FieldSet{T,3}, schedule, case::GHCase{T}; q::Integer,
             "hole, neither of which is built on patches yet."))
     end
     ball = layout === nothing ? nothing : ball_geometry(U, layout; frozen=frozen)
-    diag = layout === nothing ?
-           FieldSet{T}(U.forest, NDIAG; G=0, centering=U.centering,
+    diag = FieldSet{T}(U.forest, NDIAG; G=0, centering=U.centering,
                        parity=even_parity(U.forest, NDIAG),
-                       rotation=identity_rotation(U.forest, NDIAG), backend=backend) :
-           FieldSet{T}(U.forest, NDIAG; G=0, centering=U.centering, backend=backend,
-                       glue=:interpolate)
+                       rotation=identity_rotation(U.forest, NDIAG),
+                       halfturn=identity_halfturn(U.forest, NDIAG), backend=backend,
+                       glue=layout === nothing ? :copy : :interpolate)
 
     origins = to_backend(backend, block_corners(U.forest, T))
     spacings = to_backend(backend, block_spacings(U.forest, T))

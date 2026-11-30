@@ -1057,6 +1057,13 @@ what is specific to a GR code. Each is in `CODE.md` with its reason.
   0.3 runs any brick kernel on a ball without complaint, at logical positions
   and without the chain rule: a monitor that is not built for the ball refuses
   it (`refuse_on_ball`). See `CODE.md`, "The cube and the shells".
+- **A reduced ball's mirrors and turns are not in `forest.reflecting` or
+  `forest.rotating`** (TreeAMR's M21): they are the patches' own faces and
+  turned glue entries. Ask `state_parity`, `state_rotation` and
+  `state_halfturn` (or `TreeAMR.hasreflecting`, `TreeAMR.patch_turn`), never
+  the forest's fields, and compare a reduced ball with a full ball whose tie
+  rule its symmetry keeps (`:turn` under a quarter turn). See `CODE.md`, "The
+  symmetric domains".
 - **Hooks depend on time.** `dirichlet(case, t)` is built at each call.
   It goes to `fill_ghosts!` inside the RHS, to `regrid!`, and to
   `adapt_to_initial_data!`, each with that call's `t`. See `CODE.md`, "Outer boundary: Dirichlet from the background, at the current time".

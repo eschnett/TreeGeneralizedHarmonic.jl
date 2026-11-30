@@ -994,7 +994,8 @@ function indicator_flags(U::FieldSet{T,3}, case::GHCase{T}, t;
     τfs = scratch === nothing ?
           FieldSet{T}(U.forest, NDIAG; G=0, centering=U.centering,
                       parity=even_parity(U.forest, NDIAG),
-                      rotation=identity_rotation(U.forest, NDIAG), backend=backend) :
+                      rotation=identity_rotation(U.forest, NDIAG),
+                      halfturn=identity_halfturn(U.forest, NDIAG), backend=backend) :
           scratch
     gh_tau!(τfs, U, origins, spacings, mask; scale=scale, ε=ref.ε)
     out = refine_flags(τfs, level_bounds(case, U.forest, t, G;

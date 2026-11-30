@@ -53,6 +53,7 @@ else
         # file, whose partition it extends to the state's appendix.
         include("teukolsky_tests.jl")
         include("ball_tests.jl")
+        include("symmetric_ball_tests.jl")  # step B4: the ball reduced by a symmetry
         # The kernel on SIMD lanes (added 2026-10-05): after the runs' helpers, whose
         # hole fixture it evaluates, and after `evolution_tests.jl`, whose `rhs_scale`
         # it measures against.

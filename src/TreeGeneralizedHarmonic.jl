@@ -170,7 +170,7 @@ export validity_rows, validity_and_nonfinite, evolved_nonfinite
 
 # Boundaries: the Dirichlet hook, and the parities of the reflecting faces
 export dirichlet, has_outer_face, state_parity, even_parity, state_rotation,
-       identity_rotation
+       identity_rotation, state_halfturn, identity_halfturn
 
 # Evolution
 export GHProblem, gh_rhs!, gh_dt, max_speed, convergence_rate
