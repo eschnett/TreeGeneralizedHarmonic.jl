@@ -90,6 +90,7 @@ The briefs of the finished steps are under
   - [Building GH-1 (2026-11-08)](#building-gh-1-2026-11-08)
   - [Building GH-3 (2026-11-09)](#building-gh-3-2026-11-09)
   - [Building GH-4 (2026-11-09)](#building-gh-4-2026-11-09)
+  - [Building GH-9 (2026-11-30)](#building-gh-9-2026-11-30)
 - [Public access to the vertex metric](CODE.md#public-access-to-the-vertex-metric)
 - [Precision, threads, devices](CODE.md#precision-threads-devices)
   - [The thread workload](#the-thread-workload)
@@ -1203,6 +1204,41 @@ The measurements under "The verbs (GH-4)" are of that day.
   as `ADMMetric(p, u, t)` did. `gh_rhs!` passed it unconverted. The
   integrator converts its span to `T`, so a run is unchanged, and so are the
   `du` hashes.
+
+### Building GH-9 (2026-11-30)
+
+GH-9, the initial state from 3+1 data at the owned vertices, was requested by
+TreeGRRMHD for its binary neutron star start (its `CODE.md`, "Requests
+(proposed)") and built 2026-11-30 as requested, without amendments (Erik). The
+parts are `initial_state!(u, p, adm, t)` and its two kernels in
+`src/stepping.jl`, and `slice_metric` and `slice_momentum` in
+`src/initialdata.jl`, beside `metric_from_3p1` and `gauge_3p1`.
+
+- **`adm` is the contract's host adapter**, bound with `adm(p.U)`, as GH-3's
+  matter adapter and TreeGRRMHD's `SampledADM` are. The request writes it
+  `adm(n, b)`, the bound object's call.
+- **The returned state is not settled**, following the convention of the verbs
+  (Erik, 2026-11-30): a reader settles. A flag on the state vector, or an
+  `ensure_settled!`, was considered and not built: a flag cannot follow the
+  integrator's arithmetic, the limiters' writes through views or a coupled
+  vector's other segment, and a stale one would skip a fill that is needed.
+- **The algebra is written once more, not shared** with
+  `gauge_consistent_momentum`, which takes analytic `∂α`, `∂β` and `∂γ` and
+  feeds validated results (steps B1, B3, H4). `slice_momentum` takes `∂_k g_ab`
+  directly and reads `Γ^l_ij β_l` as `β^m Γ_mij`.
+- **Interiors and the ball are refused**, which the request does not mention:
+  the core rule needs the background inside the core, and the ball the chart's
+  derivatives. Neither the BNS start nor the TOV check needs them.
+- **The test environment.** On 2026-11-30 a clean checkout of `main` did not
+  resolve for a few hours: TreeMultiPatch's `main` (`0381a93`) requires TreeAMR
+  `0.3.1`, and TreeIOHDF5 `0.2.0` admitted only `0.3.0`. The tests first ran with
+  TreeMultiPatch pinned at `95fd649`, the last commit before its TreeAMR M21
+  work. TreeIOHDF5 `0.2.1`, which admits both, was merged into General at
+  18:52 UTC. The tests then ran again on a clean copy of the branch with
+  TreeAMR `0.3.1`, TreeIOHDF5 `0.2.1` and TreeMultiPatch's `main`, resolved
+  through a git clone of General because the package server's snapshot of 19:17
+  UTC did not yet have `0.2.1`. The numbers under "The initial state from 3+1
+  data (GH-9)" came out the same, bit for bit.
 
 ## Public access to the vertex metric
 

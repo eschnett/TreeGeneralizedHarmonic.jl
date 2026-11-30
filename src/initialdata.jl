@@ -2104,3 +2104,72 @@ function gauge_3p1(m, p::AbstractVector)
                       for k in 1:3)
     return (; α, dα, β, dβ)
 end
+
+# --- the state from sampled 3+1 data (GH-9) ----------------------------------------
+
+"""
+    slice_metric(α, β, γ) -> SVector{10}
+
+The packed offset `h_ab = g_ab − η_ab` of the four-metric with lapse `α`,
+contravariant shift `β^i` and spatial metric `γ_ij` (GH-9, added 2026-11-30):
+`g_tt = −α² + β_iβ^i`, `g_ti = β_i = γ_ij β^j`, `g_ij = γ_ij`. The offsets are
+formed as offsets — `h_tt = (1 − α)(1 + α) + β_iβ^i` — so that a weak field keeps
+the digits [`metric_quantities`](@ref) reads back. Kernel-safe: no closure, no
+branch.
+"""
+@inline function slice_metric(α::T, β::SVector{3,T}, γ::SMatrix{3,3,T}) where {T}
+    βl = γ * β
+    htt = (one(T) - α) * (one(T) + α) + (βl[1] * β[1] + βl[2] * β[2] + βl[3] * β[3])
+    return SVector{NC,T}(htt, βl[1], βl[2], βl[3],
+                         γ[1, 1] - one(T), γ[2, 1], γ[3, 1],
+                         γ[2, 2] - one(T), γ[3, 2], γ[3, 3] - one(T))
+end
+
+"""
+    slice_momentum(h, ∂h, K, Hl) -> SVector{10}
+
+The momentum `Π_ab` at one point of a slice whose metric is the packed offset `h`,
+with spatial gradients `∂h[k] = ∂_k h` and extrinsic curvature `K_ij` (the NR sign,
+[`adm_vars`](@ref)'s), under the lowered gauge source `Hl` (GH-9, added
+2026-11-30; `CODE.md`, "The initial state from 3+1 data (GH-9)"):
+
+- `∂_t γ_ij = −2αK_ij + D_iβ_j + D_jβ_i`, with `D_iβ_j = ∂_i g_tj − β^m Γ_mij` and
+  `Γ_mij = (∂_i γ_mj + ∂_j γ_mi − ∂_m γ_ij)/2`, every derivative read from `∂h`;
+- `∂_t g_tb` from `C_a = H_a + Γ_a = 0`: with `X_b = ∂_t g_tb` and `Γ⁰_a` the trace
+  at `X = 0`, `Γ_t = Γ⁰_t + ½ g^{tt} X_t` and `Γ_i = Γ⁰_i + g^{tt} X_i` — the four
+  decoupled equations of [`gauge_consistent_momentum`](@ref) and
+  [`metric_from_3p1`](@ref), here on the gradients the scheme forms rather than
+  on analytic ones;
+- `Π = (√γ/α)(∂_t h − β^k ∂_k h)`, the first evolution equation's inverse.
+
+`α`, `β^i` and `√γ` are [`metric_quantities`](@ref)'s of `h`, the right-hand
+side's own, so that the state the constraint monitor reads back has `C_a = 0` to
+roundoff. Kernel-safe: no closure, no branch, generic in `T`.
+"""
+@inline function slice_momentum(h::SVector{NC,T}, ∂h::NTuple{3,SVector{NC,T}},
+                                K::SMatrix{3,3,T}, Hl::SVector{4,T}) where {T}
+    g4, gu4, α, β, _, sqrtγ = metric_quantities(_sym4(h))
+    # `ds[k][a, b] = ∂_k g_ab`.
+    ds = (_sym4(∂h[1]), _sym4(∂h[2]), _sym4(∂h[3]))
+    # `Γ_mij`, lowered on its first index: `Γ_mij = ½(∂_i γ_mj + ∂_j γ_mi − ∂_m γ_ij)`.
+    # `Γ^l_ij β_l = β^m Γ_mij`, since `β^m = γ^{ml} β_l`.
+    Dβ = SMatrix{3,3,T}(ds[i][1, j + 1] -
+                        sum(β[m] * (ds[i][m + 1, j + 1] + ds[j][m + 1, i + 1] -
+                                    ds[m][i + 1, j + 1]) for m in 1:3) / 2
+                        for i in 1:3, j in 1:3)                  # Dβ[i, j] = D_iβ_j
+    Y = -2 * α * K + Dβ + transpose(Dβ)                         # ∂_t γ_ij
+    # `D[c][a, b] = ∂_c g_ab`, with `∂_t g_tb = 0` for the trace `Γ⁰_a`.
+    dt0 = SMatrix{4,4,T}((a == 1 || b == 1) ? zero(T) : Y[a - 1, b - 1]
+                         for a in 1:4, b in 1:4)
+    D = (dt0, ds[1], ds[2], ds[3])
+    Γ0 = SVector{4,T}(sum(gu4[b, c] * D[b][a, c] for b in 1:4, c in 1:4) -
+                      sum(gu4[b, c] * D[a][b, c] for b in 1:4, c in 1:4) / 2
+                      for a in 1:4)
+    gutt = gu4[1, 1]
+    Xt = -2 * (Hl[1] + Γ0[1]) / gutt
+    Xi = SVector{3,T}(-(Hl[i + 1] + Γ0[i + 1]) / gutt for i in 1:3)
+    ∂ₜg = SMatrix{4,4,T}((a == 1 && b == 1) ? Xt : a == 1 ? Xi[b - 1] :
+                         b == 1 ? Xi[a - 1] : Y[a - 1, b - 1] for a in 1:4, b in 1:4)
+    ∂ₜh = pack_sym(∂ₜg)
+    return (sqrtγ / α) * (∂ₜh - β[1] * ∂h[1] - β[2] * ∂h[2] - β[3] * ∂h[3])
+end
