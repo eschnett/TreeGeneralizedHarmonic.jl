@@ -280,7 +280,7 @@ end
         end
         @test isequal(res.u, u)
         gh_error!(p, u, t)
-        @test res.records[end].err_l2 == error_norms(p).err_l2
+        @test res.records[end].err_l2 ≈ error_norms(p).err_l2 rtol = 1e-14
         @test 0 < res.records[end].err_linf < 1e-4
         gh_constraint!(p, u, t)
         @test res.records[end].gauge_linf == maximum(constraint_norms(p).gauge_linf)

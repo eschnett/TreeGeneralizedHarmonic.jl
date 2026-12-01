@@ -1193,7 +1193,8 @@ struct LevelSlotNorms{NV,VOL,M,L}
 end
 
 @inline (f::LevelSlotNorms{NV,VOL,M,L})(acc, p) where {NV,VOL,M,L} =
-    addto(acc, p.level - f.lmin + 1, _slot_point(Val(NV), Val(VOL), Val(M), true, p))
+    addto(acc, p.level - f.lmin + 1,
+          _slot_point(Val(NV), Val(M), true, p, VOL ? p.h^3 : one(p.h)))
 
 function _level_norms(p::GHProblem{T}, ::Val{NV}, ::Val{VOL}, lmin::Int,
                       ::Val{L}) where {T,NV,VOL,L}

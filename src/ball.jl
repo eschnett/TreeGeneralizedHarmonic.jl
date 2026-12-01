@@ -159,8 +159,9 @@ end
                 du[I[1], I[2], I[3], v, b] = zero(T)
             end
         else
-            ξ = point_position(origins, spacings, b, I)
-            x = TreeAMR.chart_map(layout, ξ, Int(patches[b]))
+            # The problem's corners are physical on every patch (`BallCorners`),
+            # so the position is the point's, mapped once already.
+            x = point_position(origins, spacings, b, I)
             _, _, ∂ₜh, ∂ₜΠ = background_state_rate(bg, t, x, δ)
             for v in 1:NC
                 du[I[1], I[2], I[3], v, b] = ∂ₜh[v]
