@@ -8213,10 +8213,18 @@ blocks and nowhere else:
   `interpolate` as its `atlas`, which maps a physical point to its patch,
   returns physical derivatives and tests the guard's region at the image of
   every stencil point.
-- **Blocked upstream:** TreeAMR 0.3.1 refuses `Lagrange` on every forest of
-  patches, `glue = :interpolate` sets included, whose ghosts are on the
-  patch's own grid; its `CODE.md` leaves that case "until an application
-  asks". Until it is lifted no find, fit or ADM row runs on the ball.
+- **Waiting on a TreeAMR release:** TreeAMR 0.3.1 refuses `Lagrange` on every
+  forest of patches, `glue = :interpolate` sets included, whose ghosts are on
+  the patch's own grid; its `CODE.md` left that case "until an application
+  asks". TreeAMR's branch `eschnett-claude/lagrange-on-interpolated-glue-9e2d8c`
+  (c1eb9af, M23, unreleased) lifts it for `glue = :interpolate` sets. With it,
+  on the hole below with `r_0 = 1/8`, `r_1 = 5/8`, margin `6`: the find at `t =
+  0` converges in 37 iterations to `r = 0.99999`, `M_irr = 0.9999963` (exact
+  `1`), `J = 3.7·10⁻⁷`; sixteen steps later `M_irr = 0.9999829`. A value
+  interpolated through the atlas next to the cube's face is off the analytic
+  one by `2.7·10⁻⁵` inside the cube and `1.0·10⁻⁴` just past it, in the coarse
+  inner shell. (With `r_1 = 3/4` and margin `4` the finder's `6³` footprint at
+  `r = 1` reaches below `r_1`, and the guard refuses it, as it should.)
 - **Measured** (a harmonic hole of mass `1` at rest, the `:damped` layer
   `r_0 = 1/4`, `r_1 = 3/4`, margin `4`, the ball `(2, 4, 6; 8, 1, 1)` at `N = 8`,
   `h = 1/16` in the cube, `q = 4`, eight steps of `dt = 0.0053`): finite, and
