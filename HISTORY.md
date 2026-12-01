@@ -3341,6 +3341,12 @@ rate](SINGULARITY_HANDLING.md#the-moving-damped-layers-target-rate-2026-10-21)).
 
 ## Releases and dependencies
 
+The package's own version became **0.1.1** on 2026-11-05 with `adm_vars`
+(the vertex metric for TreeGRRMHD), and **0.1.2** on 2026-11-30 with GH-9's
+`initial_state!(u, p, adm, t)`, which Erik asked for. Neither is
+registered: TreeGRRMHD's `coupled/` environment takes `main` through
+`[sources]`, with no `[compat]` bound on this package.
+
 On 2026-10-01 the package moved to **TreeAMR 0.1.4**, and two of its
 features came into use: `mesh_mapreduce` for every reduction that crosses
 blocks (`CODE.md`, "Analysis quantities"; the norms became `mesh_fold`
