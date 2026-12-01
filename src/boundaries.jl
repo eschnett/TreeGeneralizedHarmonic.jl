@@ -98,8 +98,14 @@ has_outer_face(case::GHCase) =
 # Over a forest without a reflecting face both helpers return `nothing`, so
 # that every field set of a run without one — its checkpoints included — is
 # exactly what it was before.
+#
+# On a ball reduced by a symmetry (TreeAMR's M21) the mirrors are the patches'
+# own faces, which the forest-wide `forest.reflecting` does not show, and a
+# parity is per mirror *label*, the physical axis normal to the plane. The
+# state holds Cartesian components on every patch, so the parities below,
+# written per physical axis, are the ball's as they are the brick's.
 
-_reflects(forest) = any(r -> r[1] || r[2], forest.reflecting)
+_reflects(forest) = TreeAMR.hasreflecting(forest)
 
 # The parity of packed component `c` (`_pack10`'s order) across the plane
 # normal to spatial dimension `d`: the spacetime index of `x^d` is `d + 1`.
@@ -187,7 +193,7 @@ takes `x` to `y` and `y` to `−x` — `h_tx` turns into `−h_ty`, `h_ty` into
 (added 2026-10-04).
 """
 function state_rotation(forest; copies::Integer=2)
-    seam = seam_dims(forest)
+    seam = quarter_turn_plane(forest)
     seam === nothing && return nothing
     one = [_component_rotation(c, seam...) for c in 1:NC]
     return reduce(vcat, [sign.(one) .* (abs.(one) .+ k * NC) for k in 0:(copies - 1)])
@@ -202,4 +208,71 @@ requires over a rotating forest and which nothing reads, as
 [`even_parity`](@ref) is under a mirror (added 2026-10-04).
 """
 identity_rotation(forest, nvars::Integer) =
-    seam_dims(forest) === nothing ? nothing : collect(1:Int(nvars))
+    quarter_turn_plane(forest) === nothing ? nothing : collect(1:Int(nvars))
+
+# --- the turns of a reduced ball (added 2026-11-30) ------------------------------
+#
+# A ball reduced by a turn about `z` (TreeMultiPatch's `SymmetricBall`, TreeAMR's
+# M21) glues its seams by turned glue entries, and the forest declares the turn's
+# plane by mirror labels, `(1, 2)`: a quarter turn as the brick's rotating seam
+# does, through `rotation`, or a half turn through `halfturn`. The state turns
+# as it does at a brick's seam, so `state_rotation` serves the quarter turn and
+# `state_halfturn` the half. A brick's own half turn (M14) is never built here.
+
+# The plane of the forest's quarter turn, a brick's rotating seam or a forest of
+# patches' turned glue, or `nothing`.
+function quarter_turn_plane(forest)
+    seam = seam_dims(forest)
+    seam === nothing || return seam
+    pt = TreeAMR.patch_turn(forest)
+    return pt === nothing || pt[2] ? nothing : (pt[1][1], pt[1][2])
+end
+
+# The plane of the forest's half turn, a forest of patches' turned glue, or
+# `nothing`.
+function half_turn_plane(forest)
+    pt = TreeAMR.patch_turn(forest)
+    return pt === nothing || !pt[2] ? nothing : (pt[1][1], pt[1][2])
+end
+
+# The sign packed component `c` takes under the half turn about the plane
+# `(d1, d2)`, which negates `x^{d1}` and `x^{d2}`: each component turns into
+# itself, odd when the two indices hold one of `d1`, `d2` between them.
+function _component_halfturn(c::Integer, d1::Integer, d2::Integer)
+    for a in 1:4, b in 1:a
+        _pairindex(a, b) == c || continue
+        n = (a == d1 + 1) + (a == d2 + 1) + (b == d1 + 1) + (b == d2 + 1)
+        return isodd(n) ? -Int(c) : Int(c)
+    end
+    throw(ArgumentError("there is no packed component $c of a symmetric 4×4"))
+end
+
+"""
+    state_halfturn(forest; copies = 2) -> Vector{Int} or nothing
+
+How the state's variables turn under the half turn of a ball reduced by
+`:half` or `:half_bitant` (TreeAMR's M21), the `halfturn` keyword of a
+`FieldSet` over `forest`: variable `v` at the turned point is `sign(r[v])`
+times variable `abs(r[v])` at the point. The half turn about `z` negates `x`
+and `y`, so every component turns into itself, `h_tx`, `h_ty`, `h_xz` and
+`h_yz` with a minus sign and the rest with a plus. It is
+[`state_rotation`](@ref)'s map applied twice. `copies` repeats the pattern as
+[`state_parity`](@ref)'s does. `nothing` over a forest without a half turn
+(added 2026-11-30).
+"""
+function state_halfturn(forest; copies::Integer=2)
+    plane = half_turn_plane(forest)
+    plane === nothing && return nothing
+    one = [_component_halfturn(c, plane...) for c in 1:NC]
+    return reduce(vcat, [sign.(one) .* (abs.(one) .+ k * NC) for k in 0:(copies - 1)])
+end
+
+"""
+    identity_halfturn(forest, nvars) -> Vector{Int} or nothing
+
+`1:nvars`, or `nothing` over a forest without a half turn: the declaration of
+a `G = 0` field set over a ball reduced by a half turn, as
+[`identity_rotation`](@ref) is under a quarter turn (added 2026-11-30).
+"""
+identity_halfturn(forest, nvars::Integer) =
+    half_turn_plane(forest) === nothing ? nothing : collect(1:Int(nvars))

@@ -140,6 +140,7 @@ The briefs of the finished steps are under
   - [The cube and the shells on TreeAMR's M20 (2026-11-25)](#the-cube-and-the-shells-on-treeamrs-m20-2026-11-25)
   - [Step B5 as built (2026-11-25)](#step-b5-as-built-2026-11-25)
   - [Step B5 on TreeAMR 0.3 (2026-11-29)](#step-b5-on-treeamr-03-2026-11-29)
+  - [The symmetric domains](#the-symmetric-domains)
 - [Possible extensions](CODE.md#possible-extensions)
   - [Extensions since built](#extensions-since-built)
   - [Dates of the remaining extensions' notes](#dates-of-the-remaining-extensions-notes)
@@ -3177,6 +3178,50 @@ removes the rise over the first `2 M` that 611479 showed: that rise was
 presumably the disagreeing copies relaxing, which no longer exist. Each run took
 about as long as before (`conv-24` 29 min, `refl-R8` 69, `live-R8` 60, `noise`
 62).
+
+### The symmetric domains
+
+**The brick's half turn set aside (2026-11-30).** The design of 2026-10-25 put
+orbiting holes on a Cartesian box reduced by TreeAMR's brick seams, the half
+turn (M14) included. On 2026-11-29 Erik moved orbiting holes onto the
+thirteen-patch ball, "a multi-patch system (13 patches)", because it decouples
+the outer boundary causally; TreeAMR 0.3.1 (M21) then gave forests of patches
+their own mirrors and turns, and TreeMultiPatch 0.1.1 its `SymmetricBall`. Step
+B4 was rewritten for the ball, and its first part, the reduced ball without a
+hole, built on 2026-11-30 (`CODE.md`, "The symmetric domains"). The box's
+design, as it stood:
+
+> | configuration | symmetry | domain | share of the box |
+> |---|---|---|---|
+> | head-on, equal masses, no spin, along `z` | three mirrors | the reflecting octant (`octant = true`): one hole on the `z` axis, the other its image in `z = 0` | `1/8` |
+> | head-on, equal spins along the axis | quarter turn about `z`, mirror in `z` | the rotating octant | `1/8` |
+> | equal masses, equal spins along `z`, orbiting in `z = 0` | half turn about `z`, mirror in `z` | `[0, L] × [−L, L] × [0, L]`, `halfturn = (1, 2)`, root brick `(r, 2r, r)` | `1/4` |
+> | unequal masses, or unequal spins along `z` | mirror in `z` | the bitant | `1/2` |
+> | precessing spins | none | the box | `1` |
+>
+> **The half turn is new here.** TreeAMR 0.2.5's M14, `halfturn = (d1, d2)`,
+> glues the low face of `x` to itself, reversed along `y`.
+>
+> - **The state's map** is the tensor's: a component changes sign by `(−1)^k`,
+>   `k` the number of its indices in `{x, y}`. So `h_tx`, `h_ty`, `h_xz` and
+>   `h_yz` are odd, the other six even, and the same for `Π`
+>   (`state_halfturn`).
+> - **TreeAMR refuses** an odd `roots[2]` and a reflecting face in `x` or
+>   `y`; the mirror in `z` is allowed.
+> - **Each hole crosses the seam twice an orbit.** The domain holds hole 1,
+>   hole 2, or parts of both. So the kernel's tuple holds both geometries,
+>   the second the image of the first under the turn: center and velocity
+>   `(−x, −y, z)`, and the shape's real coefficients with odd `m` negated
+>   **(proposed)**. There is one track, of hole 1 in the whole plane.
+> - **The finder needs nothing new.** TreeAMR 0.2.6's `interpolate` folds a
+>   point beyond the seam onto its image and turns the state, so a find of
+>   hole 1 at `x < 0` reads hole 2. The fit's sampler works the same way.
+> - **The seam plane** holds each point and its image, both evolved.
+>   `add_noise!` must leave them alone, as on the rotating octant.
+> - **Compare on uniform meshes only.** A refined half-turn domain is not the
+>   refined box's restriction (the octant's lesson). And a moving hole's box
+>   agrees with its symmetric domain only to the amplified roundoff of the
+>   target's rate, as `boosted_tests.jl` bounds it.
 
 ## Possible extensions
 

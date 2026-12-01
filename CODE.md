@@ -5067,17 +5067,12 @@ What this package needs from TreeAMR. None blocks G0–G3.
    M22), coordinates aligned across a glue, and all of it over MPI and on a
    device; TreeIOHDF5 0.2 checkpoints the closed boxes, and TreeMultiPatch
    holds the balls' maps. What remains:
-   - **Point interpolation on patches**, TreeAMR's M19: designed, on a
-     TreeAMR branch, not released. The horizon finder, the fits and the ADM
-     provider call `interpolate`, which refuses a forest of patches. It
-     blocks every hole on the ball, not step B5's wave, and not an
-     extraction radius on a radial node.
-   - **Symmetries on patches**, TreeAMR's M21 **(proposed there)**: face
-     kinds per patch face for the mirrors, turn seams as glue entries for
-     the half turn, the fold of an interpolated ghost near a mirror or a
-     seam, and TreeMultiPatch's symmetric balls. A mirror plane or a turn
-     seam does not freeze the cube's refinement there. Without it every run
-     is the whole ball.
+   - **Point interpolation on patches**, TreeAMR's M19, is released (0.3,
+     `PatchPoint`), and **symmetries on patches**, its M21, too (0.3.1),
+     with TreeMultiPatch 0.1.1's `SymmetricBall` ([The symmetric
+     domains](#the-symmetric-domains)). What is this package's: the horizon
+     finder, the fits and the ADM provider through `PatchPoint`, which
+     `GHProblem` still refuses on the ball.
    - **A graded radius on the outer shells**, in TreeMultiPatch, whose outer
      shells are linear in `r` today. Any monotone `r(ξ_k)` keeps the
      shells aligned in the radius.
@@ -5116,7 +5111,7 @@ says that TreeAMR's `[compat]` selects **0.1.1**.
 | `src/ball.jl` | the cube and the shells (step B5): `BallGeometry` and `ball_geometry`, `ball_case` and `ball_problem`, the shells' chain rule (`shell_geometry`, `gh_shell_head`, `gh_shell_pi`, `gh_shell_point!`, `gh_shell_lanes!`), the ball's kernel `gh_ball_rhs_kernel!`, the hook through the atlas (`ball_dirichlet`), the error kernel and the `√g`-weighted norms (`ball_error!`, `ball_norms`), `ball_state_callback`, and the refinement rule `glue_frozen` ([The cube and the shells](#the-cube-and-the-shells)) |
 | `src/lanes.jl` | the right-hand-side kernel's SIMD lanes on the CPU: `default_simd_width` and `check_simd_width`, `Lanes` (an array read and written `W` consecutive elements at a time, with the `Const` wrapper unwrapped; a dense array or a contiguous segment of a state vector, `LaneArray`, GH-4), `is_lane_leader` (every `W`-th item, and the overlapping last group of a row), and the `Vec` methods of `pointwise.jl`'s `_anynonzero` and `_select`; the kernel's group is `evolution.jl`'s `gh_rhs_lanes!` |
 | `src/gauge.jl` | sampling prescribed sources into `Hsrc` and reading them back at a point (`gauge_at`, the kernel's half of the packing); `isharmonic` as a table over the background types and `isstatic` as an exact measurement, with the reason each is what it is; the two `γ0` profiles and the `ε_KO(r)` profile `HorizonDissipation`, with `dissipation_rate` the identity on a number; the algebraic sources — `KerrSchildSource`, `CompositeKerrSchildSource` of `TrackedHole`s, `DampedHarmonicSource`, `RolledGaugeSource`, `effective_source` — and `gauge_consistent_momentum` |
-| `src/boundaries.jl` | the time-dependent Dirichlet hook, and the declarations TreeAMR's symmetries ask of every field set: the parities of the reflecting faces (`state_parity`, `even_parity`) and the signed maps of the rotating seam (`state_rotation`, `identity_rotation`) |
+| `src/boundaries.jl` | the time-dependent Dirichlet hook, and the declarations TreeAMR's symmetries ask of every field set: the parities of the reflecting faces (`state_parity`, `even_parity`), on a brick or a reduced ball's patches, and the signed maps of a quarter turn (`state_rotation`, `identity_rotation`), a brick's rotating seam or a reduced ball's turned glue, and of a reduced ball's half turn (`state_halfturn`, `identity_halfturn`) |
 | `src/bounds.jl` | the range projection: `StateBounds` and the proposed `default_bounds`/`default_gate`, `check_bounds_gate`, the pointwise `bounds_project` over an explicit-scalar ADM split and a Jacobi `sym_eigen3`, `gh_bounds_kernel!`, `BoundsAccounting`, `apply_bounds!` and `gh_stage_limiter!`; the validity monitor (`state_validity`, `validity_rows`); and `evolved_nonfinite`, the masked finiteness check. Included after `interior.jl` and before `initialdata.jl`, whose `GHCase` carries a `StateBounds` |
 | `src/interior.jl` | the profiles `w(r)`, `ρ(r)`, the core rule, the radius checks, the masks. Also `HoleCenter` — `c(t) = c₀ + v t` as two vectors and a line, which is what "the center is a function of `t`, never a mutated field" means as code — the horizon's analytic coordinate radii and the hole's mass (`hole_mass`), and `layer_spacing`, the coarsest spacing among the blocks the sphere `r_1` passes through, which is the one number in the file that looks at a mesh (and looks at it only to *assert*). The `:pasted` limiter is in `evolution.jl` instead, beside the kernel it launches and the state layout it writes. **The tracked geometry's kernel side**: the real harmonics (`real_harmonic_index`, `real_from_complex`/`complex_from_real`, the recurrence `shape_series`, `shape_bounds`), the analytic horizon of the seed (`analytic_horizon_radius`), `FittedSpec` — what a case holds — and `FittedInterior` — the kernel argument — with `interior_point`, `fitted_geometry`, `core_position`, `ShapeMask`, `ShapeBand`, `geometry_spacing` and its `check_interior_radii`; and the protocol both geometries speak (`in_layer(int, t, x)`, `interior_point`, `is_outside`, `geometry_radii`, `layer_radii`, `layer_mask`, `shell_mask`) |
 | `src/initialdata.jl` | backgrounds, `GHCase` and the case constructors (here rather than in `driver.jl`), the forest builders — uniform, with one root block refined for the frozen two-level hierarchy the interface study needs (`refined = true`), or `hole_forest`'s nested shells around a hole (**here rather than in `interior.jl`**, since a forest builder belongs with the other forest builder) — the `(h, Π)` callback with the core rule, the `SpacetimeMetrics` index conversion and nowhere else |
@@ -8394,37 +8389,73 @@ an `isbits` `AbstractMetric`, `g = η + h`.
 
 ### The symmetric domains
 
-| configuration | symmetry | domain | share of the box |
+**Decided by Erik (2026-11-29):** orbiting holes run on the thirteen-patch
+ball ([The cube and the shells](#the-cube-and-the-shells)), whose outer
+sphere is causally disconnected, so the symmetric domains are the ball's,
+TreeMultiPatch's `SymmetricBall` on TreeAMR's M21 ("Symmetries on patches"
+in its `CODE.md`). The brick's half turn (TreeAMR's M14) is not used here
+([history](HISTORY.md#the-symmetric-domains)).
+
+| configuration | symmetry | reduction (`symmetry =`) | share of the ball |
 |---|---|---|---|
-| head-on, equal masses, no spin, along `z` | three mirrors | the reflecting octant (`octant = true`): one hole on the `z` axis, the other its image in `z = 0` | `1/8` |
-| head-on, equal spins along the axis | quarter turn about `z`, mirror in `z` | the rotating octant | `1/8` |
-| equal masses, equal spins along `z`, orbiting in `z = 0` | half turn about `z`, mirror in `z` | `[0, L] × [−L, L] × [0, L]`, `halfturn = (1, 2)`, root brick `(r, 2r, r)` | `1/4` |
-| unequal masses, or unequal spins along `z` | mirror in `z` | the bitant | `1/2` |
-| precessing spins | none | the box | `1` |
+| head-on, equal masses, no spin, along `z` | three mirrors | `:octant` | `1/8` |
+| head-on, equal spins along the axis | quarter turn about `z`, mirror in `z` | `:quarter_bitant` | `1/8` |
+| equal masses, equal spins along `z`, orbiting in `z = 0` | half turn about `z`, mirror in `z` | `:half_bitant` | `1/4` |
+| unequal masses, or unequal spins along `z` | mirror in `z` | `:bitant` | `1/2` |
+| precessing spins | none | the ball | `1` |
 
-**The half turn is new here.** TreeAMR 0.2.5's M14, `halfturn = (d1, d2)`,
-glues the low face of `x` to itself, reversed along `y`.
+`:quadrant`, `:quarter` and `:half` come with the same code. The
+reduced ball is sub-boxes of the full ball's patches, cut at their
+mid-planes, with the full maps; the cube's roots `n` must be even.
 
-- **The state's map** is the tensor's: a component changes sign by `(−1)^k`,
-  `k` the number of its indices in `{x, y}`. So `h_tx`, `h_ty`, `h_xz` and
-  `h_yz` are odd, the other six even, and the same for `Π`
-  (`state_halfturn`).
-- **TreeAMR refuses** an odd `roots[2]` and a reflecting face in `x` or
-  `y`; the mirror in `z` is allowed.
-- **Each hole crosses the seam twice an orbit.** The domain holds hole 1,
-  hole 2, or parts of both. So the kernel's tuple holds both geometries,
-  the second the image of the first under the turn: center and velocity
-  `(−x, −y, z)`, and the shape's real coefficients with odd `m` negated
-  **(proposed)**. There is one track, of hole 1 in the whole plane.
-- **The finder needs nothing new.** TreeAMR 0.2.6's `interpolate` folds a
-  point beyond the seam onto its image and turns the state, so a find of
-  hole 1 at `x < 0` reads hole 2. The fit's sampler works the same way.
-- **The seam plane** holds each point and its image, both evolved.
-  `add_noise!` must leave them alone, as on the rotating octant.
-- **Compare on uniform meshes only.** A refined half-turn domain is not the
-  refined box's restriction (the octant's lesson). And a moving hole's box
-  agrees with its symmetric domain only to the amplified roundoff of the
+- **A mirror** is a patch's own reflecting face, labelled by the physical
+  axis its plane is normal to. The state holds Cartesian components on
+  every patch, so its parities are per physical axis as on a brick
+  (`state_parity`): component `ab` is odd under the mirror of `x^d` when
+  `d` occurs an odd number of times in `ab`. `forest.reflecting` does not
+  show a patch's own mirror; `TreeAMR.hasreflecting` does.
+- **A turn** about `z` is a glued face whose glue entry carries the turn,
+  and the forest declares its plane `(1, 2)` by mirror labels
+  (`TreeAMR.patch_turn`). The state turns as at a brick's seam: under a
+  quarter turn by `state_rotation`; under a half turn by `state_halfturn`,
+  every component into itself, `h_tx`, `h_ty`, `h_xz` and `h_yz` (and their
+  `Π`) negated, which is the quarter turn's map applied twice. The `G = 0`
+  sets declare the identities (`even_parity`, `identity_rotation`,
+  `identity_halfturn`).
+- **The full ball a reduction is the restriction of** takes the tie rule
+  between the `x` and `y` shells that its symmetry keeps: `:turn` under a
+  quarter turn, `:mirror` otherwise (TreeMultiPatch's "Ties between
+  shells"). A reduced ball's own run does not depend on the rule.
+- **`ball_norms`** selects patches by their number in the full ball, and
+  counts a point once in the reduced ball, a point on a mirror plane at its
+  full weight, so its volume is the reduced ball's.
+- **Measured** (`test/symmetric_ball_tests.jl`, the ball `(2, 1, 1)` at `N =
+  8`, `q = 4`, the Teukolsky wave at amplitude `10⁻³` from `t = 3/10`,
+  sixteen steps): every reduction's data are the full ball's bit for bit, and
+  after sixteen steps its state, every copy of every point, is the full
+  ball's restriction to `1.3–5.2·10⁻¹⁸`, the half turns and the quarter turns
+  at the top of that range. A wrong map shows: the half turn declared as the
+  identity leaves `2.9·10⁻³`, the bitant's parities all even `3.2·10⁻⁴`. A
+  reduced ball's flat space stays exactly zero.
+- **Compare on uniform meshes only.** A refined reduced ball is not the
+  refined full ball's restriction (the octant's lesson). And a moving hole's
+  full ball agrees with its reduction only to the amplified roundoff of the
   target's rate, as `boosted_tests.jl` bounds it.
+
+**Holes on a reduced ball** **(proposed, step B4's part 2)**, after holes in
+the cube:
+
+- **Each hole crosses the seam twice an orbit** under the half turn. The
+  reduced ball holds hole 1, hole 2, or parts of both, so the kernel's tuple
+  holds both geometries, the second the image of the first: center and
+  velocity `(−x, −y, z)`, and the shape's real coefficients with odd `m`
+  negated. There is one track, of hole 1 in the whole plane.
+- **The finder needs nothing new.** TreeAMR's `interpolate` folds a point
+  past a mirror or a seam onto its image and applies the parity or the turn
+  (M21's fold), so a find of hole 1 at `x < 0` reads hole 2. The fit's
+  sampler works the same way.
+- **The seam's and the mirrors' planes** hold each point and its image as
+  one number. `add_noise!` must leave them alone, as on the rotating octant.
 
 ### Refinement for two holes
 

@@ -252,10 +252,21 @@ const TREEIOHDF5_NAMES = (:save_checkpoint, :load_checkpoint)
 # `RegridMark`, the `isbits` flag the travelling margin's marks are gathered
 # as: TreeHydro reaches for the same verbs, and a rename would surface only
 # in a distributed run, which most of the suite is not. And, from 2026-10-23,
-# `combine`, the folds' typed `op`, which TreeAMR keeps qualified.
+# `combine`, the folds' typed `op`, which TreeAMR keeps qualified. And, from
+# 2026-11-30, the two queries of a ball reduced by a symmetry (TreeAMR's M21)
+# that decide which maps the state declares: `hasreflecting` (a mirror face on
+# any patch, which `forest.reflecting` does not show) and `patch_turn` (the
+# turned glue's plane and whether it is a half turn).
 const TREEAMR_INTERNAL = (:threadchunks, :inside, :stencil_hits, :stencil_position,
                           :commrank, :commsize, :allgather, :allgatherv, :bcast,
-                          :RegridMark, :combine)
+                          :RegridMark, :combine, :hasreflecting, :patch_turn)
+
+# The TreeMultiPatch names `src/ball.jl` reaches for beyond its exports (added
+# 2026-11-30): a reduced ball's patch count and the full ball's patch each of its
+# patches is cut from, which `ball_norms` selects by.
+const TREEMULTIPATCH_INTERNAL = (:npatches, :full_patch, :check_layout,
+                                 :affine_patch, :affine_map, :logical_speed,
+                                 :volume_element, :outer_radius, :radial_dimension)
 
 # The backgrounds of `CODE.md`'s "Initial data and backgrounds" table, the
 # two derivative passes the pointwise algebra is tested against, the ADM
@@ -313,6 +324,10 @@ const KORZYNSKI_NAMES = (:horizon_spin, :SpinResult, :shape_embedding)
                  collect(SPACETIMEMETRICS_INTERNAL)) == Symbol[]
     @test setdiff(AHF_NAMES, names(ApparentHorizonFinder)) == Symbol[]
     @test setdiff(KORZYNSKI_NAMES, names(KorzynskiSpin)) == Symbol[]
+    TreeMultiPatch = TreeGeneralizedHarmonic.TreeMultiPatch
+    @test :SymmetricBall in names(TreeMultiPatch)
+    @test filter(n -> !isdefined(TreeMultiPatch, n),
+                 collect(TREEMULTIPATCH_INTERNAL)) == Symbol[]
 end
 
 # The two horizon libraries on *analytic* Cauchy data, which is the

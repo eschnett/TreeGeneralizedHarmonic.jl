@@ -115,12 +115,20 @@ across every glue (`glue = :interpolate`) with `G = q/2 + 1`, and its schedule
 with the atlas, prolongation and restriction at `q + 2` and the interpolation
 across a glue at `q + 2` — exact to degree `q + 1`, as a second derivative of order
 `q` needs (`CODE.md`, "The cube and the shells").
+
+`layout` may be a ball reduced by a symmetry, TreeMultiPatch's `SymmetricBall`
+(`ThirteenPatchBall(…; symmetry = :half_bitant)` and the like): its forest has
+the patches' own mirror faces and turned glue entries (TreeAMR's M21), and the
+state declares how it changes under them, [`state_parity`](@ref) per mirror
+label, [`state_rotation`](@ref) under a quarter turn, [`state_halfturn`](@ref)
+under a half turn (`CODE.md`, "The ball reduced by a symmetry").
 """
 function ball_problem(::Type{T}, case::GHCase{T}, layout; N, q, frozen::Bool=false,
                       simd_width=nothing, comm=nothing) where {T}
     forest = TreeMultiPatch.layout_forest(T, layout; N=N, comm=comm)
     U = FieldSet{T}(forest, 2NC; G=q ÷ 2 + 1, centering=vertexcentered(3),
-                    glue=:interpolate)
+                    glue=:interpolate, parity=state_parity(forest),
+                    rotation=state_rotation(forest), halfturn=state_halfturn(forest))
     ops = Operators(prolongation=q + 2, restriction=q + 2, glue=q + 2)
     schedule = GhostSchedule(U, ops; atlas=layout)
     return GHProblem(U, schedule, case; q=q, layout=layout, frozen=frozen,
@@ -532,9 +540,15 @@ function ball_error!(p::GHProblem{T}, u, t) where {T}
     return p
 end
 
+# The patch of the full ball that patch `p` of `layout` is, or is cut from: `p`
+# itself on a full ball, TreeMultiPatch's `full_patch` on a reduced one.
+ball_full_patch(layout, p) = Int(p)
+ball_full_patch(layout::TreeMultiPatch.SymmetricBall, p) =
+    TreeMultiPatch.full_patch(layout, p)
+
 # The `√g`-weighted fold of one `diag` slot over the ball: `p.x` is the point's
 # logical position and `p.tag` its patch, so the weight is the cell's physical
-# volume `√g h³`.
+# volume `√g h³`. `lo:hi` selects patches by their number in the full ball.
 struct BallSlotNorm{L}
     layout::L
     lo::Int
@@ -543,7 +557,7 @@ end
 
 @inline function (f::BallSlotNorm)(acc, p)
     q = Int(p.tag)
-    keep = f.lo ≤ q ≤ f.hi
+    keep = f.lo ≤ ball_full_patch(f.layout, q) ≤ f.hi
     z = zero(p.h)
     w = keep ? TreeMultiPatch.volume_element(f.layout, p.x, q) * p.h^3 : z
     u = keep ? p.u[1] : z
@@ -557,7 +571,9 @@ The L2 norm of `diag` slot `slot` over the ball, each point weighted by its
 physical volume `√g h³` (TreeMultiPatch's `volume_element`) and counted once
 (TreeAMR's fold with `primaries = true`), divided by the ball's volume; and
 its L∞. `patches`, a range, restricts both to those patches: `1:1` the cube,
-`2:7` the inner shells, `8:13` the outer ones.
+`2:7` the inner shells, `8:13` the outer ones, numbered as in the full ball on a
+ball reduced by a symmetry too. There a point is counted once in the reduced ball,
+so the volume is the reduced ball's, a point on a mirror plane at its full weight.
 """
 function ball_norms(p::GHProblem{T}, slot::Integer; patches::UnitRange=1:13) where {T}
     g = p.ball
