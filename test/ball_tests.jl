@@ -196,7 +196,9 @@ end
         t = T(3 // 10)
         du = similar(u)
         TreeGeneralizedHarmonic.prepare!(p, u, t)
-        TreeGeneralizedHarmonic.rhs!(du, p, t)
+        # The ball's launch alone: `rhs!` then unifies `du`, which gives a point
+        # on the cube's face shared with a shell the copies' mean.
+        TreeGeneralizedHarmonic.ball_rhs!(du, p, t, nothing)
         dk = similar(u)
         dk .= NaN
         args = gh_rhs_kernel_args(p, dk, t)

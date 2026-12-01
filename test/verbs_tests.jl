@@ -63,6 +63,7 @@ verbs_step_limit!(u, _, p, t) = GHV.step_limit!(view(u, p.s[2]), p.gh, t)
     fill_exact!(fs, case, zero(T))
     u0 = statevector(fs)
     gather!(u0, fs)
+    GHV.unify_state!(u0, gh)                     # every state is unified
     @test isequal(view(u, s[2]), u0)
 
     # The two halves on the segment are `gh_rhs!` on its own vector, and `rhs!`

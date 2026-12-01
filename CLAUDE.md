@@ -780,11 +780,16 @@ what is specific to a GR code. Each is in `CODE.md` with its reason.
   `N ≥ 2G` in 0.3 (`N ≥ 2G + 2` along a stagger before), so `q = 4, 6, 8`
   need `N ≥ 6, 8, 10`; the tests keep the sizes they had.
   See `CODE.md`, "Field sets and layout".
-- **A block holds its closed box** (TreeAMR 0.3): read a state through
-  `settle!`, never an integrator's raw state, whose copies of a shared
-  point are as integrated; a sum or a
-  count takes `primaries = true`; a position comes from `point_position`
+- **A block holds its closed box** (TreeAMR 0.3): a sum or a count takes
+  `primaries = true`; a position comes from `point_position`
   (`nodeposition`). See `CODE.md`, "Field sets and layout".
+- **Every state is unified, and every writer keeps it so.** `rhs!` unifies
+  `du`; anything else that writes a state — initial data, a limiter that
+  fired, a regrid's transfer, a restart, a new writer — calls `unify_state!`
+  after it wrote, and a prescribed wall's `du` is the hook's rate.
+  `state_unified` is exact, `evolve!` checks it every row, and
+  `test/unified_tests.jl` after every step: a new writer that forgets fails
+  there. See `CODE.md`, "Every state is unified".
 - **A closure in a kernel must not capture a name assigned twice in that
   body**. Give each branch its own names.
   See `CODE.md`, "Precision, threads, devices".

@@ -19,25 +19,33 @@ as TreeAMR's `nodeposition` does), and `hmin`, the smallest of the cube's
 physical spacings and the shells' logical spacings over their largest logical
 speed of light, which is what the time step reads. `frozen` makes the outer
 sphere's hook the data at `t = 0` (`CODE.md`, "The outer boundary and the wave
-zone", option 1). Built by [`ball_geometry`](@ref).
+zone", option 1). `walls` marks the points the hook prescribes, every copy of
+every point of the outer sphere (`1`, else `0`, in the state's closed-box shape
+without the variables; [`prescribed_points`](@ref)), where the right-hand side
+writes the hook's rate ([`ball_wall_rates!`](@ref)). Built by
+[`ball_geometry`](@ref).
 """
-struct BallGeometry{L,P,O,V,T}
+struct BallGeometry{L,P,O,V,T,W}
     layout::L
     patches::P
     corigins::O
     cspacings::V
     hmin::T
     frozen::Bool
+    walls::W
 end
 
 """
-    ball_geometry(U::FieldSet, layout; frozen = false) -> BallGeometry
+    ball_geometry(U::FieldSet, layout; frozen = false, schedule = nothing) -> BallGeometry
 
 The [`BallGeometry`](@ref) of `U`'s forest under the atlas `layout`, which must
 be the forest's (TreeMultiPatch's `check_layout`). `hmin` is a minimum over the
-ranks.
+ranks. With `schedule`, `U`'s, the outer sphere's points are marked
+([`prescribed_points`](@ref)), which a right-hand side needs; without it `walls`
+is `nothing`, and [`rhs!`](@ref) refuses the problem.
 """
-function ball_geometry(U::FieldSet{T,3}, layout; frozen::Bool=false) where {T}
+function ball_geometry(U::FieldSet{T,3}, layout; frozen::Bool=false,
+                       schedule=nothing) where {T}
     forest = U.forest
     TreeMultiPatch.check_layout(layout, forest)
     TreeMultiPatch.affine_patch(layout, 1) || throw(ArgumentError(
@@ -75,9 +83,91 @@ function ball_geometry(U::FieldSet{T,3}, layout; frozen::Bool=false) where {T}
         hmin = min(hmin, h / c)
     end
     hmin = rank_reduce(min, forest, hmin; present=nblocks(U) > 0)
+    walls = schedule === nothing ? nothing : prescribed_points(U, schedule)
     return BallGeometry(layout, to_backend(backend, patches),
                         to_backend(backend, corigins), to_backend(backend, cspacings),
-                        hmin, frozen)
+                        hmin, frozen, walls)
+end
+
+"""
+    prescribed_points(U::FieldSet, schedule) -> array
+
+Which points of `U`'s closed boxes a prescribed hook writes — every copy of
+every point on an outer face, the ball's sphere — as `1` (else `0`) in the
+shape `(N+1, N+1, N+1, nblocks)`, on `U`'s backend.
+
+Found by asking the fill itself, so that the rule is TreeAMR's and not a second
+opinion of this package's: the working array zeroed, filled with a prescribed
+hook that gives one everywhere, and read back on the closed boxes — the fill
+writes the hook only at the wall's points and its copies, and moves nothing but
+zeros elsewhere (the means across a glue, the parity of a mirror). `U`'s working
+array is restored after, since a problem is built while it holds a state
+(`evolve!`'s regrid gathers after the problem). Collective, as a fill is.
+"""
+function prescribed_points(U::FieldSet{T,3}, schedule) where {T}
+    saved = copy(U.work)
+    fill!(U.work, zero(T))
+    hook = CellBoundary(WithPatch(AllVariables((ξ, q, δ) ->
+        ntuple(_ -> one(ξ[1]), Val(2NC)))); wall=:prescribed)
+    fill_ghosts!(U, schedule; boundary=hook)
+    w = Array(U.work)
+    copyto!(U.work, saved)
+    G, N = U.G, U.forest.N
+    mask = UInt8[w[G[1] + i, G[2] + j, G[3] + k, 1, b] != 0
+                 for i in 1:(N + 1), j in 1:(N + 1), k in 1:(N + 1), b in 1:nblocks(U)]
+    return to_backend(get_backend(U.work), mask)
+end
+
+"""
+    ball_wall_rates!(du, p::GHProblem, t)
+
+The right-hand side at the outer sphere's points, which the hook prescribes
+(`wall = :prescribed`, [`ball_dirichlet`](@ref)): TreeAMR leaves these entries
+of `du` to the application, "zero or the hook's time derivative" (its
+`CellBoundary`). Zero for a frozen sphere, whose data are those at `t = 0`; for a
+live one the background's rate at the point, `∂_t h` from the dual pass and
+`∂_t Π` a centered difference ([`background_state_rate`](@ref), with
+`δ = ε^{1/3} R`, `R` the sphere's radius). Without it the sphere's state would
+follow the scheme's own `du` there and drift from the hook's data, which the
+fill overwrites in the working array but nothing overwrites in the state
+(`CODE.md`, "Every state is unified"). Called by [`rhs!`](@ref) before it
+unifies `du`, so that the copies of a sphere point, evaluated at positions that
+differ in the last bit across a glue, become one number.
+"""
+function ball_wall_rates!(du, p, t)
+    g = p.ball
+    g.walls === nothing && throw(ArgumentError(
+        "this problem's ball geometry was built without its schedule, so it does not " *
+        "know the outer sphere's points, whose du the right-hand side writes: build " *
+        "the geometry with ball_geometry(U, layout; schedule), as GHProblem does."))
+    T = eltype(p.U.work)
+    δ = cbrt(eps(T)) * T(TreeMultiPatch.outer_radius(g.layout))
+    map_blocks!(ball_wall_rate_kernel!, p.U, statearray(du, p.U), g.walls, p.origins,
+                p.spacings, g.patches, g.layout, p.case.background, T(t), δ, g.frozen)
+    return nothing
+end
+
+@kernel function ball_wall_rate_kernel!(du, @Const(walls), @Const(origins),
+                                        @Const(spacings), @Const(patches), layout, bg,
+                                        t, δ, frozen)
+    I = @index(Global, NTuple)
+    b = I[4]
+    T = eltype(du)
+    if walls[I[1], I[2], I[3], b] != 0
+        if frozen
+            for v in 1:(2NC)
+                du[I[1], I[2], I[3], v, b] = zero(T)
+            end
+        else
+            ξ = point_position(origins, spacings, b, I)
+            x = TreeAMR.chart_map(layout, ξ, Int(patches[b]))
+            _, _, ∂ₜh, ∂ₜΠ = background_state_rate(bg, t, x, δ)
+            for v in 1:NC
+                du[I[1], I[2], I[3], v, b] = ∂ₜh[v]
+                du[I[1], I[2], I[3], NC + v, b] = ∂ₜΠ[v]
+            end
+        end
+    end
 end
 
 ball_layout(::Nothing) = nothing

@@ -67,8 +67,8 @@ end
                       dt=dt, stage_limiter=gh_limiter!,
                       step_limiter=gh_limiter!, partition=nothing)
         IRK.solve!(ib)
-        # `gh_solve` returns a settled state (TreeAMR 0.3's closed blocks).
-        @test isequal(owner, TreeGeneralizedHarmonic.settle!(p, ib.u, nsteps * dt))
+        # Both are unified (`CODE.md`, "Every state is unified"), so no settle.
+        @test isequal(owner, ib.u)
         @test all(isfinite, owner) && owner != u0
     end
 
@@ -97,7 +97,7 @@ end
             IRK.step!(integ)
         end
         @test integ.t == nsteps * dt
-        @test isequal(TreeGeneralizedHarmonic.settle!(p, w, nsteps * dt), plain)
+        @test isequal(w, plain)
         # And a different problem is what the remaining steps see: the same
         # wave without dissipation (a different right-hand side — the
         # background itself never enters `F` on a periodic mesh with no
@@ -131,7 +131,7 @@ end
               4nbytes
         i2 = mk()
         IRK.solve!(i2)
-        @test isequal(TreeGeneralizedHarmonic.settle!(p, i2.u, 4dt), fresh)
+        @test isequal(i2.u, fresh)
         # Another mesh's state does not fit, and says so rather than
         # allocating behind the caller's back.
         forest2, fs2, p2 = gh_setup(T, case; N=8, roots=1, q=q)

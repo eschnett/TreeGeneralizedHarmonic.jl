@@ -160,7 +160,7 @@ call_observer(f, p, t, u, row) =
             observer = nothing, perturb = nothing, ρ_max_factor = nothing,
             ρ_max_fixed = nothing, find = find_gh_horizon,
             fit_initial_cont = 1, fit_initial_depth = 0, handover = 0,
-            target_source = :fit, comm = the forest's)
+            target_source = :fit, comm = the forest's, check_unified = true)
 
 **The** time-stepping loop: fill the initial data on `forest`, then evolve
 in chunks of `chunk`, writing `CODE.md`'s analysis record at every chunk
@@ -431,6 +431,12 @@ finished run can be continued.
   fresh run; with `t_end = 0` it is how data solved by another code
   (`bench/xcts_metric.jl`) become a checkpoint any host can continue.
 
+`check_unified` (added 2026-12-01) checks at every row, exactly, that the state
+is unified — every copy of a shared point the value the fill would give it
+([`state_unified`](@ref); `CODE.md`, "Every state is unified") — and stops the
+run with an internal error where it is not. It holds a second state vector
+while it runs; `false` skips it, for a run whose device memory has no room.
+
 `simd_width` is the right-hand-side kernel's (added 2026-10-05): `nothing` lets
 [`GHProblem`](@ref) choose the host's ([`default_simd_width`](@ref)), and `1` asks
 for the scalar kernel. It is not part of a restart's recipe: the lanes compute the
@@ -482,7 +488,7 @@ function evolve!(::Type{T}, case::GHCase{T}; forest=nothing, q::Integer, ops,
                  restart_file=nothing, simd_width=nothing, comm=nothing,
                  rollon_separation=nothing, hole_find_interval=nothing,
                  initial_data=nothing, common_horizon=nothing,
-                 common_find=common_horizon_row) where {T}
+                 common_find=common_horizon_row, check_unified::Bool=true) where {T}
     # The job's wall clock starts here: whatever ran before the call —
     # startup, compilation, the queue — is the caller's margin to leave
     # (TreeHydro's rule for `max_walltime_seconds`).
@@ -1193,6 +1199,10 @@ function evolve!(::Type{T}, case::GHCase{T}; forest=nothing, q::Integer, ops,
         p0 = binary ? with_case(p0, case_at(t_saved, track_chunk);
                                        interior=int_chunk) :
              with_interior(p0, int_chunk)
+        # A checkpoint written since 2026-12-01 holds a unified state, and this
+        # changes no bit of it; an older one is unified here (`CODE.md`, "Every
+        # state is unified").
+        unify_state!(u, p0)
     end
     # **The record is `Float64` whatever the run computes in.** That is
     # what `precision.jl`'s `tofloat64` exists for: the analysis time
@@ -1599,6 +1609,16 @@ function evolve!(::Type{T}, case::GHCase{T}; forest=nothing, q::Integer, ops,
 
     function record!(p, t, u, dt, steps, λ, λ_end, cflnum)
         mesh = U.forest
+        # **Every state is unified** (`CODE.md`, "Every state is unified"):
+        # checked exactly at every row, before anything reads `u`, so that a
+        # writer that forgot to unify stops the run instead of feeding the record
+        # a stale copy.
+        check_unified && !state_unified(p, u) && error(
+            "internal error: the state at t = $t is not unified — a copy of a " *
+            "shared point differs from the value the fill would give it. Every " *
+            "writer of a state unifies after it wrote (rhs! its du, the limiters, " *
+            "the initial data, the regrid's transfer, a restart); one did not " *
+            "(CODE.md, \"Every state is unified\").")
         shell = horizon_shell(case, p.interior)
         # The three monitors write disjoint `diag` slots, so one fold after
         # them is every norm of the row (amended 2026-10-23: 24 reductions,
@@ -1842,7 +1862,11 @@ function evolve!(::Type{T}, case::GHCase{T}; forest=nothing, q::Integer, ops,
         # has seen it: the range projection first, in the order RK4 applies
         # the two (stage, then step), and the paste after it **(proposed in
         # step 8b** — on analytic data neither fires**)**: the limiter a script
-        # calls, `stage_limit!` (GH-4).
+        # calls, `stage_limit!` (GH-4). Unified first (`CODE.md`, "Every state is
+        # unified"): each copy of a shared point was filled at its own block's
+        # position, which across a glue differs in the last bit, and a
+        # perturbation draws per entry.
+        unify_state!(u, p0)
         stage_limit!(u, p0, zero(T))
         record!(p0, zero(T), u, zero(T), 0, λ_initial, λ_initial, zero(T))
     end
@@ -1923,6 +1947,10 @@ function evolve!(::Type{T}, case::GHCase{T}; forest=nothing, q::Integer, ops,
                       target_exact=exact_on, simd_width=simd_width)
         u = statevector(U)
         gather!(u, U)
+        # The transfer leaves the copies of a shared point as each block's
+        # prolongation or copy made them: unified first (`CODE.md`, "Every state
+        # is unified").
+        unify_state!(u, p)
         # The transferred state has not been through a step, so neither
         # limiter has run on it: the range projection (a no-op without
         # bounds) — the prolongation into a fresh fine block is unlimited and
