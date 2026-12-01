@@ -10,11 +10,12 @@
 # Options, `key=value`:
 #
 # - `case=wave|hole`: `wave` is the Teukolsky wave of amplitude `A` (default
-#   `1/100`) and width `width` (default `1/4`) on the ball `(1, 3, 4)` of roots
-#   `(6, 1, 1)`, whose cube's middle `2³` roots may refine; `hole` is harmonic
+#   `1/100`) and width `width` (default `1/4`) on the ball `(1, 2, 4)` of roots
+#   `(8, 1, 1)`, whose cube's middle `4³` roots may refine at `N = 8` (the outer
+#   two rings are on a glued face or read by the glue; `glue_kept`); `hole` is harmonic
 #   Kerr of mass `1` at rest with the `:damped` sphere `r_0 = 1/4`, `r_1 = 3/4`,
 #   margin `4`, on the ball `(2, 4, 6)` of roots `(8, 1, 1)`, `h = 1/16` in the cube
-#   at `N = 8`, whose middle `4³` roots may refine;
+#   at `N = 8`, whose middle `4³` roots may refine there (`6³` at `N = 16`);
 # - `N` (default 8), `t_end` (default `1/2`), `chunk` (default `1/4`);
 # - `cap` (`maxlevel_cap`, default 1), `refine_tol` (default `2/5`),
 #   `coarsen_tol` (default `refine_tol/4`);
@@ -44,7 +45,7 @@ dochain = opt("chain", "1") != "0"
 ref = Refinement(T; refine_tol=rtol, coarsen_tol=ctol, maxlevel_cap=cap,
                  floor_margin=T(1 // 4), ceiling_cells=1)
 case, layout = if which == "wave"
-    layout = TMP.ThirteenPatchBall{T}(1, 3, 4, (6, 1, 1))
+    layout = TMP.ThirteenPatchBall{T}(1, 2, 4, (8, 1, 1))
     bg = TeukolskyWave(T; amplitude=T(rat(opt("A", "1/100"))),
                        width=T(rat(opt("width", "1/4"))))
     (TGH.with_refinement(ball_case(T, bg; layout=layout, ε_KO=T(1 // 2), γ0=one(T),
@@ -69,10 +70,9 @@ run = evolve!(T, case; forest=deepcopy(forest), common...)
 @printf("adaptive: %.1f s, %d steps, %d regrids, %d blocks\n", time() - t0, run.nsteps,
         run.nregrids, run.nblocks)
 for r in run.records
-    @printf("  t %.4f  blocks %4d  levels %s  h %.5f  dt %.5f  τ_max %.3f  " *
-            "C_a %.3e/%.3e  err %.3e/%.3e  residual %.3e  drift %.3e\n",
-            r.t, r.nblocks, r.levels, r.h, r.dt, r.τ_max, r.gauge_l2, r.gauge_linf,
-            r.err_l2, r.err_linf, r.residual, r.drift)
+    @printf("  t %.4f  blocks %4d  levels %s  h %.5f  dt %.5f  τ_max %.3f  C_a %.3e/%.3e  err %.3e/%.3e  residual %.3e  drift %.3e\n",
+            r.t, r.nblocks, string(r.levels), r.h, r.dt, r.τ_max, r.gauge_l2,
+            r.gauge_linf, r.err_l2, r.err_linf, r.residual, r.drift)
 end
 cubelevels = [level(k) for k in run.forest.leaves if patch(run.forest, k) == 1]
 println("the cube's blocks by level: ",

@@ -4,10 +4,18 @@
 # bit (the script exits non-zero otherwise). All rows on one CPU node at once.
 #
 # - `wave`: the Teukolsky wave of amplitude 1/100 and width 1/4 on the ball
-#   (1, 3, 4) of roots (6, 1, 1), to t = 3/8 in chunks of 1/8;
-# - `hole-8`, `hole-12`: harmonic Kerr at rest with the :damped sphere on the
-#   ball (2, 4, 6) of roots (8, 1, 1), at N = 8 and 12 (h = 1/16 and 1/24 in the
-#   cube), to t = 1/2 in chunks of 1/4, refined to one level above the roots.
+#   (1, 2, 4) of roots (8, 1, 1), to t = 3/8 in chunks of 1/8;
+# - `hole-8`, `hole-12`, `hole-16`: harmonic Kerr at rest with the :damped
+#   sphere on the ball (2, 4, 6) of roots (8, 1, 1), at N = 8, 12 and 16
+#   (h = 1/16, 1/24 and 1/32 in the cube), to t = 1/2 in chunks of 1/4, refined
+#   to one level above the roots. The glue keeps the cube's outer two rings of
+#   blocks at N = 8 and its outer ring at N = 16 (`glue_kept`), so the region
+#   that may refine is |x| < 1 at N = 8 — the horizon's radius — and |x| < 3/2
+#   at N = 16.
+#
+# Job 622687 (2026-12-01) ran the first version: no row refined, because the
+# marks kept a fixed ring of blocks and TreeAMR's guard, one ring deeper there,
+# dropped every flag; and the report's `@printf` had a concatenated format.
 #
 # The chains run inside each row and keep their checkpoints in a temporary
 # directory, so the spec takes no SimLaunch restarts.
@@ -15,7 +23,7 @@ name = "ball-regrid"
 julia = "1.13"
 site = "symmetry"
 queue = "amdq"
-time = "4:00:00"
+time = "8:00:00"
 resources = { nodes = 1 }
 mode = "parallel"
 
@@ -30,3 +38,7 @@ cmd = "test/ball_regrid_runs.jl case=hole N=8 t_end=1/2 chunk=1/4"
 [[run]]
 label = "hole-12"
 cmd = "test/ball_regrid_runs.jl case=hole N=12 t_end=1/2 chunk=1/4"
+
+[[run]]
+label = "hole-16"
+cmd = "test/ball_regrid_runs.jl case=hole N=16 t_end=1/2 chunk=1/4"

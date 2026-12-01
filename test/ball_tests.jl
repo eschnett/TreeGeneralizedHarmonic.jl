@@ -340,7 +340,8 @@ end
         layout = TMP_B5.ThirteenPatchBall(2, 4, 6, (8, 1, 1))
         forest = TMP_B5.layout_forest(T, layout; N=8)
         case = with_refinement(harmonic_kerr_case(T; halfwidth=6, r_0=T(1 // 4),
-                                                  r_1=T(3 // 4), margin=8),
+                                                  r_1=T(3 // 4), margin=8,
+                                                  chunk=T(1 // 4)),
                                Refinement(T; refine_tol=T(2 // 5),
                                           coarsen_tol=T(1 // 10), maxlevel_cap=2,
                                           floor_margin=T(1 // 4), ceiling_cells=1))
@@ -370,11 +371,19 @@ end
 
     # Guards the indicator on the ball: on the cube's blocks it is the brick's
     # kernel at the cube's physical positions, bit for bit, and on the shells'
-    # it is zero, so that `τ_max`, the marks and the centroid are the cube's; the
-    # marks keep every block within reach of a glue.
-    @testset "the indicator on a ball is the brick's in the cube and zero outside" begin
+    # it is zero, so that `τ_max`, the marks and the centroid are the cube's. And
+    # the marks are TreeAMR's own: a mark never asks to move a block `regrid!`
+    # keeps (whose flag it would drop silently, as it did when the marks kept a
+    # fixed ring of blocks and the glue stencils read one more), and `regrid!`
+    # refines exactly what they ask for.
+    @testset "the indicator on a ball is the brick's in the cube, and regrid! takes its marks" begin
         D = TreeGeneralizedHarmonic
-        layout = TMP_B5.ThirteenPatchBall{T}(1, 3, 4, (6, 1, 1))
+        # The cube `[−1, 1]³` of eight roots a side: at `N = 8` its two outer
+        # rings of blocks are on a glued face or read by the glue's stencils, and
+        # the middle `4³` may refine. With the middle sphere at `3` rather than
+        # `2` the inner shells' radial spacing is twice as wide, their stencils
+        # reach twice as deep into the cube, and no block of it may refine.
+        layout = TMP_B5.ThirteenPatchBall{T}(1, 2, 4, (8, 1, 1))
         bg = TeukolskyWave(T; amplitude=T(1 // 100), width=T(1 // 4))
         case = with_refinement(ball_case(T, bg; layout=layout, ε_KO=T(1 // 2),
                                          γ0=one(T), γ2=zero(T)),
@@ -385,11 +394,11 @@ end
         u = statevector(p.U)
         fill_exact!(p.U, case, zero(T); layout=layout)
         gather!(u, p.U)
-        ind = D.gh_indicator!(p, u, zero(T))
+        ind = D.gh_indicator!(p, u, zero(T); buffer=1)
         τ = Array(p.diag.work)[:, :, :, D.DIAG_TAU, :]
         pats = block_patches(p.U.forest)
         @test all(iszero, τ[:, :, :, pats .!= 1])
-        @test ind.τ_max == maximum(τ) > 0
+        @test ind.τ_max == maximum(τ) > case.refinement.refine_tol
         τfs = FieldSet{T}(p.U.forest, D.NDIAG; G=0, centering=p.U.centering,
                           parity=D.even_parity(p.U.forest, D.NDIAG),
                           rotation=D.identity_rotation(p.U.forest, D.NDIAG),
@@ -404,9 +413,21 @@ end
         @test ind.scale == maximum(abs, a[:, :, :, 1:10, pats .== 1])
         # The centroid is physical: the wave is centred on the cube's middle.
         @test ind.centroid !== nothing && maximum(abs, ind.centroid) < T(1 // 8)
-        frozen = [glue_frozen(p.U.forest, k) for k in p.U.forest.leaves]
-        @test all(==(Keep), ind.flags[frozen])
-        @test any(==(Refine), ind.flags)
+        forest = p.U.forest
+        kept = D.glue_kept(p.U, p.schedule)
+        read = Set(TreeAMR.glue_read_leaves(forest, (p.U => p.schedule,)))
+        @test all(kept[collect(read)])
+        @test count(.!kept) == 64
+        @test all(==(Keep), ind.flags[kept])
+        asked = findall(==(Refine), ind.flags)
+        @test !isempty(asked)
+        old = copy(forest.leaves)
+        U2 = FieldSet{T}(forest, 1; G=3, centering=vertexcentered(3), glue=:interpolate)
+        sch = GhostSchedule(U2, Operators(prolongation=6, restriction=6, glue=6);
+                            atlas=layout)
+        @test regrid!(forest, U2 => sch; flags=ind.flags, buffer=0)
+        refined = Set(parentkey(k) for k in forest.leaves if level(k) == 1)
+        @test refined == Set(old[asked])
     end
 
     # The Teukolsky wave on the ball at `t = 3/10`, amplitude `10⁻⁶` (so that its

@@ -1050,7 +1050,10 @@ function evolve!(::Type{T}, case::GHCase{T}; forest=nothing, q::Integer, ops,
                                                        acycle(geometry(fs.forest,
                                                                        zero(T), tr)) :
                                                        case.interior,
-                                              layout=layout).flags
+                                              layout=layout,
+                                              schedule=layout === nothing ? nothing :
+                                                       GhostSchedule(fs, ops;
+                                                                     atlas=layout)).flags
             # On the ball (added 2026-12-01) the data, the hook and the
             # schedules go through the atlas.
             schedule, passes, converged = adapt_to_initial_data!(

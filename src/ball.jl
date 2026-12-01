@@ -898,12 +898,42 @@ function ball_tau!(τfs::FieldSet{T,3}, U::FieldSet{T,3}, g::BallGeometry, mask;
     return τfs
 end
 
-# The flags of `refine_flags` with every glue-frozen leaf of a forest of patches
-# kept, bare; a brick's flags as they are. `flags` is this rank's, one per local
-# block.
-function freeze_glue_flags(forest, flags)
+"""
+    glue_kept(U::FieldSet, schedule) -> Vector{Bool}
+
+Which of this rank's blocks TreeAMR's `regrid!` keeps at their level on a forest
+of patches whose set is interpolated across the glues, exactly as it decides it
+(added 2026-12-01): every block on a glued face — every shell block, and every
+cube block touching the cube's faces — and every block the schedule's glue
+stencils read, their sources and the neighbors that fill the ghosts those read
+(TreeAMR's `glue_read_leaves`). How deep the second reaches depends on `N` and
+the shells' spacing: on the ball `(1, 3, 4)` of roots `(6, 1, 1)` it is the
+cube's second ring of blocks at `N = 8` and none of it at `N = 16`, so a fixed
+ring ([`glue_frozen`](@ref)) is wrong both ways. `regrid!` drops the flags of
+these blocks silently, so a mark that asks for them is lost.
+"""
+function glue_kept(U::FieldSet, schedule)
+    forest = U.forest
+    read = Set(TreeAMR.glue_read_leaves(forest, (U => schedule,)))
+    range = blockrange(forest)
+    return [let k = forest.leaves[range[b]]
+                patch(forest, k) != 1 || _touches_cube_face(forest, k) ||
+                    range[b] in read
+            end for b in 1:nblocks(U)]
+end
+
+function _touches_cube_face(forest, k)
+    ext = block_extent(Float64, forest, k)
+    return any(d -> ext[d][1] ≤ 0 || ext[d][2] ≥ forest.roots[d], 1:3)
+end
+
+# The flags of `refine_flags` with every kept leaf of a forest of patches kept,
+# bare; a brick's flags as they are. `flags` is this rank's, one per local block,
+# and so is `kept` — `glue_kept`'s, or `nothing` for `glue_frozen`'s ring.
+function freeze_glue_flags(forest, flags, kept=nothing)
     any(k -> patch(forest, k) != 1, forest.leaves) || return flags
     range = blockrange(forest)
-    return [glue_frozen(forest, forest.leaves[range[b]]) ? Keep : flags[b]
-            for b in eachindex(flags)]
+    kept === nothing &&
+        (kept = [glue_frozen(forest, forest.leaves[range[b]]) for b in eachindex(flags)])
+    return [kept[b] ? Keep : flags[b] for b in eachindex(flags)]
 end

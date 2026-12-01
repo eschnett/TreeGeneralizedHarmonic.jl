@@ -8290,11 +8290,25 @@ blocks and nowhere else:
   cube block (the outer boundary is the sphere) and keep every shell block's
   level; the travelling margin is in the cube's physical cells. The
   initial-data cycle and the regrid fill through the atlas with the sphere's
-  hook (`ball_dirichlet(layout, case, t)`), and every block within reach of a
-  glue keeps its level, as TreeAMR's `regrid!` requires. A refined cube must
-  therefore keep its finer levels a block's width inside the glue-frozen ring:
-  2:1 balance carries a refinement outward, and TreeAMR refuses one that
-  reaches a frozen block.
+  hook (`ball_dirichlet(layout, case, t)`).
+- **The marks keep exactly what TreeAMR's `regrid!` keeps** (`glue_kept`, from
+  the schedule): every block on a glued face — every shell block and the
+  cube's outer ring — and every block the glue's stencils read, their sources
+  and the neighbors that fill the ghosts those read (TreeAMR's
+  `glue_read_leaves`). `regrid!` drops the flags of these blocks silently, so
+  a mark that asks for one is lost, and the first runs, whose marks kept
+  `glue_frozen`'s fixed ring of two blocks, refined nothing at all. How deep
+  the guard reaches is set by the inner shells' radial spacing, not the
+  cube's: a shell's ghost and its stencil reach `G + q/2` of its points into
+  the cube. Measured at `q = 4` with eight roots along the cube's edge: the
+  ball `(1, 2, 4)` at `N = 8` and `(2, 4, 6)` at `N = 8` keep the outer two
+  rings and leave the middle `4³` free, `(2, 4, 6)` leaves `120` free at
+  `N = 12` and `6³` at `N = 16`, and `(1, 3, 4)` at `N = 8`, whose inner
+  shells are twice as wide radially, keeps every cube block. A ball meant to
+  refine its cube therefore needs inner shells about as fine radially as the
+  cube. A refined cube must also keep its finer levels a block's width inside
+  the kept blocks: 2:1 balance carries a refinement outward, and TreeAMR
+  refuses one that reaches a kept block.
 - **Checkpoints and restarts on the ball** (added 2026-12-01) are the brick's:
   TreeIOHDF5 saves the forest of patches and the interpolated set
   (its features `patches` and `interpolated_glue`), and the recipe records the

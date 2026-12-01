@@ -777,7 +777,7 @@ fired anywhere.
 """
 function refine_flags(τfs::FieldSet{T,3}, lb::AnyLevelBounds{T},
                       ref::Refinement{T}; slot::Integer=DIAG_TAU,
-                      buffer::Integer=0) where {T}
+                      buffer::Integer=0, kept=nothing) where {T}
     forest = τfs.forest
     rtol, ctol = ref.refine_tol, ref.coarsen_tol
     s = Int(slot)
@@ -821,10 +821,11 @@ function refine_flags(τfs::FieldSet{T,3}, lb::AnyLevelBounds{T},
     end
 
     # On the ball (step B5) every block within reach of a glue stays at its
-    # level, before the margin and after it (`glue_frozen`).
-    flags = freeze_glue_flags(forest, flags)
-    marks = buffer > 0 ? freeze_glue_flags(forest, buffered_marks(lb, flags, buffer)) :
-            flags
+    # level, before the margin and after it: `kept`, TreeAMR's own rule from the
+    # schedule (`glue_kept`), or without one `glue_frozen`'s ring.
+    flags = freeze_glue_flags(forest, flags, kept)
+    marks = buffer > 0 ?
+            freeze_glue_flags(forest, buffered_marks(lb, flags, buffer), kept) : flags
     return (flags=marks, τ_max=tau_max(τfs; slot=slot),
             centroid=refinement_centroid(τfs, boxfires),
             nfiring=rank_reduce(+, forest, sum(first, boxfires; init=0)))
@@ -1019,7 +1020,7 @@ passes it here passes `buffer = 0` to `regrid!` and to
 function indicator_flags(U::FieldSet{T,3}, case::GHCase{T}, t;
                          scratch=nothing, G::Integer=first(U.G),
                          buffer::Integer=0, interior=case.interior,
-                         travel=zero(T), layout=nothing) where {T}
+                         travel=zero(T), layout=nothing, schedule=nothing) where {T}
     ref = case.refinement
     ref === nothing && throw(ArgumentError(
         "this case carries no refinement parameters: build it with " *
@@ -1051,7 +1052,9 @@ function indicator_flags(U::FieldSet{T,3}, case::GHCase{T}, t;
     out = refine_flags(τfs, level_bounds(case, U.forest, t, G;
                                          interior=interior, travel=travel,
                                          layout=layout), ref;
-                       buffer=buffer)
+                       buffer=buffer,
+                       kept=ball === nothing || schedule === nothing ? nothing :
+                            glue_kept(U, schedule))
     # The centroid is of firing boxes, which on a ball are the cube's, so the
     # cube's map takes it to physical coordinates.
     cube = cube_map(T, layout)
@@ -1079,5 +1082,6 @@ function gh_indicator!(p::GHProblem{T}, u, t; buffer::Integer=0,
     _prepare_monitor!(p, u, t)
     return indicator_flags(p.U, p.case, T(t); scratch=p.diag, G=first(p.U.G),
                            buffer=buffer, interior=p.interior, travel=travel,
-                           layout=p.ball === nothing ? nothing : p.ball.layout)
+                           layout=p.ball === nothing ? nothing : p.ball.layout,
+                           schedule=p.schedule)
 end
