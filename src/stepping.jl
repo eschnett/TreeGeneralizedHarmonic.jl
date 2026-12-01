@@ -115,6 +115,117 @@ function initial_state!(u, p::GHProblem{T}, t) where {T}
 end
 
 """
+    initial_state!(u, p::GHProblem, adm, t) -> u
+
+The state at `t` from 3+1 data sampled at this package's owned vertices, in `u`,
+limited (GH-9 of the coupling contract with TreeGRRMHD, added 2026-11-30;
+`CODE.md`, "The initial state from 3+1 data (GH-9)"). What a script starts from
+when its data have no closed form — a solved binary sampled at the vertices —
+where the three-argument method evaluates the case's background.
+
+`adm` is a metric adapter in the coupling contract's form, as TreeGRRMHD's
+`SampledADM` and this package's own [`ADMMetric`](@ref) are: bound to this
+package's field set, `at = adm(p.U)`, it answers `(; α, β, γ, K) = at(n, b)` at
+an owned vertex `n` (`1 ≤ n[d] ≤ N + 1`) of local block `b`, with `β` the
+contravariant shift and `K` the NR sign. Only those four fields are read.
+
+1. `h_ab` from `(α, β, γ)` at the owned vertices ([`slice_metric`](@ref));
+2. the ghosts from this package's fill, with its outer hook at `t`;
+3. `∂_k g_ab` the scheme's own derivative at `q`, as
+   [`discrete_gradient_momentum!`](@ref) takes it; `∂_t γ_ij = −2αK_ij + D_iβ_j +
+   D_jβ_i`; `∂_t g_tb` from `C_a = 0` under the problem's gauge source, whichever
+   kind it is; and `Π` from them ([`slice_momentum`](@ref));
+4. `gather!` into `u` and [`stage_limit!`](@ref), as the three-argument method.
+
+`u` is returned as gathered, not settled: the copies of a shared vertex hold each
+block's own `Π`, which the next fill makes the primary's, as for every state
+between the verbs ([`settle!`](@ref)). `u` may be a segment of a multi-set state
+vector, and `adm` must not read this problem's field set, which this overwrites.
+
+**Refused:** a problem with an interior, whose core rule evaluates the case's
+background inside the core, where sampled data have nothing; and the cube and the
+shells, whose logical coordinates need the chart's derivatives. Public, not
+exported.
+"""
+function initial_state!(u, p::GHProblem{T}, adm, t) where {T}
+    refuse_on_ball(p, "initial_state! from 3+1 data")
+    p.interior === nothing || throw(ArgumentError(
+        "initial_state! from 3+1 data refuses a problem with an interior: the core " *
+        "rule writes the case's analytic background inside the core, where sampled " *
+        "data have no values and no derivatives (CODE.md, \"The initial state from " *
+        "3+1 data (GH-9)\"). Build the problem with `interior = nothing`, or start " *
+        "an analytic case from initial_state!(u, p, t)."))
+    tt = T(t)
+    at = adm(p.U)
+    map_blocks!(slice_metric_kernel!, p.U, p.U.work, at, p.valG)
+    if p.hasdirichlet
+        fill_ghosts!(p.U, p.schedule; boundary=gh_boundary(p, tt))
+    else
+        fill_ghosts!(p.U, p.schedule)
+    end
+    map_blocks!(slice_momentum_kernel!, p.U, p.U.work, at, gauge_work(p.Hsrc, tt),
+                p.origins, p.spacings, tt, p.valG, p.valq, p.valH)
+    gather!(u, p.U)
+    stage_limit!(u, p, tt)
+    return u
+end
+
+# GH-9's first step: `h` from the adapter's `(α, β, γ)` at every owned vertex, and
+# `Π = 0` there until the second step writes it, so that the fill between them
+# moves numbers and nothing that was in the array before.
+@kernel function slice_metric_kernel!(work, at, ::Val{G}) where {G}
+    I = @index(Global, NTuple)
+    b = I[4]
+    T = eltype(work)
+    st, sv, sb = work_strides(work)
+    var = 1 + (b - 1) * sb +
+          (I[1] + G[1] - 1) * st[1] + (I[2] + G[2] - 1) * st[2] +
+          (I[3] + G[3] - 1) * st[3]
+    a = at((I[1], I[2], I[3]), b)
+    hv = slice_metric(T(a.α), SVector{3,T}(a.β), SMatrix{3,3,T}(a.γ))
+    ntuple(Val(NC)) do v
+        work[var + (v - 1) * sv] = hv[v]
+        work[var + (NC + v - 1) * sv] = zero(T)
+        nothing
+    end
+end
+
+# GH-9's third step, at every owned vertex of the filled field set: the gradient
+# the right-hand side forms, the adapter's `K`, the problem's source at the point
+# (`gauge_source`, the kernels' one call; every source reads `g` and not its time
+# derivative for its value, so `∂_t h = 0` is passed), and `Π` into slots 11–20,
+# which no stencil of this kernel reads.
+@kernel function slice_momentum_kernel!(work, at, Hwork, @Const(origins),
+                                        @Const(spacings), t, ::Val{G}, ::Val{q},
+                                        ::Val{HASH}) where {G,q,HASH}
+    I = @index(Global, NTuple)
+    b = I[4]
+    inner = (I[1], I[2], I[3])
+    T = eltype(work)
+    inv_h = inv(spacings[b])
+    w1 = derivative_weights(T, Val(q), Val(1))
+    st, sv, sb = work_strides(work)
+    var = 1 + (b - 1) * sb +
+          (I[1] + G[1] - 1) * st[1] + (I[2] + G[2] - 1) * st[2] +
+          (I[3] + G[3] - 1) * st[3]
+    hv = SVector{NC,T}(ntuple(v -> (@inbounds work[var + (v - 1) * sv]), Val(NC)))
+    ∂h = ntuple(Val(3)) do d
+        inv_h * SVector{NC,T}(ntuple(Val(NC)) do v
+            axis_stencil(w1, work, var + (v - 1) * sv, st[d])
+        end)
+    end
+    K = SMatrix{3,3,T}(at(inner, b).K)
+    x = point_position(origins, spacings, b, I)
+    Hl, _ = gauge_source(T, Hwork, inner, b, Val(HASH), x, t, hv,
+                         zero(SVector{NC,T}), ∂h)
+    Π = slice_momentum(hv, ∂h, K, SVector{4,T}(Hl))
+    ntuple(Val(NC)) do v
+        work[var + (NC + v - 1) * sv] = Π[v]
+        nothing
+    end
+end
+
+"""
     evolved_sets(p::GHProblem) -> Tuple
 
 The field sets this package evolves, in the order of its segment of a state

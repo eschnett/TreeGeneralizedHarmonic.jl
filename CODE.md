@@ -74,6 +74,7 @@ research project; the inherited documents live in `notes/`.
   - [What this package provides (GH-1)](#what-this-package-provides-gh-1)
   - [What this package takes (GH-3)](#what-this-package-takes-gh-3)
   - [The verbs (GH-4)](#the-verbs-gh-4)
+  - [The initial state from 3+1 data (GH-9)](#the-initial-state-from-31-data-gh-9)
   - [Why 3+1 variables at the vertices](#why-31-variables-at-the-vertices)
 - [Public access to the vertex metric](#public-access-to-the-vertex-metric)
 - [Precision, threads, devices](#precision-threads-devices)
@@ -4190,6 +4191,9 @@ package's verbs of the same names ([history](HISTORY.md#building-gh-4-2026-11-09
   - the regrid branch's `flags`, `regrid_pairs` and `rebuild`.
 
   These wait for step 11 to need them (**open**).
+- **`initial_state!(u, p, adm, t)`**, the same verb with a metric adapter, starts
+  from 3+1 data sampled at the owned vertices: [The initial state from 3+1
+  data (GH-9)](#the-initial-state-from-31-data-gh-9).
 
 **Measured** (2026-11-09, `test/verbs_tests.jl`, two testsets and 23
 claims, quick tier):
@@ -4228,6 +4232,64 @@ claims, quick tier):
   hole evolutions skipped, in 12m36.
 - **The full suite on Symmetry** (job 594412, EPYC 7543, four threads)
   passes 5744 of 5744 in 27m48, with this file in 12 s.
+
+### The initial state from 3+1 data (GH-9)
+
+```julia
+GH.initial_state!(ug, gh, adm, t)     # adm(gh.U) -> at; (; α, β, γ, K) = at(n, b)
+```
+
+A script whose data have no closed form — a solved binary sampled at the
+vertices — starts this package from `(α, β^i, γ_ij, K_ij)` at its owned
+vertices, where the three-argument `initial_state!` evaluates the case's
+background with its derivatives ([history](HISTORY.md#building-gh-9-2026-11-30)).
+Sampled data have neither, so the derivatives are the scheme's.
+
+- **The adapter is the coupling contract's form**, as TreeGRRMHD's
+  `SampledADM` and this package's `ADMMetric` are: bound to this package's
+  field set, `at = adm(p.U)`, it answers at an owned vertex `n` (`1 ≤ n[d] ≤
+  N + 1`) of local block `b`, `β` contravariant and `K` the NR sign. Only
+  `α`, `β`, `γ` and `K` are read. It must not read `p.U`, which this
+  overwrites.
+- **The state, in three steps:**
+  1. `h_ab` from `(α, β, γ)` at the owned vertices (`slice_metric`), formed as
+     offsets — `h_tt = (1 − α)(1 + α) + β_iβ^i` — so that a weak field keeps the
+     digits `metric_quantities` reads back; `Π = 0` there for now.
+  2. The ghosts from this package's fill, with its outer hook at `t`.
+  3. At every owned vertex (`slice_momentum`): `∂_k g_ab` the right-hand
+     side's own first derivative at `q`, as `discrete_gradient_momentum!` takes
+     it; `∂_t γ_ij = −2αK_ij + D_iβ_j + D_jβ_i`, with `D_iβ_j = ∂_i g_tj −
+     β^m Γ_mij` from the same gradients; `∂_t g_tb` from `C_a = H_a + Γ_a = 0`
+     under the problem's source, whichever kind it is (none, the sample, or
+     the closed form, through `gauge_source`); and `Π = (√γ/α)(∂_t h − β^k ∂_k
+     h)`. `α`, `β^i` and `√γ` are `metric_quantities`' of `h`, the right-hand
+     side's.
+
+  Then `gather!` and `stage_limit!`, as the three-argument method.
+- **So `C_a = 0` to roundoff at `t = 0`.** The constraint monitor forms the
+  same gradient on the same filled ghosts and evaluates the same source, so
+  the solve is exact for the discrete `C_a`. The analytic state's `C_a` is the
+  stencil's truncation error.
+- **`u` comes back gathered, not settled.** Each block's copy of a shared
+  vertex holds its own `Π`. The next fill gives them the primary's, as for
+  every state between the verbs.
+- **Refused:** a problem with an interior, whose core rule writes the case's
+  background inside the core, where sampled data have nothing; and the cube
+  and the shells (`refuse_on_ball`), whose logical coordinates need the
+  chart's derivatives.
+
+**Measured** (2026-11-30, `test/initial_state_tests.jl`, three testsets and 14
+claims, quick tier, 14 s at four threads on the development machine):
+
+- **Against the analytic state.** On `Harmonic(1, 0)` sampled at the vertices
+  of the box `[2, 4]³` (`q = 4`, `roots = 1`), after `settle!`, `h` is the
+  analytic state's to `2.2 × 10⁻¹⁶`. `Π` differs by `4.1 × 10⁻⁵`, `8.1 × 10⁻⁶`
+  and `2.5 × 10⁻⁶` at `N = 8, 12, 16`, of a `Π` of `0.076`: orders `4.01` and
+  `4.00`.
+- **`C_a`** at `N = 8`, in L∞: `7.5 × 10⁻¹⁷` on the harmonic hole with no source,
+  `1.4 × 10⁻¹⁶` on Kerr-Schild `a = 0` with the sampled source and `1.2 ×
+  10⁻¹⁶` with `KerrSchildSource`, against `1.4 × 10⁻⁵`, `4.8 × 10⁻⁵` and `4.8 ×
+  10⁻⁵` for the analytic state.
 
 ### Why 3+1 variables at the vertices
 

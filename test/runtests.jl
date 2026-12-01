@@ -65,6 +65,9 @@ else
         # The verbs a script calls, GH-4 (added 2026-11-09): after `matter_tests.jl`,
         # whose star and matter adapter it runs a script's integrator on.
         include("verbs_tests.jl")
+        # The initial state from sampled 3+1 data, GH-9 (added 2026-11-30): beside
+        # the verbs, whose three-argument `initial_state!` it is compared with.
+        include("initial_state_tests.jl")
         # Step 4's four. They come after `evolution_cases.jl` because all of
         # them are runs; `threading_tests.jl` is last because it starts a
         # subprocess, and a failure anywhere above is cheaper to read than a
