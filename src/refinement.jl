@@ -398,8 +398,14 @@ and the cap the indicator may reach elsewhere.
 Host-side only — it is read in the loop over blocks that turns firing
 counts into flags, at regrid cadence, and never by a kernel.
 [`level_bounds`](@ref) is what builds it from a case and a forest.
+
+`cube` is `nothing` on a brick and the cube's affine map `(o, s)` on a ball
+(added 2026-12-01): a cube block's extent is then `o + s ξ` of its logical one,
+the floor's level is read at the cube's physical root spacing, the outer
+boundary — the ball's sphere — never comes near the cube, and a shell's block
+keeps its level ([`block_level_bounds`](@ref)).
 """
-struct LevelBounds{T,F}
+struct LevelBounds{T,F,C}
     forest::F
     center::SVector{3,T}
     floor_lo::T
@@ -410,7 +416,15 @@ struct LevelBounds{T,F}
     ceiling_margin::T
     ceiling_level::Int
     maxlevel_cap::Int
+    cube::C
 end
+
+# A brick's bounds, as every caller before the ball built them.
+LevelBounds{T,F}(forest, center, floor_lo, floor_hi, floor_level, box, periodic,
+                 ceiling_margin, ceiling_level, maxlevel_cap) where {T,F} =
+    LevelBounds{T,F,Nothing}(forest, center, floor_lo, floor_hi, floor_level, box,
+                             periodic, ceiling_margin, ceiling_level, maxlevel_cap,
+                             nothing)
 
 """
     UnionLevelBounds(forest, parts)
@@ -419,9 +433,9 @@ The level bounds of several holes (added in step B3): one [`LevelBounds`](@ref)
 per hole, and at a block the largest of their floors under their common
 ceiling ([`block_level_bounds`](@ref)).
 """
-struct UnionLevelBounds{T,K,F}
+struct UnionLevelBounds{T,K,F,C}
     forest::F
-    parts::NTuple{K,LevelBounds{T,F}}
+    parts::NTuple{K,LevelBounds{T,F,C}}
 end
 
 const AnyLevelBounds{T} = Union{LevelBounds{T},UnionLevelBounds{T}}
@@ -443,10 +457,11 @@ hand is a number that goes stale the moment the box, the margin or the
 radii move.
 
 Returns `0` when the root spacing already satisfies both, which is the
-statement that no floor is needed at all.
+statement that no floor is needed at all. On a ball `scale` is the cube's map's
+scale, so that the root spacing compared is the cube's physical one.
 """
 function horizon_floor_level(forest::Forest{3}, int::Interior{T}, background,
-                             G::Integer) where {T}
+                             G::Integer; scale=one(T)) where {T}
     r_h, _ = geometry_radii(int, background)
     r_0, r_1 = layer_radii(int)
     r_h > r_1 || throw(ArgumentError(
@@ -456,7 +471,7 @@ function horizon_floor_level(forest::Forest{3}, int::Interior{T}, background,
         "layer has to be moved inward before a mesh can be built around it."))
     h_horizon = (r_h - r_1) / int.margin
     h_layer = (r_1 - r_0) / (2 * (G + 1))
-    return _floor_level(forest, T, min(h_horizon, h_layer))
+    return _floor_level(forest, T, min(h_horizon, h_layer); scale=scale)
 end
 
 # The tracked geometry's floor (added in step 8d): the level of the spacing
@@ -467,16 +482,17 @@ end
 # `check_interior_radii` fire at the next chunk. A finer mesh is not asked
 # for: the next geometry is rebuilt on whatever the indicator chose.
 function horizon_floor_level(forest::Forest{3}, int::FittedInterior{T},
-                             background, G::Integer) where {T}
+                             background, G::Integer; scale=one(T)) where {T}
     h_needed = min(int.offset / int.margin, int.thickness / (2 * (G + 1)))
     # `offset/m` is `h` to the last bit when `m h` is exact, which it is for
     # a power-of-two multiple of the root spacing; the slack is for the rest.
-    return _floor_level(forest, T, h_needed * (1 + 8 * eps(T)))
+    return _floor_level(forest, T, h_needed * (1 + 8 * eps(T)); scale=scale)
 end
 
-function _floor_level(forest::Forest{3}, ::Type{T}, h_needed) where {T}
+# `scale` is the cube's on a ball, whose logical root spacing it makes physical.
+function _floor_level(forest::Forest{3}, ::Type{T}, h_needed; scale=one(T)) where {T}
     ℓ = 0
-    h = spacing(T, forest, 0)
+    h = T(scale) * spacing(T, forest, 0)
     while h > h_needed && ℓ < MAX_LEVEL
         ℓ += 1
         h /= 2
@@ -513,7 +529,7 @@ coarse cells of the domain boundary are capped at the coarsest level".
 """
 function level_bounds(case::GHCase{T}, forest::Forest{3}, t,
                       G::Integer; interior=case.interior,
-                      travel=zero(T)) where {T}
+                      travel=zero(T), layout=nothing) where {T}
     ref = case.refinement
     ref === nothing && throw(ArgumentError(
         "this case carries no refinement parameters, so it has no thresholds " *
@@ -522,27 +538,37 @@ function level_bounds(case::GHCase{T}, forest::Forest{3}, t,
         "…)`. CODE.md's driver flags with the masked Löhner verdict and with " *
         "nothing else."))
     interior isa HoleInteriors &&
-        return level_bounds(case, forest, t, G, interior; travel=travel)
+        return level_bounds(case, forest, t, G, interior; travel=travel,
+                            layout=layout)
     int = interior
     int isa Union{FittedSpec,TrackedSpec,HolesSpec} && throw(ArgumentError(
         "the level bounds of a tracked case are stated about its geometry, " *
         "which is built from the track once per chunk: pass `interior = " *
         "fitted_interior(…)` (the driver does)."))
-    return _level_bounds(case, forest, t, G, int, case.background, travel)
+    return _level_bounds(case, forest, t, G, int, case.background, travel,
+                         cube_map(T, layout))
+end
+
+# The cube's affine map `(o, s)` of a ball's layout, or `nothing` for a brick.
+cube_map(::Type{T}, ::Nothing) where {T} = nothing
+function cube_map(::Type{T}, layout) where {T}
+    o, s = TreeMultiPatch.affine_map(layout, 1)
+    return (SVector{3,T}(o[1], o[2], o[3]), T(s))
 end
 
 # Several holes (step B3): one floor per hole, each from its own layer and its
 # own horizon (`c.own`), and the mesh takes their union — a block's floor is the
 # largest of the holes' (`CODE.md`, "Refinement for two holes").
 function level_bounds(case::GHCase{T}, forest::Forest{3}, t, G::Integer,
-                      int::HoleInteriors{K}; travel=zero(T)) where {T,K}
+                      int::HoleInteriors{K}; travel=zero(T), layout=nothing) where {T,K}
+    cube = cube_map(T, layout)
     parts = ntuple(A -> _level_bounds(case, forest, t, G, int.holes[A], int.own[A],
-                                      travel), Val(K))
-    return UnionLevelBounds{T,K,typeof(forest)}(forest, parts)
+                                      travel, cube), Val(K))
+    return UnionLevelBounds{T,K,typeof(forest),typeof(parts[1].cube)}(forest, parts)
 end
 
 function _level_bounds(case::GHCase{T}, forest::Forest{3}, t, G::Integer, int,
-                       background, travel) where {T}
+                       background, travel, cube) where {T}
     ref = case.refinement
     c = int === nothing ? SVector{3,T}(zero(T), zero(T), zero(T)) :
         center_at(int.center, T(t))
@@ -554,7 +580,8 @@ function _level_bounds(case::GHCase{T}, forest::Forest{3}, t, G::Integer, int,
     else
         (max(_floor_inner_radius(int) - T(travel), zero(T)),
          geometry_radii(int, background)[2] + ref.floor_margin + T(travel),
-         horizon_floor_level(forest, int, background, G))
+         horizon_floor_level(forest, int, background, G;
+                             scale=cube === nothing ? one(T) : cube[2]))
     end
     L ≤ ref.maxlevel_cap || throw(ArgumentError(
         "the interior's radius requirements need level $L around this hole — " *
@@ -565,9 +592,10 @@ function _level_bounds(case::GHCase{T}, forest::Forest{3}, t, G::Integer, int,
         "cap to at least $L, start from a finer root brick, or move the " *
         "layer's radii outward."))
     margin = ref.ceiling_cells * spacing(T, forest, 0)
-    return LevelBounds{T,typeof(forest)}(forest, c, lo, hi, L, case.box,
-                                         case.periodic, margin,
-                                         ref.ceiling_level, ref.maxlevel_cap)
+    return LevelBounds{T,typeof(forest),typeof(cube)}(forest, c, lo, hi, L, case.box,
+                                                      case.periodic, margin,
+                                                      ref.ceiling_level,
+                                                      ref.maxlevel_cap, cube)
 end
 
 # The floor's inner radius. Step 5's sphere floors from `r_1` outward: its
@@ -645,12 +673,24 @@ function block_level_bounds(lb::UnionLevelBounds{T,K}, k::MortonKey{3}) where {T
 end
 
 function block_level_bounds(lb::LevelBounds{T}, k::MortonKey{3}) where {T}
-    ext = block_extent(T, lb.forest, k)
+    if lb.cube === nothing
+        ext = block_extent(T, lb.forest, k)
+        capped = _box_near_boundary(ext, lb.box, lb.periodic, lb.ceiling_margin,
+                                    _inner_faces(lb.forest))
+    else
+        # On a ball (added 2026-12-01) a shell's block keeps its level — every one
+        # is within reach of a glue — and a cube block is measured at its physical
+        # extent and has no ceiling: the outer boundary is the ball's sphere, which
+        # no cube block comes near.
+        patch(lb.forest, k) == 1 || return (level(k), level(k))
+        o, S = lb.cube
+        ξ = block_extent(T, lb.forest, k)
+        ext = ntuple(d -> (o[d] + S * ξ[d][1], o[d] + S * ξ[d][2]), Val(3))
+        capped = false
+    end
     flo = lb.floor_level > 0 &&
           _box_meets_shell(ext, lb.center, lb.floor_lo, lb.floor_hi) ?
           lb.floor_level : 0
-    capped = _box_near_boundary(ext, lb.box, lb.periodic, lb.ceiling_margin,
-                                _inner_faces(lb.forest))
     cap = capped ? lb.ceiling_level : lb.maxlevel_cap
     flo ≤ cap || throw(ArgumentError(
         "the refinement's level floor and its ceiling disagree about the " *
@@ -932,8 +972,10 @@ cross a whole finest-level block between regrids — and this throws naming
 it rather than letting the caller meet an opaque rejection inside
 `regrid!`.
 """
-function refinement_buffer(forest::Forest, maxlevel_cap::Integer, travel::Real)
-    h = spacing(forest, maxlevel_cap)
+function refinement_buffer(forest::Forest, maxlevel_cap::Integer, travel::Real;
+                           scale::Real=1)
+    # `scale` is the cube's on a ball (added 2026-12-01): `travel` is physical.
+    h = scale * spacing(forest, maxlevel_cap)
     cells = ceilint(travel / h) + 1
     cells ≤ forest.N || throw(ArgumentError(
         "a hole travelling $travel between regrids needs a $cells-cell margin " *
@@ -977,7 +1019,7 @@ passes it here passes `buffer = 0` to `regrid!` and to
 function indicator_flags(U::FieldSet{T,3}, case::GHCase{T}, t;
                          scratch=nothing, G::Integer=first(U.G),
                          buffer::Integer=0, interior=case.interior,
-                         travel=zero(T)) where {T}
+                         travel=zero(T), layout=nothing) where {T}
     ref = case.refinement
     ref === nothing && throw(ArgumentError(
         "this case carries no refinement parameters: build it with " *
@@ -985,23 +1027,37 @@ function indicator_flags(U::FieldSet{T,3}, case::GHCase{T}, t;
         "floor_margin, ceiling_cells)`. There is one refinement mechanism in " *
         "this package and it is CODE.md's masked Löhner indicator."))
     backend = get_backend(U.work)
-    origins = to_backend(backend, block_corners(U.forest, T))
-    spacings = to_backend(backend, block_spacings(U.forest, T))
     # The interior is the one the run holds (amended in step 8d): a tracked
     # case's geometry is the chunk's, not the case's rule.
     mask = interior_mask(interior, T(t))
-    scale = field_scale(U, mask, origins, spacings)
+    # On a ball (added 2026-12-01) the cube alone is measured and flagged, at its
+    # physical positions; the geometry is the forest's of this call, which during
+    # the initial-data cycle changes from pass to pass.
+    ball = layout === nothing ? nothing : ball_geometry(U, layout)
+    origins, spacings = ball === nothing ?
+                        (to_backend(backend, block_corners(U.forest, T)),
+                         to_backend(backend, block_spacings(U.forest, T))) :
+                        (nothing, nothing)
+    scale = ball === nothing ? field_scale(U, mask, origins, spacings) :
+            ball_field_scale(U, mask, layout)
     τfs = scratch === nothing ?
           FieldSet{T}(U.forest, NDIAG; G=0, centering=U.centering,
                       parity=even_parity(U.forest, NDIAG),
                       rotation=identity_rotation(U.forest, NDIAG),
                       halfturn=identity_halfturn(U.forest, NDIAG), backend=backend) :
           scratch
-    gh_tau!(τfs, U, origins, spacings, mask; scale=scale, ε=ref.ε)
+    ball === nothing ? gh_tau!(τfs, U, origins, spacings, mask; scale=scale, ε=ref.ε) :
+                       ball_tau!(τfs, U, ball, mask; scale=scale, ε=ref.ε)
     out = refine_flags(τfs, level_bounds(case, U.forest, t, G;
-                                         interior=interior, travel=travel), ref;
+                                         interior=interior, travel=travel,
+                                         layout=layout), ref;
                        buffer=buffer)
-    return (flags=out.flags, τ_max=out.τ_max, centroid=out.centroid,
+    # The centroid is of firing boxes, which on a ball are the cube's, so the
+    # cube's map takes it to physical coordinates.
+    cube = cube_map(T, layout)
+    centroid = cube === nothing || out.centroid === nothing ? out.centroid :
+               cube[1] + cube[2] * out.centroid
+    return (flags=out.flags, τ_max=out.τ_max, centroid=centroid,
             nfiring=out.nfiring, scale=scale)
 end
 
@@ -1020,8 +1076,8 @@ and a stale ghost corrupts the verdict silently.
 """
 function gh_indicator!(p::GHProblem{T}, u, t; buffer::Integer=0,
                        travel=zero(T)) where {T}
-    refuse_on_ball(p, "gh_indicator!")
     _prepare_monitor!(p, u, t)
     return indicator_flags(p.U, p.case, T(t); scratch=p.diag, G=first(p.U.G),
-                           buffer=buffer, interior=p.interior, travel=travel)
+                           buffer=buffer, interior=p.interior, travel=travel,
+                           layout=p.ball === nothing ? nothing : p.ball.layout)
 end

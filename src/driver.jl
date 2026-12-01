@@ -329,9 +329,13 @@ atlas, every problem is built on it, and the step is the ball's
 branch per block on the patch, the norms weigh a point by `√g h³`, and `h` is
 the cube's finest physical spacing. The state is unified as on a brick, so the
 run is [`gh_solve`](@ref)'s chunk by chunk. The hole's sphere must lie in the cube
-([`check_interior_in_cube`](@ref)). What is not built on patches yet is refused
-by name ([`check_ball_run`](@ref)): adapting and regridding, a refining case, a
-tracked interior, checkpoints and restarts, and other initial data.
+([`check_interior_in_cube`](@ref)). A refining case adapts and regrids the cube
+alone (added 2026-12-01): the indicator is the brick's on the cube's blocks and
+zero on the shells' ([`gh_ball_tau_kernel!`](@ref)), the floor is measured at the
+cube's physical extents, and every block within reach of a glue keeps its level
+([`glue_frozen`](@ref)). A checkpoint records the layout in its recipe, and a
+restart is given the same `layout`. What is not built on patches yet is refused
+by name ([`check_ball_run`](@ref)): a tracked interior and other initial data.
 
 ## The range projection (added in step 8b)
 
@@ -564,12 +568,9 @@ function evolve!(::Type{T}, case::GHCase{T}; forest=nothing, q::Integer, ops,
         "regridded on some other criterion would be a second refinement " *
         "mechanism to delete later."))
     # On the ball (holes in the cube, added 2026-12-01): one hole's sphere in the
-    # cube on the mesh it was given. What is not built on patches yet is refused
-    # here, before anything is filled.
-    layout === nothing || check_ball_run(case; adapt, regrid, tracked,
-                                         checkpointing=checkpoint_path_prefix !== nothing,
-                                         restart=restart_file !== nothing,
-                                         initial_data)
+    # cube. What is not built on patches yet is refused here, before anything is
+    # filled.
+    layout === nothing || check_ball_run(case; tracked, initial_data)
     t_end, chunk, cfl = T(t_end), T(chunk), T(cfl)
     t_end ≥ 0 || throw(ArgumentError("t_end must not be negative, got $t_end."))
     # `t_end = 0` integrates nothing: it writes the run's start — the initial
@@ -645,7 +646,8 @@ function evolve!(::Type{T}, case::GHCase{T}; forest=nothing, q::Integer, ops,
                     fit_initial_depth=fit_initial_depth, handover=handover,
                     target_source=target_source, target_rate=target_rate,
                     fit_initial_blend=fit_initial_blend, trail_ramp=trail_ramp,
-                    target_exact=target_exact, refill_cells=refill_cells),
+                    target_exact=target_exact, refill_cells=refill_cells,
+                    layout=layout),
          run_criterion(T, case; regrid=regrid, buffer=buffer))
     else
         (nothing, nothing)
@@ -668,6 +670,10 @@ function evolve!(::Type{T}, case::GHCase{T}; forest=nothing, q::Integer, ops,
     end
 
     G = q ÷ 2 + 1
+    # The outer boundary's hook at `t` for a regrid or the initial-data cycle,
+    # which have no problem to ask: the brick's faces, or the ball's sphere
+    # through the atlas (added 2026-12-01).
+    outer_hook(c, t) = layout === nothing ? dirichlet(c, t) : ball_dirichlet(layout, c, t)
     U = if ck === nothing
         FieldSet{T}(forest, 2NC; G=G, centering=vertexcentered(3),
                     parity=state_parity(forest), rotation=state_rotation(forest),
@@ -676,6 +682,15 @@ function evolve!(::Type{T}, case::GHCase{T}; forest=nothing, q::Integer, ops,
     else
         # The loaded field set's layout is the file's; it is checked against
         # the run's, since every kernel and the schedule assume this one.
+        # On the ball the recipe has already compared the layouts; the field set
+        # must also be the one a ball's run writes (added 2026-12-01).
+        (ck.U.glue === :interpolate) == (layout !== nothing) || throw(ArgumentError(
+            "restart_file $(repr(restart_file)) holds a field set with glue = " *
+            ":$(ck.U.glue), and this run " *
+            (layout === nothing ? "was given no layout" : "on a ball needs " *
+                                                          ":interpolate") *
+            ": a ball's run writes its state interpolated across the glues, a " *
+            "brick's copies, so the file is not this run's."))
         (ck.U.nvars == 2NC && all(==(G), ck.U.G) &&
          ck.U.centering == vertexcentered(3)) || throw(ArgumentError(
             "restart_file $(repr(restart_file)) holds a field set of " *
@@ -708,7 +723,9 @@ function evolve!(::Type{T}, case::GHCase{T}; forest=nothing, q::Integer, ops,
     bufferwidth = buffer !== nothing ? Int(buffer) :
                   case.refinement === nothing ? 0 :
                   refinement_buffer(forest, case.refinement.maxlevel_cap,
-                                    speed * chunk)
+                                    speed * chunk;
+                                    scale=layout === nothing ? 1 :
+                                          cube_map(T, layout)[2])
 
     # The geometry (step 8d). For step 5's sphere it is the case's own
     # interior, the same in every chunk; for a tracked case it is built from
@@ -1032,11 +1049,17 @@ function evolve!(::Type{T}, case::GHCase{T}; forest=nothing, q::Integer, ops,
                                               interior=tracked ?
                                                        acycle(geometry(fs.forest,
                                                                        zero(T), tr)) :
-                                                       case.interior).flags
+                                                       case.interior,
+                                              layout=layout).flags
+            # On the ball (added 2026-12-01) the data, the hook and the
+            # schedules go through the atlas.
             schedule, passes, converged = adapt_to_initial_data!(
-                U, ops; initial=state_callback(dcase, zero(T); interior=acycle(geom)),
+                U, ops; initial=layout === nothing ?
+                                state_callback(dcase, zero(T); interior=acycle(geom)) :
+                                ball_state_callback(dcase, layout, zero(T);
+                                                    interior=acycle(geom)),
                 flags=cycle_flags, buffer=0, maxpasses=maxpasses,
-                boundary=dirichlet(dcase, zero(T)))
+                boundary=outer_hook(dcase, zero(T)), atlas=layout)
             converged || throw(ErrorException(
                 "the initial-data cycle had not converged after $passes passes: " *
                 "the hierarchy was still changing when maxpasses ran out. The " *
@@ -1956,7 +1979,7 @@ function evolve!(::Type{T}, case::GHCase{T}; forest=nothing, q::Integer, ops,
     # the scratch for the next chunk.
     regrid_forest(schedule, stop, flags) =
         regrid!(U.forest, U => schedule; flags=flags, buffer=0,
-                boundary=dirichlet(case, stop))
+                boundary=outer_hook(case, stop))
     function rebuild(stop)
         mesh = U.forest
         schedule = GhostSchedule(U, ops; atlas=layout)

@@ -141,6 +141,7 @@ The briefs of the finished steps are under
   - [The cube and the shells on TreeAMR's M20 (2026-11-25)](#the-cube-and-the-shells-on-treeamrs-m20-2026-11-25)
   - [Step B5 as built (2026-11-25)](#step-b5-as-built-2026-11-25)
   - [Step B5 on TreeAMR 0.3 (2026-11-29)](#step-b5-on-treeamr-03-2026-11-29)
+  - [A hole in the cube (2026-11-30 and 2026-12-01)](#a-hole-in-the-cube-2026-11-30-and-2026-12-01)
   - [The symmetric domains](#the-symmetric-domains)
 - [Possible extensions](CODE.md#possible-extensions)
   - [Extensions since built](#extensions-since-built)
@@ -3238,6 +3239,31 @@ removes the rise over the first `2 M` that 611479 showed: that rise was
 presumably the disagreeing copies relaxing, which no longer exist. Each run took
 about as long as before (`conv-24` 29 min, `refl-R8` 69, `live-R8` 60, `noise`
 62).
+
+### A hole in the cube (2026-11-30 and 2026-12-01)
+
+Erik asked on 2026-11-30 to start "the single hole in the cube", the step on
+the way to an orbiting pair on the ball, then for the constraint monitors, then
+the error monitor and `evolve!`, and on 2026-12-01, after TreeAMR 0.3.2, for
+regridding and checkpoints. What was decided on the way:
+
+- **`ball_error!` measured the cube in the wrong place** for a day: the first
+  commit of the hole in the cube made the problem's corners physical
+  (`BallCorners`) and left `ball_error!` mapping them through the cube's map a
+  second time. The error monitor's test, which checks positions against
+  TreeAMR's logical corners mapped once, found it; `main` and step B5's rows
+  never had it.
+- **Each chunk ended settled on the ball**, a glued point's copies made their
+  mean, so that `evolve!` was `gh_solve`'s run chunk by chunk (2026-12-01,
+  morning). Erik's decision the same day to keep every state unified by
+  construction (pull request #44) made the settle a no-op, and it was removed
+  when the branch was rebased onto it.
+- **The indicator measures the cube alone.** Its Löhner ratio is unchanged by
+  the cube's affine map, and every shell block is glue-frozen, so a logical
+  indicator on the shells would have flagged blocks that may not move; the
+  shells report zero instead, and `τ_max` is the cube's.
+- **TreeAMR 0.3.2 (M23) is not taken yet**: TreeIOHDF5 0.2.1 admits TreeAMR
+  `=0.3.0, =0.3.1` only, and regridding and checkpoints need nothing of M23.
 
 ### The symmetric domains
 

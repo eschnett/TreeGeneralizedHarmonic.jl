@@ -457,6 +457,15 @@ Symmetry node:
 julia --project=. --threads=4 test/ball_runs.jl case=teukolsky N=8 t_end=1 out=out/b5
 ```
 
+Regridding and checkpoints on the ball are `test/ball_regrid_runs.jl`
+(`case=wave|hole`, options in its header): one adaptive run, then the same run
+as a chain of one-chunk restarts, which must be it bit for bit (non-zero exit
+otherwise). The hole rows are `jobs/ball-regrid.toml` on one Symmetry node:
+
+```bash
+julia --project=. --threads=4 test/ball_regrid_runs.jl case=hole N=8 t_end=1/2
+```
+
 The star-damping study is `test/star_runs.jl`. Each call is one Plummer star
 with its matter held fixed, run to `500 M` at a given `γ0 M` and `γ2`; the
 options are listed in its header. A run continues from `out/ck.jls` and refuses

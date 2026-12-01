@@ -331,6 +331,84 @@ end
         @test TreeGeneralizedHarmonic.freeze_glue_flags(brick, bflags) === bflags
     end
 
+    # Guards the level bounds on the ball: a cube block is measured at its
+    # physical extent and its floor's level at the cube's physical root spacing
+    # (the logical one, twice it here, would ask for a level more), the outer
+    # boundary caps no cube block, and a shell's block keeps its level.
+    @testset "the level bounds on a ball are the cube's, at its physical extents" begin
+        D = TreeGeneralizedHarmonic
+        layout = TMP_B5.ThirteenPatchBall(2, 4, 6, (8, 1, 1))
+        forest = TMP_B5.layout_forest(T, layout; N=8)
+        case = with_refinement(harmonic_kerr_case(T; halfwidth=6, r_0=T(1 // 4),
+                                                  r_1=T(3 // 4), margin=8),
+                               Refinement(T; refine_tol=T(2 // 5),
+                                          coarsen_tol=T(1 // 10), maxlevel_cap=2,
+                                          floor_margin=T(1 // 4), ceiling_cells=1))
+        lb = level_bounds(case, forest, zero(T), 3; layout=layout)
+        # h ≤ (r_h − r_1)/m = 1/32 against the cube's root spacing 1/16.
+        @test lb.floor_level == 1
+        @test D.level_bounds(case, forest, zero(T), 3).floor_level == 2
+        o, s = TMP_B5.affine_map(layout, 1)
+        nfloor = 0
+        for k in forest.leaves
+            flo, cap = block_level_bounds(lb, k)
+            if patch(forest, k) != 1
+                @test (flo, cap) == (level(k), level(k))
+                continue
+            end
+            @test cap == 2
+            ξ = block_extent(T, forest, k)
+            ext = ntuple(d -> (o[d] + s * ξ[d][1], o[d] + s * ξ[d][2]), 3)
+            near = sqrt(sum(d -> max(ext[d][1], zero(T), -ext[d][2])^2, 1:3))
+            far = sqrt(sum(d -> max(abs(ext[d][1]), abs(ext[d][2]))^2, 1:3))
+            meets = near ≤ 1 + T(1 // 4) && far ≥ T(3 // 4)
+            @test flo == (meets ? 1 : 0)
+            nfloor += meets
+        end
+        @test nfloor > 0
+    end
+
+    # Guards the indicator on the ball: on the cube's blocks it is the brick's
+    # kernel at the cube's physical positions, bit for bit, and on the shells'
+    # it is zero, so that `τ_max`, the marks and the centroid are the cube's; the
+    # marks keep every block within reach of a glue.
+    @testset "the indicator on a ball is the brick's in the cube and zero outside" begin
+        D = TreeGeneralizedHarmonic
+        layout = TMP_B5.ThirteenPatchBall{T}(1, 3, 4, (6, 1, 1))
+        bg = TeukolskyWave(T; amplitude=T(1 // 100), width=T(1 // 4))
+        case = with_refinement(ball_case(T, bg; layout=layout, ε_KO=T(1 // 2),
+                                         γ0=one(T), γ2=zero(T)),
+                               Refinement(T; refine_tol=T(2 // 5),
+                                          coarsen_tol=T(1 // 10), maxlevel_cap=1,
+                                          floor_margin=zero(T), ceiling_cells=1))
+        p = ball_problem(T, case, layout; N=8, q=4)
+        u = statevector(p.U)
+        fill_exact!(p.U, case, zero(T); layout=layout)
+        gather!(u, p.U)
+        ind = D.gh_indicator!(p, u, zero(T))
+        τ = Array(p.diag.work)[:, :, :, D.DIAG_TAU, :]
+        pats = block_patches(p.U.forest)
+        @test all(iszero, τ[:, :, :, pats .!= 1])
+        @test ind.τ_max == maximum(τ) > 0
+        τfs = FieldSet{T}(p.U.forest, D.NDIAG; G=0, centering=p.U.centering,
+                          parity=D.even_parity(p.U.forest, D.NDIAG),
+                          rotation=D.identity_rotation(p.U.forest, D.NDIAG),
+                          halfturn=D.identity_halfturn(p.U.forest, D.NDIAG))
+        D.gh_tau!(τfs, p.U, p.ball.corigins, p.ball.cspacings, AllPoints();
+                  scale=ind.scale, ε=case.refinement.ε)
+        τb = Array(τfs.work)[:, :, :, D.DIAG_TAU, :]
+        @test isequal(τ[:, :, :, pats .== 1], τb[:, :, :, pats .== 1])
+        # The reference amplitude is the cube's alone, every point of its closed
+        # boxes (no mask without an interior).
+        a = statearray(u, p.U)
+        @test ind.scale == maximum(abs, a[:, :, :, 1:10, pats .== 1])
+        # The centroid is physical: the wave is centred on the cube's middle.
+        @test ind.centroid !== nothing && maximum(abs, ind.centroid) < T(1 // 8)
+        frozen = [glue_frozen(p.U.forest, k) for k in p.U.forest.leaves]
+        @test all(==(Keep), ind.flags[frozen])
+        @test any(==(Refine), ind.flags)
+    end
+
     # The Teukolsky wave on the ball at `t = 3/10`, amplitude `10⁻⁶` (so that its
     # `O(a²)` violation of the equations is far below the truncation error) and
     # width `2`, sixteen of the cube's spacings at `N = 8`, and the problem of it

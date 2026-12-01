@@ -644,48 +644,40 @@ shells' high radial plane, a ghost the hook wrote, which is what step B5's rows
 measured. The live hook takes the same rule, so that the two differ in their
 time alone.
 """
-function ball_dirichlet(g::BallGeometry, case::GHCase{T}, t) where {T}
+ball_dirichlet(g::BallGeometry, case::GHCase, t) =
+    ball_dirichlet(g.layout, case, t; frozen=g.frozen)
+
+# The same hook from the atlas alone, for a caller with no problem — `evolve!`'s
+# regrid and its initial-data cycle (added 2026-12-01).
+function ball_dirichlet(layout, case::GHCase{T}, t; frozen::Bool=false) where {T}
     bg = case.background
-    layout = g.layout
-    tt = g.frozen ? zero(T) : T(t)
+    tt = frozen ? zero(T) : T(t)
     return CellBoundary(WithPatch(AllVariables((ξ, q, δ) ->
         state_tuple(bg, tt, TreeAMR.chart_map(layout, ξ, q)))); wall=:prescribed)
 end
 
 """
-    check_ball_run(case; adapt, regrid, tracked, checkpointing, restart, initial_data)
+    check_ball_run(case; tracked, initial_data)
 
 Refuse what [`evolve!`](@ref) does not run on the ball yet (holes in the cube,
-added 2026-12-01): a mesh that adapts or regrids, a refining case (the indicator
-takes second differences, with no chain rule for the shells), a tracked interior
-(its finds and fits interpolate the state through the atlas, which TreeAMR's M23
-allows and no release carries yet), checkpoints and restarts, and initial data
-other than the case's. What runs is one hole's sphere in the cube — `:damped`,
-`:frozen` or `:pasted` — on the mesh it was given, with every row of the record
-(`CODE.md`, "A hole in the cube").
+added 2026-12-01; regridding and checkpoints added the same day): a tracked
+interior (its finds and fits interpolate the state through the atlas, TreeAMR
+0.3.2's M23, which is not wired into the run yet) and initial data other than the
+case's. What runs is one hole's sphere in the cube — `:damped`, `:frozen` or
+`:pasted` — with every row of the record, adapting and regridding the cube, and
+checkpoints and restarts (`CODE.md`, "A hole in the cube").
 """
-function check_ball_run(case; adapt::Bool, regrid::Bool, tracked::Bool,
-                        checkpointing::Bool, restart::Bool, initial_data)
+function check_ball_run(case; tracked::Bool, initial_data)
     why = String[]
-    (adapt || regrid) && push!(why,
-        "adapt and regrid: the ball's mesh is the one it was given, since the " *
-        "indicator has no chain rule for the shells and a regrid on patches is not " *
-        "wired into the run")
-    case.refinement === nothing || push!(why,
-        "a case that refines: its indicator, which every row evaluates, takes " *
-        "second differences along the shells' logical axes with no chain rule")
     tracked && push!(why,
         "a tracked interior: its finds and fits interpolate the state through the " *
-        "atlas, which TreeAMR's M23 allows and no release carries yet; use the " *
-        "case's sphere (:damped, :frozen or :pasted)")
-    (checkpointing || restart) && push!(why,
-        "checkpoints and restarts: a restart would have to rebuild the atlas beside " *
-        "the checkpoint's forest, which it does not do yet")
+        "atlas, which is not wired into the run yet; use the case's sphere " *
+        "(:damped, :frozen or :pasted)")
     initial_data === nothing || push!(why,
         "initial_data: the ball's data are the case's own")
     isempty(why) || throw(ArgumentError(
-        "evolve! on the ball (layout given) runs one hole's sphere in the cube on " *
-        "a fixed mesh so far, and refuses " * join(why, "; ") *
+        "evolve! on the ball (layout given) runs one hole's sphere in the cube so " *
+        "far, and refuses " * join(why, "; ") *
         " (CODE.md, \"A hole in the cube\")."))
     return nothing
 end
@@ -830,6 +822,80 @@ function glue_frozen(forest, k)
     ext = block_extent(Float64, forest, k)
     return any(d -> ext[d][1] - (ext[d][2] - ext[d][1]) ≤ 0 ||
                     ext[d][2] + (ext[d][2] - ext[d][1]) ≥ roots[d], 1:3)
+end
+
+"""
+    gh_ball_tau_kernel!(diag, work, corners, spacings, patches, mask, scale, ε, slot,
+                        ::Val{G})
+
+The Löhner indicator on a ball (added 2026-12-01): the brick's
+([`gh_tau_kernel!`](@ref)) on the cube's blocks, at their physical positions
+(`BallGeometry.corigins`), and zero on every shell's. The indicator is a ratio of
+differences along the grid's axes, so the cube's affine map changes none of it;
+the shells' maps would, and their blocks never refine — every one is within
+reach of a glue ([`glue_frozen`](@ref)) — so they report nothing, and `τ_max`,
+the marks and the centroid are the cube's.
+"""
+@kernel function gh_ball_tau_kernel!(diag, @Const(work), @Const(corners),
+                                     @Const(spacings), @Const(patches), mask, scale,
+                                     ε, slot, ::Val{G}) where {G}
+    I = @index(Global, NTuple)
+    b = I[4]
+    inner = ntuple(d -> I[d], Val(3))
+    T = eltype(diag)
+
+    st, sv, sb = work_strides(work)
+    base = 1 + (b - 1) * sb +
+           (I[1] + G[1] - 1) * st[1] + (I[2] + G[2] - 1) * st[2] +
+           (I[3] + G[3] - 1) * st[3]
+
+    keep = patches[b] == 1 &&
+           is_evolved(mask, point_position(corners, spacings, b, I))
+    diag[inner..., slot, b] =
+        keep ? cell_tau(work, base, st, sv, scale, ε) : zero(T)
+end
+
+# The reference amplitude on a ball: `field_scales`' fold over the cube's points
+# alone (the tag), at their physical positions `o + s x`. These round differently
+# from `corigins`' `fma` in the last bit, which moves a point across the mask's
+# sphere only at a tie, and the amplitude is a noise floor's scale.
+struct CubeScaleFold{M,T}
+    mask::M
+    o::NTuple{3,T}
+    s::T
+end
+
+@inline function (f::CubeScaleFold)(acc, p)
+    T = typeof(p.h)
+    keep = p.tag && is_evolved(f.mask, ntuple(d -> f.o[d] + f.s * p.x[d], Val(3)))
+    return TreeAMR.combine(acc, ntuple(v -> Max(keep ? abs(p.u[v]) : zero(T)), Val(NC)))
+end
+
+"""
+    ball_field_scale(U::FieldSet, mask, layout) -> T
+
+[`field_scale`](@ref) on a ball: the largest `|h_v|` over the cube's evolved
+points, the region the indicator flags (added 2026-12-01).
+"""
+function ball_field_scale(U::FieldSet{T,3}, mask, layout) where {T}
+    forest = U.forest
+    o, s = TreeMultiPatch.affine_map(layout, 1)
+    fold = CubeScaleFold(mask, ntuple(d -> T(o[d]), Val(3)), T(s))
+    r = mesh_fold(fold, TreeAMR.combine, ntuple(_ -> Max(zero(T)), Val(NC)), U;
+                  vars=1:NC, primaries=false, tag=k -> patch(forest, k) == 1)
+    return maximum(m -> m.value, r)
+end
+
+"""
+    ball_tau!(τfs, U, g::BallGeometry, mask; scale, ε, slot = DIAG_TAU)
+
+[`gh_tau!`](@ref) on a ball, through [`gh_ball_tau_kernel!`](@ref).
+"""
+function ball_tau!(τfs::FieldSet{T,3}, U::FieldSet{T,3}, g::BallGeometry, mask;
+                   scale, ε, slot::Integer=DIAG_TAU) where {T}
+    map_blocks!(gh_ball_tau_kernel!, U, τfs.work, U.work, g.corigins, g.cspacings,
+                g.patches, mask, T(scale), T(ε), Int(slot), Val(U.G))
+    return τfs
 end
 
 # The flags of `refine_flags` with every glue-frozen leaf of a forest of patches
