@@ -8216,8 +8216,8 @@ blocks and nowhere else:
 - **Waiting on a TreeAMR release:** TreeAMR 0.3.1 refuses `Lagrange` on every
   forest of patches, `glue = :interpolate` sets included, whose ghosts are on
   the patch's own grid; its `CODE.md` left that case "until an application
-  asks". TreeAMR's branch `eschnett-claude/lagrange-on-interpolated-glue-9e2d8c`
-  (c1eb9af, M23, unreleased) lifts it for `glue = :interpolate` sets. With it,
+  asks". TreeAMR's pull request #57 (M23, unreleased) lifts it for
+  `glue = :interpolate` sets. With it,
   on the hole below with `r_0 = 1/8`, `r_1 = 5/8`, margin `6`: the find at `t =
   0` converges in 37 iterations to `r = 0.99999`, `M_irr = 0.9999963` (exact
   `1`), `J = 3.7·10⁻⁷`; sixteen steps later `M_irr = 0.9999829`. A value
@@ -8230,9 +8230,26 @@ blocks and nowhere else:
   `h = 1/16` in the cube, `q = 4`, eight steps of `dt = 0.0053`): finite, and
   outside `r = 1` the error is `1.4·10⁻³` in the cube, `5.7·10⁻⁴` in each inner
   shell alike and `2.1·10⁻⁶` in the outer shells.
-- **Not yet:** the constraint monitors with the chain rule, `evolve!` on the
-  ball (the analysis row, regridding and restores with the atlas), a sampled or
-  algebraic gauge source on the ball, and several holes.
+- **The constraint monitors** run on the ball. `gh_constraint!` and
+  `adm_constraint!` launch a ball kernel that branches per block, as the
+  right-hand side's does. The cube's blocks run the brick's point functions
+  with their physical corners and spacings, so they give the brick kernels'
+  bits. A shell's block takes the same stencils along its logical axes and
+  applies the chain rule, `∂_i f = K^a_i D_a f` and
+  `∂_i∂_j f = K^a_i K^b_j (D_a D_b f − K^c_k H^k_ab D_c f)`; the algebra after
+  that is the brick's. The masked norms (`diag_norms`, and with it
+  `constraint_norms`, `record_norms` and `evolved_volume`) weigh a point on the
+  ball by its physical volume `√g h³`, as `ball_norms` does.
+- **Measured** on a spinning harmonic hole outside the ball: `M = 1`,
+  `a = 1/2`, moving at `1/5` along `z`, centred at `(9, 4, −3)`, on the ball
+  `(1, 5/2, 4; 2, 1, 1)` at `t = 1/3`, an exact vacuum solution whose
+  constraints are all truncation error. From `N = 8` to `16`, on every patch,
+  the L∞ of `C_a`, `ℋ` and `ℳ_i` falls at order `3.66`–`3.94` in the shells
+  and `5.0`–`6.1` in the cube. At `N = 16` the largest is `ℋ = 5.0·10⁻⁶`.
+- **Not yet:** the error monitor with the interior's mask (`ball_error!`
+  measures every point), `evolve!` on the ball (the analysis row, regridding
+  and restores with the atlas), a sampled or algebraic gauge source on the
+  ball, and several holes.
 
 **The state stays in Cartesian components** on every patch. A glue then
 interpolates each component as a scalar — TreeAMR's glue has no variable

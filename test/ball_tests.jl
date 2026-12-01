@@ -110,20 +110,107 @@ end
         @test all(iszero, worst)
     end
 
-    # Guards the monitors that are not built on a ball: their kernels form
-    # positions from TreeAMR's logical origins and take derivatives without the
-    # chain rule. TreeAMR 0.2.12 refused their launch for a missing keyword;
-    # TreeAMR 0.3 would run them, so they refuse a ball themselves.
-    @testset "the brick's monitors refuse a ball" begin
+    # Guards the error monitor, which is not built on a ball: its kernel forms
+    # positions from TreeAMR's logical origins. TreeAMR 0.3 would run it, so it
+    # refuses a ball itself; `ball_error!` is the ball's.
+    @testset "the brick's error monitor refuses a ball" begin
         layout = ball_layout_b5(T)
         case = ball_case(T, Minkowski(); layout=layout, ε_KO=T(1 // 2), γ0=one(T),
                          γ2=zero(T))
         p = ball_problem(T, case, layout; N=8, q=4)
         u = statevector(p.U)
         TreeGeneralizedHarmonic.initial_state!(u, p, zero(T))
-        @test_throws ArgumentError TreeGeneralizedHarmonic.gh_constraint!(p, u, zero(T))
-        @test_throws ArgumentError TreeGeneralizedHarmonic.adm_constraint!(p, u, zero(T))
         @test_throws ArgumentError TreeGeneralizedHarmonic.gh_error!(p, u, zero(T))
+    end
+
+    # The constraint monitors on the ball (holes in the cube): a spinning harmonic
+    # hole of mass one, boosted at `1/5` and centred at `(9, 4, −3)`, outside the
+    # ball of radius 4 — an exact vacuum solution in harmonic coordinates, so
+    # `C_a`, `ℋ` and `ℳ_i` vanish and what the monitors report is their
+    # truncation error; smooth on every patch, and no symmetry of it lines up
+    # with the ball's.
+    hole_outside_b4(N) = begin
+        layout = ball_layout_b5(T)
+        line = TreeGeneralizedHarmonic.HoleCenter(T, (9, 4, -3), (0, 0, 1 // 5))
+        bg = TreeGeneralizedHarmonic.hole_on_line(T, 1, 1 // 2, line; harmonic=true)
+        case = ball_case(T, bg; layout=layout, ε_KO=T(1 // 2), γ0=one(T), γ2=zero(T))
+        p = ball_problem(T, case, layout; N=N, q=4)
+        u = statevector(p.U)
+        fill_exact!(p.U, case, T(1 // 3); layout=layout)
+        gather!(u, p.U)
+        (; p, u, layout)
+    end
+
+    # Guards the per-block branch of the monitors' ball kernels: the cube's blocks
+    # must be the brick kernels' bits — `gh_constraint_kernel!` and
+    # `adm_constraint_kernel!` launched on the same working array with the cube's
+    # physical corners and spacings.
+    @testset "the cube's constraints are the brick kernels' bits" begin
+        (; p, u) = hole_outside_b4(8)
+        t = T(1 // 3)
+        cube = findall(==(1), block_patches(p.U.forest))
+        D = TreeGeneralizedHarmonic
+        dk = similar(p.diag.work)
+        gh_constraint!(p, u, t)
+        dk .= NaN
+        map_blocks!(D.gh_constraint_kernel!, p.U, dk, p.U.work, D.gauge_work(p.Hsrc, t),
+                    p.ball.corigins, p.ball.cspacings, AllPoints(), t, p.valG, p.valq,
+                    p.valH)
+        s = [D.DIAG_CGH:(D.DIAG_CGH + 3); D.DIAG_MASK]
+        @test isequal(p.diag.work[:, :, :, s, cube], dk[:, :, :, s, cube])
+        adm_constraint!(p, u, t)
+        dk .= NaN
+        map_blocks!(D.adm_constraint_kernel!, p.U, dk, p.U.work, D.gauge_work(p.Hsrc, t),
+                    p.ball.corigins, p.ball.cspacings, p.case.γ0, p.case.γ2, AllPoints(),
+                    t, p.valG, p.valq, p.valH, nothing, Val(false))
+        s = [D.DIAG_HAM; D.DIAG_MOM:(D.DIAG_MOM + 2); D.DIAG_MASK]
+        @test isequal(p.diag.work[:, :, :, s, cube], dk[:, :, :, s, cube])
+    end
+
+    # Guards the shells' chain rule in the monitors — the inverse Jacobian in
+    # every first derivative, and the Hessian's term in every second one — and
+    # the masked fold on the ball: on every patch `C_a`, `ℋ` and `ℳ_i` of an exact
+    # solution fall at order four, every copy of a glued point included; the
+    # record's norms are `ball_norms`' (each point weighted by `√g h³`); and a
+    # mask that cuts the inner shells zeroes exactly the points it excludes.
+    # A missing Hessian term leaves an `ℋ` that does not converge.
+    @testset "the constraints of a moving hole converge at order 4 on every patch" begin
+        D = TreeGeneralizedHarmonic
+        t = T(1 // 3)
+        errs = map((8, 16)) do N
+            (; p, u) = hole_outside_b4(N)
+            gh_constraint!(p, u, t)
+            ca = [maximum(a -> ball_norms(p, D.DIAG_CGH + a - 1; patches=q:q).linf, 1:4)
+                  for q in 1:13]
+            adm_constraint!(p, u, t)
+            ham = [ball_norms(p, D.DIAG_HAM; patches=q:q).linf for q in 1:13]
+            mom = [maximum(i -> ball_norms(p, D.DIAG_MOM + i - 1; patches=q:q).linf, 1:3)
+                   for q in 1:13]
+            @test constraint_norms(p).ham_l2 ≈ ball_norms(p, D.DIAG_HAM).l2 rtol = 1e-14
+            # The mask: the sphere `r < 2` about the origin, the cube and half the
+            # inner shells.
+            m = D.InteriorMask{T}(SVector{3,T}(0, 0, 0), T(2))
+            adm_constraint!(p, u, t; mask=m)
+            wrong = 0
+            for b in 1:nblocks(p.U), I in CartesianIndices((N + 1, N + 1, N + 1))
+                x = D.point_position(p.origins, p.spacings, b, (Tuple(I)..., b))
+                kept = sqrt(sum(abs2, x)) ≥ 2
+                d = p.diag.work[Tuple(I)..., :, b]
+                ok = d[D.DIAG_MASK] == kept &&
+                     (kept || all(iszero, d[[D.DIAG_HAM; D.DIAG_MOM:(D.DIAG_MOM + 2)]]))
+                wrong += !ok
+            end
+            @test wrong == 0
+            @test isapprox(evolved_volume(p), 4 * T(π) * (4^3 - 2^3) / 3;
+                           rtol=N == 8 ? 0.15 : 0.08)
+            (; ca, ham, mom)
+        end
+        for k in (:ca, :ham, :mom)
+            order = log2.(errs[1][k] ./ errs[2][k])
+            @info "constraint $k on the ball: L∞ by patch at N = 16, and the order" errs[2][k] order
+            @test all(>(3.5), order)
+            @test all(<(1e-5), errs[2][k])
+        end
     end
 
     # Guards the norms on the ball: each point counted once, at the lowest
