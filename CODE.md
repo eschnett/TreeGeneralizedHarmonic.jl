@@ -505,8 +505,16 @@ directly does.
 - Every other writer unifies what it wrote: the initial data
   (`initial_state!` and `evolve!`, after the gather and any perturbation), the
   limiters (`stage_limit!`, where the projection fired or the paste wrote — a
-  run where nothing fires stays bit for bit), a regrid's transfer, and a
-  restart (a no-op on a checkpoint written under the rule).
+  run where nothing fires stays bit for bit), and a restart (a no-op on a
+  checkpoint written under the rule). A regrid's transfer is settled instead —
+  a fill with the hook and a gather — since TreeAMR's `regrid!` leaves a
+  refined block's new points on a prescribed wall interpolated, and a unify runs
+  no hook.
+- The check is exact because the state is vertex-centered: every copy of a
+  shared point is the same value as its primary, by a copy, an injection, a
+  mean or a projection. Along a cell-like dimension a coarse copy would be a
+  restriction of fine values, which rounds differently after a step (TreeAMR
+  measured 0.4–0.7 ulp over 40 steps); this package has no such set.
 
 **How it is checked.** Exactly: `state_unified(p, u)` unifies a copy and
 compares bit for bit. `evolve!` checks at every row and stops with an internal
@@ -516,8 +524,11 @@ checks after every step on a refined brick with evolved Dirichlet walls, an
 octant's mirrors, the ball with a frozen and a live sphere, and the reduced
 ball's turns. TreeAMR 0.3.1's `unify!` is not idempotent where a reduced ball's
 mirror meets a glue — an odd variable there is halved by every call instead of
-zeroed — so on `:bitant` and `:half_bitant` the check fails at rounding's size
-until a TreeAMR release fixes it **(open)**; the test records it as broken.
+zeroed, the fill's too — so on `:bitant` and `:half_bitant` the check fails at
+rounding's size; the fix is on TreeAMR's `eschnett-claude/unified-state` branch
+and in no release yet **(open)**, and the test records it as broken. That release
+also has a check that needs no second state vector (`isunified`,
+`unified_deviation`), which `state_unified` will call **(proposed)**.
 
 **What it costs** (four threads, `unify!(du)` against one ghost fill plus the
 right-hand-side kernel): the ball at `N = 8` `1.2 ms` against `68 ms` (1.8 %),

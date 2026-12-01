@@ -1949,8 +1949,10 @@ function evolve!(::Type{T}, case::GHCase{T}; forest=nothing, q::Integer, ops,
         gather!(u, U)
         # The transfer leaves the copies of a shared point as each block's
         # prolongation or copy made them: unified first (`CODE.md`, "Every state
-        # is unified").
-        unify_state!(u, p)
+        # is unified"), by a fill with the hook and a gather — a unify alone runs
+        # no hook, and a refined block's new points on a prescribed wall hold
+        # interpolated values (TreeAMR's recipe after `regrid!`).
+        settle!(p, u, stop)
         # The transferred state has not been through a step, so neither
         # limiter has run on it: the range projection (a no-op without
         # bounds) — the prolongation into a fresh fine block is unlimited and
