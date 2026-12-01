@@ -84,13 +84,19 @@ function, because this package passes one limiter as both IMEXRungeKutta's stage
 and step limiter ([`gh_limiter!`](@ref), which calls `stage_limit!`); the two
 names are the script's, which calls each package's limiter of each kind. A
 no-op, writing nothing, for a case without bounds and any variant but
-`:pasted`. `u` may be a segment of a multi-set state vector. They do not touch
+`:pasted`; where either wrote, `u` is unified after it ([`unify_state!`](@ref)).
+`u` may be a segment of a multi-set state vector. They do not touch
 the working array, so a `prepare!` before them is stale after them where they
 wrote. Public, not exported.
 """
 function stage_limit!(u, p::GHProblem, t)
-    gh_stage_limiter!(u, nothing, p, t)
+    n = apply_bounds!(p, u, t)
     gh_step_limiter!(u, nothing, p, t)
+    # A writer unifies what it wrote (`CODE.md`, "Every state is unified"): the
+    # projection where it fired — `n` is agreed over the ranks, and a run where
+    # it never fires stays bit for bit the run without it — and the paste,
+    # which writes the core at every call.
+    (n > 0 || interior_variant(p.interior) === :pasted) && unify_state!(u, p)
     return nothing
 end
 
@@ -101,8 +107,9 @@ step_limit!(u, p::GHProblem, t) = stage_limit!(u, p, t)
 
 The case's exact state at `t` in `u`, limited: [`fill_exact!`](@ref) into the
 problem's field set, through the core rule with the problem's interior, then
-`gather!` into `u` and [`stage_limit!`](@ref), since the data has not been
-through a stage (GH-4, added 2026-11-09). What `evolve!` starts from on an
+`gather!` into `u`, [`unify_state!`](@ref) — a copy of a point is evaluated at
+its own block's position, which across a glue differs in the last bit — and
+[`stage_limit!`](@ref), since the data has not been through a stage (GH-4, added 2026-11-09). What `evolve!` starts from on an
 analytic case, without its initial-data cycle, its perturbation or a fitted
 target's data. `u` may be a segment of a multi-set state vector. Public, not
 exported.
@@ -110,6 +117,7 @@ exported.
 function initial_state!(u, p::GHProblem{T}, t) where {T}
     fill_exact!(p.U, p.case, T(t); interior=p.interior, layout=ball_layout(p.ball))
     gather!(u, p.U)
+    unify_state!(u, p)
     stage_limit!(u, p, T(t))
     return u
 end
@@ -135,11 +143,12 @@ contravariant shift and `K` the NR sign. Only those four fields are read.
    [`discrete_gradient_momentum!`](@ref) takes it; `∂_t γ_ij = −2αK_ij + D_iβ_j +
    D_jβ_i`; `∂_t g_tb` from `C_a = 0` under the problem's gauge source, whichever
    kind it is; and `Π` from them ([`slice_momentum`](@ref));
-4. `gather!` into `u` and [`stage_limit!`](@ref), as the three-argument method.
+4. `gather!` into `u`, [`unify_state!`](@ref) and [`stage_limit!`](@ref), as the
+   three-argument method.
 
-`u` is returned as gathered, not settled: the copies of a shared vertex hold each
-block's own `Π`, which the next fill makes the primary's, as for every state
-between the verbs ([`settle!`](@ref)). `u` may be a segment of a multi-set state
+`u` is returned unified: the copies of a shared vertex computed each block's own
+`Π`, and the unify gives them the value the fill would, as every stored state
+holds (`CODE.md`, "Every state is unified"). `u` may be a segment of a multi-set state
 vector, and `adm` must not read this problem's field set, which this overwrites.
 
 **Refused:** a problem with an interior, whose core rule evaluates the case's
@@ -166,6 +175,7 @@ function initial_state!(u, p::GHProblem{T}, adm, t) where {T}
     map_blocks!(slice_momentum_kernel!, p.U, p.U.work, at, gauge_work(p.Hsrc, tt),
                 p.origins, p.spacings, tt, p.valG, p.valq, p.valH)
     gather!(u, p.U)
+    unify_state!(u, p)
     stage_limit!(u, p, tt)
     return u
 end
@@ -339,12 +349,13 @@ end
     gh_solve(p::GHProblem, u, tspan; dt, alias_u0 = false, matter = nothing) -> u′
 
 Integrate `p` from `u` over `tspan` with [`gh_integrator`](@ref) and return
-the state at `tspan[2]`, settled ([`settle!`](@ref)): a fresh vector, or
-`u` itself, updated in place, with `alias_u0 = true`. `matter` is the
+the state at `tspan[2]`, unified as every state is (`CODE.md`, "Every state is
+unified"; it was settled until 2026-12-01): a fresh vector, or `u` itself,
+updated in place, with `alias_u0 = true`. `matter` is the
 integrator's, held fixed.
 """
 function gh_solve(p::GHProblem, u, tspan; dt, alias_u0::Bool=false, matter=nothing)
     integ = gh_integrator(p, u, tspan; dt=dt, alias_u0=alias_u0, matter=matter)
     IRK.solve!(integ)
-    return settle!(p, integ.u, eltype(p.U.work)(tspan[2]))
+    return integ.u
 end

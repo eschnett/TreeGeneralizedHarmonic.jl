@@ -1140,7 +1140,8 @@ function GHProblem(U::FieldSet{T,3}, schedule, case::GHCase{T}; q::Integer,
             "source needs the atlas in its sampling, and an algebraic one a " *
             "hole, neither of which is built on patches yet."))
     end
-    ball = layout === nothing ? nothing : ball_geometry(U, layout; frozen=frozen)
+    ball = layout === nothing ? nothing :
+           ball_geometry(U, layout; frozen=frozen, schedule=schedule)
     diag = FieldSet{T}(U.forest, NDIAG; G=0, centering=U.centering,
                        parity=even_parity(U.forest, NDIAG),
                        rotation=identity_rotation(U.forest, NDIAG),
@@ -1394,18 +1395,56 @@ end
 """
     settle!(p::GHProblem, u, t) -> u
 
-`u` as the mesh sees it at time `t`: [`prepare!`](@ref), then the working
-array gathered back into `u`. A point on a block face is an own point of
-every block holding it (TreeAMR 0.3, closed blocks), and the integrator
-carries each copy with its own right-hand side; the fill gives the copies
-the primary's value, and a Dirichlet boundary plane the hook's, but the
-integrator's state keeps them as integrated until the next fill. An error,
-a norm or a comparison of two states reads a settled one.
+`u` as the fill makes it at time `t`: [`prepare!`](@ref), then the working
+array gathered back into `u`. **No reader needs it**: every state this package
+stores is unified ([`unify_state!`](@ref)), and the only points a fill would
+still change are a prescribed wall's — the ball's outer sphere — whose state
+follows the hook's rate rather than its value, to the integrator's error in
+time. It stays for a caller that wants the hook's values there exactly.
 """
 function settle!(p::GHProblem, u, t)
     prepare!(p, u, t)
     gather!(u, p.U)
     return u
+end
+
+"""
+    unify_state!(u, p::GHProblem) -> u
+
+Make every copy of every shared point of the state `u` hold the value the fill
+would give it: TreeAMR's `unify!` on a state vector — the mean across an
+interpolated glue, the fine value restricted onto a coarse copy, a reflecting
+wall's parity — without a ghost fill (`CODE.md`, "Every state is unified").
+
+**Every state this package stores is unified, by construction** (decided
+2026-12-01). A point on a block face has a copy on every block holding it
+(TreeAMR 0.3, closed blocks), the integrator moves each copy with its own
+block's right-hand side, and the fill makes them one number only in the working
+array. So [`rhs!`](@ref) ends by unifying `du` — a step is a pointwise linear
+combination of states and right-hand sides, so a unified state stays unified,
+bit for bit — and every other writer of a state calls this after it wrote: the
+initial data, a limiter that fired, a regrid's transfer, a restart. A reader
+then never sees a stale copy, and needs no [`settle!`](@ref).
+[`state_unified`](@ref) checks it. `u` may be a segment of a multi-set state
+vector. Collective over a distributed forest.
+"""
+function unify_state!(u, p::GHProblem)
+    unify!(u, p.U, p.schedule)
+    return u
+end
+
+"""
+    state_unified(p::GHProblem, u) -> Bool
+
+Whether every copy of every shared point of `u` holds the value
+[`unify_state!`](@ref) would give it, bit for bit: the invariant every stored
+state keeps (`CODE.md`, "Every state is unified"). It unifies a copy of `u`, so
+it holds a second state vector while it runs. Collective over a distributed
+forest; the answer is agreed over the ranks.
+"""
+function state_unified(p::GHProblem, u)
+    ok = isequal(u, unify_state!(copy(u), p))
+    return !agree_any(p.U.forest, (!ok,))[1]
 end
 
 """
@@ -1417,6 +1456,11 @@ The right-hand side of the state that [`prepare!`](@ref) left in `p`, at time
 working array in between: `rhs!` reads that array as it finds it. `matter` is
 `gh_rhs!`'s, GH-3's adapter or `nothing`. `du` may be a segment of a multi-set
 state vector. Public, not exported.
+
+`du` comes back **unified** ([`unify_state!`](@ref)): every copy of a shared
+point holds one value, so a state the integrator forms from unified states
+stays unified (`CODE.md`, "Every state is unified"). On the ball the outer
+sphere's `du` is first set to the hook's rate ([`ball_wall_rates!`](@ref)).
 """
 function rhs!(du, p::GHProblem, t; matter=nothing)
     if p.ball === nothing
@@ -1424,9 +1468,14 @@ function rhs!(du, p::GHProblem, t; matter=nothing)
                     gh_rhs_kernel_args(p, du, t, bind_matter(matter, p.U))...)
     else
         # The cube and the shells (step B5), `ball.jl`: one launch over the closed
-        # range, the branch per block on its patch.
+        # range, the branch per block on its patch; then the prescribed sphere's
+        # `du`, the hook's rate, which TreeAMR leaves to the application.
         ball_rhs!(du, p, t, bind_matter(matter, p.U))
+        ball_wall_rates!(du, p, t)
     end
+    # **Every state is unified** (decided 2026-12-01; `unify_state!`): the copies
+    # of a shared point get one `du`, so a step keeps a unified state unified.
+    unify!(du, p.U, p.schedule)
     return nothing
 end
 

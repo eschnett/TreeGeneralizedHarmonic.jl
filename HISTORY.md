@@ -371,6 +371,29 @@ its spelling**)**."
   bounds hold (`1.25e−12` and `9.1e−8`), and the comment names the
   source.
 
+- **2026-12-01. Every state is unified, by construction** (Erik's decision,
+  for TreeAMR and every application of it; it replaces TreeAMR's of
+  2026-11-27, "TreeAMR does not unify a state for you … one `unify!` per read
+  is the cheapest", and this package's of 2026-11-30, that the verbs return
+  states unsettled and a reader settles). The convention failed: `evolve!` on
+  the ball (on the hole-in-the-cube branch) recorded stale copies, because the
+  driver never settled between chunks, and on every brick with a coarse-fine
+  face the record's pointwise rows, the limiters and the checkpoints had always
+  read coarse copies drifted by the coarse grid's truncation error — on a
+  refined brick with a hole the two copies of `du` there differ by as much as
+  `du` itself. The ball's outer sphere showed a second instance: TreeAMR's
+  `CellBoundary` leaves a prescribed wall's `du` to the application, "zero or
+  the hook's time derivative", and the ball wrote the scheme's own there.
+  `rhs!` now ends by unifying `du` (2–3 % of a right-hand side), the ball writes
+  the hook's rate on its sphere first, every other writer unifies what it
+  wrote, `gh_solve` no longer settles, and `evolve!` checks the invariant
+  exactly at every row. Bits changed wherever copies had drifted —
+  coarse-fine faces, walls, glues — and with them any recorded number that
+  read `u` directly; numbers from the filled working array changed at
+  roundoff. The same day the check found TreeAMR 0.3.1's `unify!` not
+  idempotent where a reduced ball's mirror meets a glue, reported upstream.
+  See `CODE.md`, "Every state is unified".
+
 ### Finite-difference stencils
 
 - **2026-09-17 (step 2).** That the derivative weights are for unit spacing,
@@ -1219,7 +1242,8 @@ parts are `initial_state!(u, p, adm, t)` and its two kernels in
   matter adapter and TreeGRRMHD's `SampledADM` are. The request writes it
   `adm(n, b)`, the bound object's call.
 - **The returned state is not settled**, following the convention of the verbs
-  (Erik, 2026-11-30): a reader settles. A flag on the state vector, or an
+  (Erik, 2026-11-30; superseded on 2026-12-01, when every stored state became
+  unified — "Field sets and layout" above): a reader settles. A flag on the state vector, or an
   `ensure_settled!`, was considered and not built: a flag cannot follow the
   integrator's arithmetic, the limiters' writes through views or a coupled
   vector's other segment, and a stale one would skip a fill that is needed.

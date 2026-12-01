@@ -54,6 +54,7 @@ else
         include("teukolsky_tests.jl")
         include("ball_tests.jl")
         include("symmetric_ball_tests.jl")  # step B4: the ball reduced by a symmetry
+        include("unified_tests.jl")     # 2026-12-01: every state is unified
         # The kernel on SIMD lanes (added 2026-10-05): after the runs' helpers, whose
         # hole fixture it evaluates, and after `evolution_tests.jl`, whose `rhs_scale`
         # it measures against.

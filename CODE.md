@@ -51,6 +51,7 @@ research project; the inherited documents live in `notes/`.
 - [The equations](#the-equations)
 - [Discretization](#discretization)
   - [Field sets and layout](#field-sets-and-layout)
+  - [Every state is unified](#every-state-is-unified)
   - [Finite-difference stencils](#finite-difference-stencils)
   - [Kreiss–Oliger dissipation](#kreissoliger-dissipation)
   - [The interface-order rule, and what it costs a second-order system](#the-interface-order-rule-and-what-it-costs-a-second-order-system)
@@ -437,10 +438,9 @@ values sit.
 **Closed blocks (TreeAMR 0.3).** A block owns both face planes of each
 dimension, `N + 1` points along it, so the state holds `(N + 1)^3` points
 a variable per block and a point on a block face is an own point of every
-block holding it. The fill gives the copies one value, the primary's; the
-integrator carries each copy with its own right-hand side, so a state is
-read through `settle!` (a fill and a gather), which `gh_solve` does before
-it returns. Every sum or count over the points takes `primaries = true`,
+block holding it. The fill gives the copies one value, the primary's, and
+**every state the package stores holds them unified too** ([Every state is
+unified](#every-state-is-unified)). Every sum or count over the points takes `primaries = true`,
 every maximum or minimum `primaries = false`; positions come from
 `nodeposition`, so the copies of a point sit at one position, and the
 noise is a function of the point's position (`add_noise!`). A refinement
@@ -466,6 +466,74 @@ it against the RHS throughput)**.
   point at `N + 2G + 1` belongs to no owned range: `map_blocks!` never
   reaches it and the Dirichlet hook or a neighbour's ghost exchange fills
   it.
+
+### Every state is unified
+
+**Every state this package stores is unified**: every copy of every shared
+point holds the value the fill would give it — the primary's, the fine value
+restricted onto a coarse copy, the mean across an interpolated glue, a
+reflecting wall's parity. A reader of a state — a monitor, a limiter, a
+checkpoint, an observer, a comparison — never sees a stale copy and needs no
+`settle!`. TreeAMR's `unify!` on a state vector is the operation
+(`unify_state!`); Erik decided the rule on 2026-12-01, for TreeAMR and every
+application of it ([HISTORY](HISTORY.md#field-sets-and-layout)).
+
+**Why it has to be kept, not assumed.** Under closed blocks the integrator
+moves each copy of a shared point with its own block's right-hand side, and
+the fill makes the copies one number only in the working array. Without the
+rule the copies in `u` part: at a coarse-fine face by the coarse grid's
+truncation error — on a refined brick with a hole the two copies of `du`
+differ by as much as `du` itself, `2.9·10³` in the layer and `1.4·10⁻²` far
+from it — across a glue by the scheme's error, and on a mirror an odd variable
+leaves zero. The right-hand side never sees it; everything that reads `u`
+directly does.
+
+**How it is kept.** By construction, in one place and four:
+
+- `rhs!` ends with `unify!(du, p.U, p.schedule)`. An RK4 step is a pointwise
+  linear combination of states and right-hand sides, so a unified state stays
+  unified, **bit for bit**, through every stage and step. `unify!` is linear
+  and the right-hand side reads only the unified working array, so the
+  trajectory is the one settling at the end gave, to roundoff.
+- On the ball the outer sphere is prescribed by the hook (`wall =
+  :prescribed`), and TreeAMR leaves its `du` to the application: `rhs!` writes
+  the hook's rate there first (`ball_wall_rates!`) — zero for a frozen sphere,
+  the background's `∂_t` for a live one — on the points the fill itself marks
+  (`prescribed_points`). The sphere's state then follows the hook's data, to
+  rounding when frozen and to RK4's error in time when live, where the scheme's
+  own `du` made it drift.
+- Every other writer unifies what it wrote: the initial data
+  (`initial_state!` and `evolve!`, after the gather and any perturbation), the
+  limiters (`stage_limit!`, where the projection fired or the paste wrote — a
+  run where nothing fires stays bit for bit), and a restart (a no-op on a
+  checkpoint written under the rule). A regrid's transfer is settled instead —
+  a fill with the hook and a gather — since TreeAMR's `regrid!` leaves a
+  refined block's new points on a prescribed wall interpolated, and a unify runs
+  no hook.
+- The check is exact because the state is vertex-centered: every copy of a
+  shared point is the same value as its primary, by a copy, an injection, a
+  mean or a projection. Along a cell-like dimension a coarse copy would be a
+  restriction of fine values, which rounds differently after a step (TreeAMR
+  measured 0.4–0.7 ulp over 40 steps); this package has no such set.
+
+**How it is checked.** Exactly: `state_unified(p, u)` unifies a copy and
+compares bit for bit. `evolve!` checks at every row and stops with an internal
+error where it fails (`check_unified = false` skips it, for a run whose device
+memory has no room for the second state vector), and `test/unified_tests.jl`
+checks after every step on a refined brick with evolved Dirichlet walls, an
+octant's mirrors, the ball with a frozen and a live sphere, and the reduced
+ball's turns. TreeAMR 0.3.1's `unify!` is not idempotent where a reduced ball's
+mirror meets a glue — an odd variable there is halved by every call instead of
+zeroed, the fill's too — so on `:bitant` and `:half_bitant` the check fails at
+rounding's size; the fix is on TreeAMR's `eschnett-claude/unified-state` branch
+and in no release yet **(open)**, and the test records it as broken. That release
+also has a check that needs no second state vector (`isunified`,
+`unified_deviation`), which `state_unified` will call **(proposed)**.
+
+**What it costs** (four threads, `unify!(du)` against one ghost fill plus the
+right-hand-side kernel): the ball at `N = 8` `1.2 ms` against `68 ms` (1.8 %),
+at `N = 16` `6.6 ms` against `201 ms` (3.3 %), the refined brick with a hole
+`0.6 ms` against `29.5 ms` (2.0 %). It touches the shared planes only.
 
 ### Finite-difference stencils
 
@@ -4265,14 +4333,14 @@ Sampled data have neither, so the derivatives are the scheme's.
      h)`. `α`, `β^i` and `√γ` are `metric_quantities`' of `h`, the right-hand
      side's.
 
-  Then `gather!` and `stage_limit!`, as the three-argument method.
+  Then `gather!`, `unify_state!` and `stage_limit!`, as the three-argument method.
 - **So `C_a = 0` to roundoff at `t = 0`.** The constraint monitor forms the
   same gradient on the same filled ghosts and evaluates the same source, so
   the solve is exact for the discrete `C_a`. The analytic state's `C_a` is the
   stencil's truncation error.
-- **`u` comes back gathered, not settled.** Each block's copy of a shared
-  vertex holds its own `Π`. The next fill gives them the primary's, as for
-  every state between the verbs.
+- **`u` comes back unified.** Each block computed its own `Π` at a shared
+  vertex; `unify_state!` gives the copies the value the fill would, as every
+  stored state holds ([Every state is unified](#every-state-is-unified)).
 - **Refused:** a problem with an interior, whose core rule writes the case's
   background inside the core, where sampled data have nothing; and the cube
   and the shells (`refuse_on_ball`), whose logical coordinates need the
