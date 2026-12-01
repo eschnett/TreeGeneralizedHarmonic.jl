@@ -5238,7 +5238,7 @@ says that TreeAMR's `[compat]` selects **0.1.1**.
 | `src/stencils.jl` | rational finite-difference and Kreiss–Oliger weights at order `q`: `derivative_weights`, `dissipation_weights`, both `@generated` over `(T, Val(q), Val(m))` and returning `SVector`s of `T` for unit spacing; `lagrange_derivative_weights` and the two `rational_*` constructors behind them, exposed unexported so that the exactness claims can be asserted in `Rational` rather than through a tolerance; `dissipation_rank(Val(q)) = Val(q/2 + 1)`, one spelling of `2r = q + 2`; the host-side `apply_stencil` and `apply_mixed_stencil`, which are the reference contractions the tests measure with and the definitions the streaming kernel has to agree with |
 | `src/evolution.jl` | the fused RHS kernel in streaming order, the linear-index stencil contractions it evaluates, `GHProblem` with the **six** `Val`s (the SIMD width the sixth) and the per-chunk geometry, `gh_rhs!` (whose `matter` adds the kernel's seventh, `HASMATTER`, GH-3) and its two halves `prepare!` and `rhs!` (GH-4), the speed kernel, `max_speed` with its checked method `max_speed(p, u, t)`, `gh_dt`, and `convergence_rate` — TreeWave's, in the file TreeWave keeps it in. The streaming body is split out of the kernel into `gh_rhs_at_point`, an `@inline` plain function, because `F` must not be evaluated in the frozen core and **KernelAbstractions refuses a `return` statement anywhere in a kernel body** — so the core branch cannot be an early exit and has to be an `if` around the whole computation; and the file has `gh_paste_kernel!` with `gh_step_limiter!` and `paste_interior!`, the `:pasted` variant's one write to the state |
 | `src/teukolsky.jl` | step B5's wave: `TeukolskyWave`, the linearised `ℓ = 2`, `m = 0` quadrupole, regular at the origin, with the series in `r²` near it ([The Teukolsky wave](#the-teukolsky-wave)) |
-| `src/ball.jl` | the cube and the shells (step B5): `BallGeometry` and `ball_geometry`, `ball_case` and `ball_problem`, the shells' chain rule (`shell_geometry`, `gh_shell_head`, `gh_shell_pi`, `gh_shell_point!`, `gh_shell_lanes!`), the ball's kernel `gh_ball_rhs_kernel!`, the hook through the atlas (`ball_dirichlet`), the error kernel and the `√g`-weighted norms (`ball_error!`, `ball_norms`), `ball_state_callback`, and the refinement rule `glue_frozen` ([The cube and the shells](#the-cube-and-the-shells)) |
+| `src/ball.jl` | the cube and the shells (step B5): `BallGeometry` and `ball_geometry`, `ball_case` and `ball_problem`, the shells' chain rule (`shell_geometry`, `gh_shell_head`, `gh_shell_pi`, `gh_shell_point!`, `gh_shell_lanes!`), the ball's kernel `gh_ball_rhs_kernel!`, the hook through the atlas (`ball_dirichlet`), the error kernel and the `√g`-weighted norms (`ball_error!`, `ball_norms`), `ball_state_callback`, a hole in the cube (`BallCorners`, `check_interior_in_cube`), what `evolve!` refuses on the ball (`check_ball_run`) and the record's spacing (`record_spacing`), and the refinement rule `glue_frozen` ([The cube and the shells](#the-cube-and-the-shells)) |
 | `src/lanes.jl` | the right-hand-side kernel's SIMD lanes on the CPU: `default_simd_width` and `check_simd_width`, `Lanes` (an array read and written `W` consecutive elements at a time, with the `Const` wrapper unwrapped; a dense array or a contiguous segment of a state vector, `LaneArray`, GH-4), `is_lane_leader` (every `W`-th item, and the overlapping last group of a row), and the `Vec` methods of `pointwise.jl`'s `_anynonzero` and `_select`; the kernel's group is `evolution.jl`'s `gh_rhs_lanes!` |
 | `src/gauge.jl` | sampling prescribed sources into `Hsrc` and reading them back at a point (`gauge_at`, the kernel's half of the packing); `isharmonic` as a table over the background types and `isstatic` as an exact measurement, with the reason each is what it is; the two `γ0` profiles and the `ε_KO(r)` profile `HorizonDissipation`, with `dissipation_rate` the identity on a number; the algebraic sources — `KerrSchildSource`, `CompositeKerrSchildSource` of `TrackedHole`s, `DampedHarmonicSource`, `RolledGaugeSource`, `effective_source` — and `gauge_consistent_momentum` |
 | `src/boundaries.jl` | the time-dependent Dirichlet hook, and the declarations TreeAMR's symmetries ask of every field set: the parities of the reflecting faces (`state_parity`, `even_parity`), on a brick or a reduced ball's patches, and the signed maps of a quarter turn (`state_rotation`, `identity_rotation`), a brick's rotating seam or a reduced ball's turned glue, and of a reduced ball's half turn (`state_halfturn`, `identity_halfturn`) |
@@ -8216,7 +8216,7 @@ blocks and nowhere else:
 - **Waiting on a TreeAMR release:** TreeAMR 0.3.1 refuses `Lagrange` on every
   forest of patches, `glue = :interpolate` sets included, whose ghosts are on
   the patch's own grid; its `CODE.md` left that case "until an application
-  asks". TreeAMR's pull request #57 (M23, unreleased) lifts it for
+  asks". TreeAMR's pull request #57 (M23, merged after the 0.3.1 release and in no release yet) lifts it for
   `glue = :interpolate` sets. With it,
   on the hole below with `r_0 = 1/8`, `r_1 = 5/8`, margin `6`: the find at `t =
   0` converges in 37 iterations to `r = 0.99999`, `M_irr = 0.9999963` (exact
@@ -8246,9 +8246,38 @@ blocks and nowhere else:
   constraints are all truncation error. From `N = 8` to `16`, on every patch,
   the L∞ of `C_a`, `ℋ` and `ℳ_i` falls at order `3.66`–`3.94` in the shells
   and `5.0`–`6.1` in the cube. At `N = 16` the largest is `ℋ = 5.0·10⁻⁶`.
-- **Not yet:** the error monitor with the interior's mask (`ball_error!`
-  measures every point), `evolve!` on the ball (the analysis row, regridding
-  and restores with the atlas), a sampled or algebraic gauge source on the
+- **The error monitor** is the brick's on the ball: `gh_error!`'s kernel reads
+  the point and no stencil, and the problem's positions are physical on every
+  patch, so the mask, the layer's residual and the drift's shell are the
+  brick's. Without a mask it is `ball_error!`'s error, which stays as step B5's
+  unmasked monitor.
+- **`evolve!` runs on the ball** with `layout`, the atlas, and `forest`, its
+  `layout_forest`. The state is interpolated across its glues, the schedule
+  takes the atlas (so `ops` names the glue's order), the data are filled
+  through it, every problem is built on it, and the step is the ball's
+  (`dt_spacing`). Every row of the record is the ball's monitors; `h` is the
+  cube's finest physical spacing. The state is unified as on a brick ("Every
+  state is unified"), so the record reads one value per glued point and the
+  run is `gh_solve`'s chunk by chunk, bit for bit. `check_ball_run` refuses, by name, what is not built on
+  patches yet: adapting and regridding, a refining case (the indicator takes
+  second differences with no chain rule, and refuses a ball itself), a tracked
+  interior (its finds and fits need TreeAMR's M23), checkpoints and restarts,
+  and other initial data.
+- **Measured** (a harmonic hole of mass `1` at rest, the `:damped` sphere
+  `r_0 = 1/4`, `r_1 = 3/4`, margin `4`, on the ball `(2, 4, 6; 8, 1, 1)` at
+  `N = 8`, `h = 1/16` in the cube, `q = 4`, `cfl = 1/4`, to `t = 1/2` in two
+  chunks), against the same case on the brick of the cube alone, `[−2, 2]³`
+  with the background as its Dirichlet data: near the hole the two runs agree
+  to four digits — the record's L∞ error (`0.147` at `t = 1/4`, `0.361` at
+  `1/2`, at points between `r_1` and the horizon), the residual and the drift,
+  and outside the horizon the largest error, `1.035·10⁻²` at `r = 1` — although
+  the ball's step is `2.5×` smaller (`0.0052` against `0.0132`): the inner
+  shells' spacing over their logical speed limits it, not the cube's. Outside
+  the cube the error at `t = 1/2` is `1.9·10⁻³` in each inner shell, at
+  `r = 2.25`, and `6.9·10⁻⁶` in the outer shells, at the sphere. The run took
+  `480 s` at four threads, most of it compilation, against the brick's `34 s`.
+- **Not yet:** a tracked hole in the cube (on TreeAMR's M23), regridding the
+  cube and checkpoints on the ball, a sampled or algebraic gauge source on the
   ball, and several holes.
 
 **The state stays in Cartesian components** on every patch. A glue then

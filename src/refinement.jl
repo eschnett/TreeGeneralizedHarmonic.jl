@@ -1020,6 +1020,7 @@ and a stale ghost corrupts the verdict silently.
 """
 function gh_indicator!(p::GHProblem{T}, u, t; buffer::Integer=0,
                        travel=zero(T)) where {T}
+    refuse_on_ball(p, "gh_indicator!")
     _prepare_monitor!(p, u, t)
     return indicator_flags(p.U, p.case, T(t); scratch=p.diag, G=first(p.U.G),
                            buffer=buffer, interior=p.interior, travel=travel)

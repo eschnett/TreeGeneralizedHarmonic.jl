@@ -110,19 +110,6 @@ end
         @test all(iszero, worst)
     end
 
-    # Guards the error monitor, which is not built on a ball: its kernel forms
-    # positions from TreeAMR's logical origins. TreeAMR 0.3 would run it, so it
-    # refuses a ball itself; `ball_error!` is the ball's.
-    @testset "the brick's error monitor refuses a ball" begin
-        layout = ball_layout_b5(T)
-        case = ball_case(T, Minkowski(); layout=layout, ε_KO=T(1 // 2), γ0=one(T),
-                         γ2=zero(T))
-        p = ball_problem(T, case, layout; N=8, q=4)
-        u = statevector(p.U)
-        TreeGeneralizedHarmonic.initial_state!(u, p, zero(T))
-        @test_throws ArgumentError TreeGeneralizedHarmonic.gh_error!(p, u, zero(T))
-    end
-
     # The constraint monitors on the ball (holes in the cube): a spinning harmonic
     # hole of mass one, boosted at `1/5` and centred at `(9, 4, −3)`, outside the
     # ball of radius 4 — an exact vacuum solution in harmonic coordinates, so
@@ -211,6 +198,95 @@ end
             @test all(>(3.5), order)
             @test all(<(1e-5), errs[2][k])
         end
+    end
+
+    # Guards the error monitor on the ball (holes in the cube): the brick's
+    # pointwise kernel at the problem's physical positions on every patch. Without
+    # a mask it is step B5's `ball_error!`, and both are the error at TreeAMR's
+    # logical position mapped once through the atlas — a cube corner that is
+    # already physical, mapped again, is off by the cube's origin; with a mask it
+    # zeroes exactly the points the mask excludes, as on a brick; and the
+    # indicator, which takes second differences with no chain rule, still refuses
+    # a ball.
+    @testset "the error monitor on a ball is ball_error!'s, masked as on a brick" begin
+        D = TreeGeneralizedHarmonic
+        (; p, u, layout) = hole_outside_b4(8)
+        # The state is the solution at `t = 1/3`, measured at `t = 0`: an error at
+        # every point.
+        ball_error!(p, u, zero(T))
+        e0 = copy(p.diag.work[:, :, :, D.DIAG_ERR, :])
+        gh_error!(p, u, zero(T); mask=AllPoints())
+        @test p.diag.work[:, :, :, D.DIAG_ERR, :] ≈ e0 rtol = 1e-14
+        @test all(>(0), e0)
+        corners = D.block_corners(p.U.forest, T)
+        hs = D.block_spacings(p.U.forest, T)
+        pats = block_patches(p.U.forest)
+        a = statearray(u, p.U)
+        worst = zero(T)
+        for b in 1:nblocks(p.U), I in ((1, 1, 1), (5, 3, 9), (9, 9, 9))
+            ξ = D.point_position(corners, hs, b, (I..., b))
+            ex = D.state_tuple(p.case.background, zero(T),
+                               TreeAMR.chart_map(layout, ξ, Int(pats[b])))
+            e = sqrt(sum(v -> (a[I..., v, b] - ex[v])^2, 1:20))
+            worst = max(worst, abs(e - e0[I..., b]) / e)
+        end
+        @test worst < 1e-12
+        @test error_norms(p).err_l2 ≈ ball_norms(p, D.DIAG_ERR).l2 rtol = 1e-14
+        e1 = copy(p.diag.work[:, :, :, D.DIAG_ERR, :])
+        m = D.InteriorMask{T}(SVector{3,T}(0, 0, 0), T(2))
+        gh_error!(p, u, zero(T); mask=m)
+        wrong = 0
+        for b in 1:nblocks(p.U), I in CartesianIndices((9, 9, 9))
+            x = D.point_position(p.origins, p.spacings, b, (Tuple(I)..., b))
+            kept = sqrt(sum(abs2, x)) ≥ 2
+            d = p.diag.work[Tuple(I)..., :, b]
+            wrong += !(d[D.DIAG_MASK] == kept &&
+                       d[D.DIAG_ERR] == (kept ? e1[Tuple(I)..., b] : 0))
+        end
+        @test wrong == 0
+        @test_throws ArgumentError D.gh_indicator!(p, u, zero(T))
+    end
+
+    # Guards `evolve!` on the ball (holes in the cube): the run is the
+    # integrator's on the ball's schedule, chunk by chunk, at the step the ball's
+    # spacing gives, and its record is the ball's monitors — the error and the
+    # constraints on every patch, `h` the cube's physical spacing. A brick's
+    # schedule, a field set copied across its glues, or a step from the forest's
+    # logical spacings would each be another run; a checkpoint is refused.
+    @testset "evolve! on the ball is gh_solve's run, with the ball's record" begin
+        D = TreeGeneralizedHarmonic
+        layout = ball_layout_b5(T)
+        line = D.HoleCenter(T, (9, 4, -3), (0, 0, 1 // 5))
+        bg = D.hole_on_line(T, 1, 1 // 2, line; harmonic=true)
+        case = ball_case(T, bg; layout=layout, ε_KO=T(1 // 2), γ0=one(T), γ2=zero(T))
+        ops = Operators(prolongation=6, restriction=6, glue=6)
+        forest = TMP_B5.layout_forest(T, layout; N=8)
+        res = evolve!(T, case; forest=forest, layout=layout, q=4, ops=ops,
+                      t_end=T(1 // 4), chunk=T(1 // 8))
+        @test length(res.records) == 3
+        @test all(r -> r.finite, res.records)
+        p = ball_problem(T, case, layout; N=8, q=4)
+        @test res.records[end].h == minimum(Array(p.ball.cspacings)[findall(
+            ==(1), Array(p.ball.patches))])
+        u = statevector(p.U)
+        fill_exact!(p.U, case, zero(T); layout=layout)
+        gather!(u, p.U)
+        @test res.records[1].err_linf == 0
+        t = zero(T)
+        for r in res.records[2:end]
+            @test r.dt ≤ T(1 // 4) * D.dt_spacing(p) / r.λ
+            u = gh_solve(p, u, (t, T(r.t)); dt=T(r.dt))
+            t = T(r.t)
+        end
+        @test isequal(res.u, u)
+        gh_error!(p, u, t)
+        @test res.records[end].err_l2 == error_norms(p).err_l2
+        @test 0 < res.records[end].err_linf < 1e-4
+        gh_constraint!(p, u, t)
+        @test res.records[end].gauge_linf == maximum(constraint_norms(p).gauge_linf)
+        @test_throws ArgumentError evolve!(T, case; forest=forest, layout=layout, q=4,
+                                           ops=ops, t_end=T(1 // 4), chunk=T(1 // 8),
+                                           checkpoint_path_prefix=tempname())
     end
 
     # Guards the norms on the ball: each point counted once, at the lowest

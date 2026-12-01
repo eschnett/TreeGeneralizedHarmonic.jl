@@ -652,28 +652,74 @@ function ball_dirichlet(g::BallGeometry, case::GHCase{T}, t) where {T}
         state_tuple(bg, tt, TreeAMR.chart_map(layout, ξ, q)))); wall=:prescribed)
 end
 
+"""
+    check_ball_run(case; adapt, regrid, tracked, checkpointing, restart, initial_data)
+
+Refuse what [`evolve!`](@ref) does not run on the ball yet (holes in the cube,
+added 2026-12-01): a mesh that adapts or regrids, a refining case (the indicator
+takes second differences, with no chain rule for the shells), a tracked interior
+(its finds and fits interpolate the state through the atlas, which TreeAMR's M23
+allows and no release carries yet), checkpoints and restarts, and initial data
+other than the case's. What runs is one hole's sphere in the cube — `:damped`,
+`:frozen` or `:pasted` — on the mesh it was given, with every row of the record
+(`CODE.md`, "A hole in the cube").
+"""
+function check_ball_run(case; adapt::Bool, regrid::Bool, tracked::Bool,
+                        checkpointing::Bool, restart::Bool, initial_data)
+    why = String[]
+    (adapt || regrid) && push!(why,
+        "adapt and regrid: the ball's mesh is the one it was given, since the " *
+        "indicator has no chain rule for the shells and a regrid on patches is not " *
+        "wired into the run")
+    case.refinement === nothing || push!(why,
+        "a case that refines: its indicator, which every row evaluates, takes " *
+        "second differences along the shells' logical axes with no chain rule")
+    tracked && push!(why,
+        "a tracked interior: its finds and fits interpolate the state through the " *
+        "atlas, which TreeAMR's M23 allows and no release carries yet; use the " *
+        "case's sphere (:damped, :frozen or :pasted)")
+    (checkpointing || restart) && push!(why,
+        "checkpoints and restarts: a restart would have to rebuild the atlas beside " *
+        "the checkpoint's forest, which it does not do yet")
+    initial_data === nothing || push!(why,
+        "initial_data: the ball's data are the case's own")
+    isempty(why) || throw(ArgumentError(
+        "evolve! on the ball (layout given) runs one hole's sphere in the cube on " *
+        "a fixed mesh so far, and refuses " * join(why, "; ") *
+        " (CODE.md, \"A hole in the cube\")."))
+    return nothing
+end
+
+# The spacing the record reports as `h`: the brick's finest, and on the ball the
+# cube's finest physical spacing, where the hole is — the shells' are logical.
+record_spacing(p::GHProblem) = _record_spacing(p.ball, p)
+_record_spacing(::Nothing, p::GHProblem{T}) where {T} = minimum_spacing(T, p.U.forest)
+function _record_spacing(g::BallGeometry, p::GHProblem{T}) where {T}
+    pats, hs = Array(g.patches), Array(g.cspacings)
+    h = minimum((hs[b] for b in eachindex(hs) if pats[b] == 1); init=typemax(T))
+    return rank_reduce(min, p.U.forest, h; present=any(==(1), pats))
+end
+
 # The physical-boundary hook of a problem at `t`: the brick's or the ball's.
 gh_boundary(p, t) = _gh_boundary(p.ball, p.case, t)
 _gh_boundary(::Nothing, case, t) = dirichlet(case, t)
 _gh_boundary(g::BallGeometry, case, t) = ball_dirichlet(g, case, t)
 
 """
-    gh_ball_error_kernel!(diag, work, origins, spacings, patches, layout, bg, t, ::Val{G})
+    gh_ball_error_kernel!(diag, work, origins, spacings, bg, t, ::Val{G})
 
 `|u − u_exact|` over the twenty components at every point of the closed box,
 every copy of a shared point, the exact state at the point's physical position
-through the atlas, into `DIAG_ERR`, and `1` into `DIAG_MASK`. [`ball_norms`](@ref)
-counts each point once, at its primary copy.
+(`origins` is the problem's [`BallCorners`](@ref)), into `DIAG_ERR`, and `1` into
+`DIAG_MASK`. [`ball_norms`](@ref) counts each point once, at its primary copy.
 """
-@kernel function gh_ball_error_kernel!(diag, @Const(work), @Const(origins),
-                                       @Const(spacings), @Const(patches), layout, bg, t,
-                                       ::Val{G}) where {G}
+@kernel function gh_ball_error_kernel!(diag, @Const(work), origins, @Const(spacings),
+                                       bg, t, ::Val{G}) where {G}
     I = @index(Global, NTuple)
     b = I[4]
     T = eltype(diag)
     c = (I[1] + G[1], I[2] + G[2], I[3] + G[3])
-    ξ = point_position(origins, spacings, b, I)
-    x = TreeAMR.chart_map(layout, ξ, Int(patches[b]))
+    x = point_position(origins, spacings, b, I)
     ex = state_tuple(bg, t, x)
     s = zero(T)
     for v in 1:(2NC)
@@ -688,19 +734,20 @@ end
     ball_error!(p::GHProblem, u, t) -> p
 
 The error of the state `u` at time `t` against the case's background on the
-ball, into `p.diag` ([`gh_ball_error_kernel!`](@ref)). [`ball_norms`](@ref) reads
-it. Like [`gh_error!`](@ref) it scatters `u` and reads it as it is, so `u` must be
-settled ([`settle!`](@ref)): an integrator's raw state holds the copies of a
-shared point as integrated, each by its own patch.
+ball, at every point and with no interior's mask, into `p.diag`
+([`gh_ball_error_kernel!`](@ref)) — step B5's monitor; [`gh_error!`](@ref) is the
+masked one with the layer's rows, on the ball as on a brick. [`ball_norms`](@ref)
+reads it. Like [`gh_error!`](@ref) it scatters `u` and reads it as it is, so `u`
+must be settled ([`settle!`](@ref)): an integrator's raw state holds the copies of
+a shared point as integrated, each by its own patch.
 """
 function ball_error!(p::GHProblem{T}, u, t) where {T}
-    g = p.ball
-    g === nothing && throw(ArgumentError(
+    p.ball === nothing && throw(ArgumentError(
         "ball_error! is the error on a forest of patches, and this problem's is a " *
         "brick: use gh_error!"))
     scatter!(p.U, u)
-    map_blocks!(gh_ball_error_kernel!, p.U, p.diag.work, p.U.work, g.corigins,
-                g.cspacings, g.patches, g.layout, p.case.background, T(t), p.valG)
+    map_blocks!(gh_ball_error_kernel!, p.U, p.diag.work, p.U.work, p.origins,
+                p.spacings, p.case.background, T(t), p.valG)
     return p
 end
 

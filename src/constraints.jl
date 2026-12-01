@@ -877,10 +877,15 @@ The mask defaults to the problem's own interior at this `t`, which is
 `CODE.md`'s rule that the modified region is never reported as a numerical
 solution; [`AllPoints`](@ref) is how a test asks for the unmasked number
 and sees how much larger it is.
+
+**On the ball** (holes in the cube, added 2026-12-01) the same kernel runs on
+every patch: it reads the point and no stencil, and the problem's positions
+are physical there ([`BallCorners`](@ref)), so the mask, the layer and the
+drift's shell are the brick's. [`ball_error!`](@ref) is the unmasked error of
+step B5, every point and no interior.
 """
 function gh_error!(p::GHProblem{T}, u, t; mask=interior_mask(p.interior, T(t)),
                    shell=(zero(T), -one(T))) where {T}
-    refuse_on_ball(p, "gh_error! (on a ball, ball_error!)")
     scatter!(p.U, u)
     map_blocks!(gh_error_kernel!, p.U, p.diag.work, p.U.work, p.origins,
                 p.spacings, p.case.background, p.interior, mask, T(t),
