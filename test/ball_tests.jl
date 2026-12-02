@@ -13,6 +13,7 @@ using TreeGeneralizedHarmonic: _background_state, background_state, gh_rhs_kerne
                                gh_rhs_kernel_args
 const TMP_B5 = TreeGeneralizedHarmonic.TreeMultiPatch
 const IRK_B5 = TreeGeneralizedHarmonic.IRK
+isdefined(@__MODULE__, :TEST_TIER) || include("tiers.jl")  # `@full_tier`
 
 # The small ball every testset runs on: the cube `[−1, 1]³` of two roots a side,
 # one root along the radius in each shell, the middle sphere at `5/2` (its
@@ -398,6 +399,52 @@ end
         o, h = D.state_positions(p.U, layout, D.CPU())
         @test isequal(Array(o.corners), Array(p.origins.corners))
         @test isequal(Array(h), Array(p.spacings))
+    end
+
+    # Guards the tracked hole in the cube end to end (added 2026-12-02): the finds
+    # interpolate through the atlas, the track follows them, the fit samples the
+    # state through the atlas at the cube's physical spacing, and the `:fitted`
+    # initial data are placed at the physical positions — a logical position or
+    # spacing anywhere on that path loses the track or refuses the layer. And the
+    # track, the fits and the finder's seed cross a restart: a chain of one-chunk
+    # jobs is the run bit for bit. Harmonic Kerr at rest at `h = 1/24` in the
+    # cube (margin 6, the smallest the finder's footprint allows there), two
+    # chunks of three steps; `jobs/ball-tracked.toml` runs it to `M/2`.
+    @full_tier @testset "a tracked hole in the cube is found and fitted through the atlas" begin
+        D = TreeGeneralizedHarmonic
+        layout = TMP_B5.ThirteenPatchBall(2, 4, 6, (8, 1, 1))
+        forest = TMP_B5.layout_forest(T, layout; N=12)
+        chunk = T(1 // 96)
+        case = harmonic_kerr_case(T; halfwidth=6, chunk=chunk,
+                                  interior=FittedSpec(T; variant=:fitted, margin=6,
+                                                      n_L=8),
+                                  horizon=Horizon(T; every=1, N=12, spin=false))
+        ops = Operators(prolongation=6, restriction=6, glue=6)
+        common = (layout=layout, q=4, ops=ops, chunk=chunk, t_end=2chunk,
+                  fit_initial_depth=T(8 // 24))
+        ref = evolve!(T, case; forest=deepcopy(forest), common...)
+        @test length(ref.records) == 3
+        for r in ref.records
+            @test r.horizon_success === true
+            @test r.fit_valid === true
+            @test abs(r.r_mean - 1) < 1e-4
+            @test abs(r.M_irr - 1) < 1e-4
+            @test r.track_offset < 1e-3
+            @test r.layer_h == T(1 // 24)
+            @test r.err_linf < 1e-2
+        end
+        pre = joinpath(mktempdir(), "run")
+        ck = (checkpoint_path_prefix=pre, max_walltime_seconds=1e-9,
+              checkpoint_sync_to_disk=false)
+        out = evolve!(T, case; forest=deepcopy(forest), common..., ck...)
+        jobs = 1
+        while !out.finished
+            out = evolve!(T, case; common..., restart_file=latest_checkpoint(pre), ck...)
+            jobs += 1
+        end
+        @test jobs == 2
+        @test isequal(out.u, ref.u)
+        @test isequal(out.records, ref.records)
     end
 
     # Guards the indicator on the ball: on the cube's blocks it is the brick's

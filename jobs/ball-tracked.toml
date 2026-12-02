@@ -30,19 +30,16 @@ mode = "parallel"
 # The rows below are the controls: `sphere-12` is the untracked `:damped` sphere
 # with the tracked `:damped` row's radii (`damped-12` again, both saving their
 # state), and the `:fitted` rows with `fit_initial_depth = n_L h`.
+#
+# Job 623720 ran `sphere-12` with the sphere's default ramp `ρ_ramp = 1/2`
+# against the tracked layer's `1`: err L∞ 1.765e-2 against 1.768e-2 at `M/8`,
+# 0.142 against 0.177 at `M/2`. The rows below are the exact control and a
+# chain of restarts of the `:fitted` hole.
 
 [[run]]
 label = "sphere-12"
 cmd = "test/ball_tracked_runs.jl variant=sphere N=12 margin=6 t_end=1/2 chunk=1/8 save=state.jls"
 
 [[run]]
-label = "damped-12"
-cmd = "test/ball_tracked_runs.jl variant=damped N=12 margin=6 t_end=1/2 chunk=1/8 save=state.jls"
-
-[[run]]
-label = "fitted-12-depth"
-cmd = "test/ball_tracked_runs.jl variant=fitted N=12 margin=6 depth=8 t_end=1/2 chunk=1/8"
-
-[[run]]
-label = "fitted-16-depth"
-cmd = "test/ball_tracked_runs.jl variant=fitted N=16 margin=8 depth=8 t_end=1/2 chunk=1/8"
+label = "fitted-12-chain"
+cmd = "test/ball_tracked_runs.jl variant=fitted N=12 margin=6 depth=8 t_end=3/8 chunk=1/8 chain=1"

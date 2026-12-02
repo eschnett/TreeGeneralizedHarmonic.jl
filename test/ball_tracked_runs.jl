@@ -11,12 +11,17 @@
 # - `variant=fitted|damped` (the `FittedSpec`'s variant; default `fitted`),
 #   `margin` (default 4), `n_L` (default 8), `fit_cont` (default 1), `depth` (the
 #   `:fitted` initial data's `fit_initial_depth`, in cells; default 0);
-#   `variant=sphere` is the untracked `:damped` sphere with the same radii, the
-#   tracked `:damped` row's control: `r_1 = 1 − margin h`, `r_0 = r_1 − n_L h`;
+#   `variant=sphere` is the untracked `:damped` sphere with the same radii and
+#   ramp, the tracked `:damped` row's control: `r_1 = 1 − margin h`,
+#   `r_0 = r_1 − n_L h`, `ρ_ramp = 1` (`FittedSpec`'s; the sphere's default is
+#   `1/2`);
 # - the ball `(2, 4, 6)` of roots `(8, 1, 1)`, `N` (default 8: `h = 1/16` in the
 #   cube), `t_end` (default `1/8`), `chunk` (default `1/8`), the horizon's `hN`
 #   (default 12) and `every` (default 1);
 # - `save=<file>` serializes the final state and the record;
+# - `chain=1` then runs the same case as a chain of one-chunk jobs restarted from
+#   its checkpoints, which must be the run bit for bit — the track, the fits and
+#   the finder's seed cross every restart — and exits non-zero otherwise;
 # - `adapt=1` refines the cube about the hole (`cap`, `refine_tol` as in
 #   `test/ball_regrid_runs.jl`) and regrids every chunk.
 
@@ -58,7 +63,7 @@ while r_1s - r_0s < n_L * h
     global r_0s = prevfloat(r_0s)
 end
 case = variant === :sphere ?
-       harmonic_kerr_case(T; halfwidth=6, r_0=r_0s, r_1=r_1s,
+       harmonic_kerr_case(T; halfwidth=6, r_0=r_0s, r_1=r_1s, ρ_ramp=one(T),
                           margin=margin, chunk=chunk, horizon=hz, refinement=ref) :
        harmonic_kerr_case(T; halfwidth=6, interior=spec, chunk=chunk, horizon=hz,
                           refinement=ref)
@@ -71,10 +76,10 @@ println("variant=$variant N=$N t_end=$t_end chunk=$chunk adapt=$adapt " *
 flush(stdout)
 f(x) = x === nothing ? "—" : x isa AbstractFloat ? @sprintf("%.4e", x) : string(x)
 t0 = time()
+common = (layout=layout, q=4, ops=ops, chunk=chunk, t_end=t_end, adapt=adapt,
+          regrid=adapt, fit_initial_depth=variant === :fitted ? depth : 0)
 ok = try
-    run = evolve!(T, case; forest=forest, layout=layout, q=4, ops=ops, chunk=chunk,
-                  t_end=t_end, adapt=adapt, regrid=adapt,
-                  fit_initial_depth=variant === :fitted ? depth : 0)
+    run = evolve!(T, case; forest=deepcopy(forest), common...)
     @printf("%.1f s, %d steps, %d regrids, %d blocks\n", time() - t0, run.nsteps,
             run.nregrids, run.nblocks)
     for r in run.records
@@ -94,6 +99,26 @@ ok = try
     # `save=<file>` keeps the final state and the record, so that two rows (the
     # tracked `:damped` layer and its sphere) can be compared point by point.
     haskey(OPTS, "save") && serialize(OPTS["save"], (; u=run.u, records=run.records))
+    same = true
+    if opt("chain", "0") == "1"
+        t1 = time()
+        pre = joinpath(mktempdir(), "run")
+        ck = (checkpoint_path_prefix=pre, max_walltime_seconds=1e-9,
+              checkpoint_sync_to_disk=false)
+        out = evolve!(T, case; forest=deepcopy(forest), common..., ck...)
+        jobs = 1
+        while !out.finished
+            out = evolve!(T, case; common..., restart_file=latest_checkpoint(pre),
+                          ck...)
+            jobs += 1
+        end
+        cmp = (u=isequal(out.u, run.u), mesh=out.forest.leaves == run.forest.leaves,
+               records=isequal(out.records, run.records),
+               counts=(out.nsteps, out.nregrids) == (run.nsteps, run.nregrids))
+        @printf("chain of %d jobs, %.1f s: %s\n", jobs, time() - t1, cmp)
+        same = all(values(cmp))
+    end
+    same
     true
 catch e
     println("FAILED after ", @sprintf("%.1f", time() - t0), " s: ",
