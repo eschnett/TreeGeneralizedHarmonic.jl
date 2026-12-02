@@ -3264,6 +3264,21 @@ regridding and checkpoints. What was decided on the way:
   shells report zero instead, and `τ_max` is the cube's.
 - **TreeAMR 0.3.2 (M23) is not taken yet**: TreeIOHDF5 0.2.1 admits TreeAMR
   `=0.3.0, =0.3.1` only, and regridding and checkpoints need nothing of M23.
+- **The first runs on the ball refined nothing** (job 622687, 2026-12-01): the
+  marks kept `glue_frozen`'s fixed ring of two blocks, TreeAMR's `regrid!`
+  keeps the blocks the glue reads as well — a ring deeper on these balls — and
+  drops their flags without a word. The marks now keep exactly TreeAMR's set
+  (`glue_kept`). The rerun (job 622708) refined the wave and not the hole,
+  whose `τ_max` was below the default tolerance at every `N`; two rows below
+  it (job 622740) refined about the horizon.
+- **The branch's full suite failed in four places beside the cube** (job
+  622710): the ball's wall-rate kernel, written on `main` (#44) before the
+  corners were physical, mapped its positions a second time — the same mistake
+  as `ball_error!`'s; the slot norms called `_slot_point` with an old
+  signature; the several-holes methods lacked the `ball` keyword; and an error
+  norm differed from its reference by an ulp. All were fixed, and job 622734
+  passed (8589 tests; the one broken is `unified_tests.jl`'s record of
+  TreeAMR 0.3.1's mirror bug on the reduced ball, from `main`).
 
 ### The symmetric domains
 

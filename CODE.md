@@ -8314,6 +8314,30 @@ blocks and nowhere else:
   (its features `patches` and `interpolated_glue`), and the recipe records the
   layout and the glue's order, so a restart is given the same `layout` and
   refused with another one or none.
+- **Measured** (`test/ball_regrid_runs.jl`, `jobs/ball-regrid.toml`; jobs 622708
+  and 622740 on one Symmetry node, ten threads a row). Every row's chain of
+  one-chunk jobs restarted from its checkpoints is the uninterrupted run bit
+  for bit — state, mesh, records and counts — and a restart without the layout
+  is refused by name. The Teukolsky wave (`A = 1/100`, width `1/4`, ball
+  `(1, 2, 4)`, `N = 8`) refines 56 of the cube's 64 free roots in the
+  initial-data cycle (1672 blocks) and regrids at `t = 1/4` to 1728, its error
+  `L∞` falling from `3.0·10⁻³` to `9.2·10⁻⁴` by `t = 3/8`. Harmonic Kerr at
+  rest on `(2, 4, 6)` does not refine at the default `refine_tol = 2/5`
+  (`τ_max` 0.22, 0.11 and 0.066 at `N = 8`, 12, 16); below `τ_max` it refines
+  the same 56 roots about the horizon at `t = 0` and keeps that mesh at its
+  regrids, as a hole at rest should:
+
+  | `N` | refined | `τ_max` | err `L∞` at `t = 1/2` | `C_a` `L∞` at `t = 1/2` | wall clock |
+  |---|---|---|---|---|---|
+  | 8  | no                    | 0.22  | `3.6·10⁻¹` | `9.9·10⁻³` | 847 s |
+  | 12 | no                    | 0.11  | `4.9·10⁻²` | `2.7·10⁻⁴` | 1907 s |
+  | 16 | no                    | 0.066 | `1.5·10⁻²` | `7.7·10⁻⁵` | 3740 s |
+  | 8  | yes (`refine_tol = 1/8`)  | 0.081 | `1.5·10⁻²` | `4.5·10⁻⁴` | 747 s |
+  | 12 | yes (`refine_tol = 1/16`) | 0.038 | `2.7·10⁻³` | `7.0·10⁻⁵` | 1721 s |
+
+  The refined `N = 8` row has the uniform `N = 16` row's error and layer residual
+  (both have `h = 1/32` at the hole) at a fifth of its wall clock: the cube's
+  middle, where the hole is, is what limits the error.
 - **Not yet:** a tracked hole in the cube (on TreeAMR's M23, which needs a
   TreeIOHDF5 release that admits TreeAMR 0.3.2), a sampled or algebraic gauge
   source on the ball, and several holes.

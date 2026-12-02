@@ -42,3 +42,14 @@ cmd = "test/ball_regrid_runs.jl case=hole N=12 t_end=1/2 chunk=1/4"
 [[run]]
 label = "hole-16"
 cmd = "test/ball_regrid_runs.jl case=hole N=16 t_end=1/2 chunk=1/4"
+
+# The hole at refine_tol 2/5 does not refine (τ_max 0.22, 0.11 and 0.066 at
+# N = 8, 12 and 16; job 622708), so these two rows lower it below τ_max, so that
+# the cube refines about the horizon and regrids with the hole in it.
+[[run]]
+label = "hole-8-tol"
+cmd = "test/ball_regrid_runs.jl case=hole N=8 t_end=1/2 chunk=1/4 refine_tol=1/8"
+
+[[run]]
+label = "hole-12-tol"
+cmd = "test/ball_regrid_runs.jl case=hole N=12 t_end=1/2 chunk=1/4 refine_tol=1/16"
