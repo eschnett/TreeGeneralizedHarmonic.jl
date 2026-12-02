@@ -48,8 +48,17 @@ ref = adapt ? Refinement(T; refine_tol=T(rat(opt("refine_tol", "1/8"))),
                          coarsen_tol=T(rat(opt("refine_tol", "1/8"))) / 4,
                          maxlevel_cap=parse(Int, opt("cap", "1")),
                          floor_margin=T(1 // 4), ceiling_cells=1) : nothing
+# The sphere's radii as the tracked geometry states them, `r_1 = 1 − m h` and a
+# ramp of `n_L h` below it; `r_0` is lowered by ulps until the check's
+# `r_1 − r_0 ≥ 2(G + 1) h` holds in floating point, as the tracked thickness
+# `n_L h` does by construction.
+r_1s = 1 - margin * h
+r_0s = r_1s - n_L * h
+while r_1s - r_0s < n_L * h
+    global r_0s = prevfloat(r_0s)
+end
 case = variant === :sphere ?
-       harmonic_kerr_case(T; halfwidth=6, r_0=1 - (margin + n_L) * h, r_1=1 - margin * h,
+       harmonic_kerr_case(T; halfwidth=6, r_0=r_0s, r_1=r_1s,
                           margin=margin, chunk=chunk, horizon=hz, refinement=ref) :
        harmonic_kerr_case(T; halfwidth=6, interior=spec, chunk=chunk, horizon=hz,
                           refinement=ref)
