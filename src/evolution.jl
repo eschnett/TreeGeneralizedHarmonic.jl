@@ -1446,14 +1446,23 @@ end
 
 Whether every copy of every shared point of `u` holds the value
 [`unify_state!`](@ref) would give it, bit for bit: the invariant every stored
-state keeps (`CODE.md`, "Every state is unified"). It unifies a copy of `u`, so
-it holds a second state vector while it runs. Collective over a distributed
-forest; the answer is agreed over the ranks.
+state keeps (`CODE.md`, "Every state is unified"). TreeAMR's `isunified`
+(0.3.3): it saves the face planes `unify!` writes, unifies `u` in place,
+compares and restores them, so it holds no second state vector and leaves `u`
+bit for bit. Collective over a distributed forest; every rank gets the same
+answer. [`state_deviation`](@ref) is the largest difference instead.
 """
-function state_unified(p::GHProblem, u)
-    ok = isequal(u, unify_state!(copy(u), p))
-    return !agree_any(p.U.forest, (!ok,))[1]
-end
+state_unified(p::GHProblem, u) = isunified(u, p.U, p.schedule)
+
+"""
+    state_deviation(p::GHProblem, u) -> Real
+
+The largest difference between a copy of a shared point of `u` and the value
+[`unify_state!`](@ref) would give it: zero for a unified state, and the number
+to report where [`state_unified`](@ref) fails. TreeAMR's `unified_deviation`;
+collective, the same on every rank.
+"""
+state_deviation(p::GHProblem, u) = unified_deviation(u, p.U, p.schedule)
 
 """
     rhs!(du, p::GHProblem, t; matter = nothing)

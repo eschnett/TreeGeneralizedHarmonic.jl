@@ -3279,6 +3279,16 @@ regridding and checkpoints. What was decided on the way:
   norm differed from its reference by an ulp. All were fixed, and job 622734
   passed (8589 tests; the one broken is `unified_tests.jl`'s record of
   TreeAMR 0.3.1's mirror bug on the reduced ball, from `main`).
+- **TreeAMR 0.3.3 and TreeIOHDF5 0.2.2** (2026-12-02, Erik: "incorporate the new
+  unification rules"). TreeAMR took the same rule as this package's #44 (its
+  #58, `docs/src/unified.md`): `isunified` and `unified_deviation`, a fill at the
+  end of `adapt_to_initial_data!`, a regrid recipe that fills with the hook
+  before the gather, and the stage P fix at an interpolated glue's mirror plane.
+  This package already unified `du`, every writer and the regrid's transfer, so
+  what changed is the check — `state_unified` is `isunified`, with no second
+  state vector, and `state_deviation` reports the size of a failure — and the
+  mirror test, which passes and is no longer marked broken. TreeIOHDF5 0.2.2
+  admits TreeAMR 0.3.3, which lifted the 0.3.1 floor that had kept M23 out.
 
 ### The symmetric domains
 

@@ -516,19 +516,25 @@ directly does.
   restriction of fine values, which rounds differently after a step (TreeAMR
   measured 0.4–0.7 ulp over 40 steps); this package has no such set.
 
-**How it is checked.** Exactly: `state_unified(p, u)` unifies a copy and
-compares bit for bit. `evolve!` checks at every row and stops with an internal
-error where it fails (`check_unified = false` skips it, for a run whose device
-memory has no room for the second state vector), and `test/unified_tests.jl`
-checks after every step on a refined brick with evolved Dirichlet walls, an
-octant's mirrors, the ball with a frozen and a live sphere, and the reduced
-ball's turns. TreeAMR 0.3.1's `unify!` is not idempotent where a reduced ball's
-mirror meets a glue — an odd variable there is halved by every call instead of
-zeroed, the fill's too — so on `:bitant` and `:half_bitant` the check fails at
-rounding's size; the fix is on TreeAMR's `eschnett-claude/unified-state` branch
-and in no release yet **(open)**, and the test records it as broken. That release
-also has a check that needs no second state vector (`isunified`,
-`unified_deviation`), which `state_unified` will call **(proposed)**.
+**How it is checked.** Exactly: `state_unified(p, u)` is TreeAMR's
+`isunified` (0.3.3), which saves the face planes `unify!` writes, unifies `u`
+in place, compares bit for bit and restores the planes — no second state
+vector, and `u` comes back unchanged. `state_deviation(p, u)` is
+`unified_deviation`, the largest difference, which the failure reports.
+`evolve!` checks at every row and stops with an internal error where it fails
+(`check_unified = false` skips it), and `test/unified_tests.jl` checks after
+every step on a refined brick with evolved Dirichlet walls, an octant's
+mirrors, the ball with a frozen and a live sphere, and the reduced ball's turns
+and mirror. The mirror needs TreeAMR 0.3.3: before it, `unify!` was not
+idempotent where a reduced ball's mirror meets a glue — stage P projected an
+odd variable only at the lowest patch's copy, and every fill and `unify!`
+halved it there instead of zeroing it.
+
+TreeAMR's own entry points keep the same rule (its `docs/src/unified.md`):
+`adapt_to_initial_data!` ends with a fill of the final mesh with the hook, and
+`regrid!` leaves the unifying to its recipe — rebuild the schedule, fill with
+the hook, gather — which is what `evolve!`'s rebuild after a regrid does
+(`settle!`).
 
 **What it costs** (four threads, `unify!(du)` against one ghost fill plus the
 right-hand-side kernel): the ball at `N = 8` `1.2 ms` against `68 ms` (1.8 %),
@@ -8213,7 +8219,8 @@ blocks and nowhere else:
   `interpolate` as its `atlas`, which maps a physical point to its patch,
   returns physical derivatives and tests the guard's region at the image of
   every stencil point.
-- **Waiting on a TreeIOHDF5 release:** TreeAMR 0.3.1 refuses `Lagrange` on every
+- **The atlas's `Lagrange`** (TreeAMR 0.3.2's M23, taken with 0.3.3): before it
+  TreeAMR refused `Lagrange` on every
   forest of patches, `glue = :interpolate` sets included, whose ghosts are on
   the patch's own grid; its `CODE.md` left that case "until an application
   asks". TreeAMR's pull request #57 (M23, released in TreeAMR 0.3.2) lifts it for
@@ -8225,9 +8232,9 @@ blocks and nowhere else:
   one by `2.7·10⁻⁵` inside the cube and `1.0·10⁻⁴` just past it, in the coarse
   inner shell. (With `r_1 = 3/4` and margin `4` the finder's `6³` footprint at
   `r = 1` reaches below `r_1`, and the guard refuses it, as it should.)
-  TreeAMR 0.3.2 carries M23, and this package cannot take it yet:
-  TreeIOHDF5 0.2.1 admits TreeAMR `=0.3.0, =0.3.1` only, so the floor stays
-  at 0.3.1 until a TreeIOHDF5 release admits 0.3.2.
+  The floor is TreeAMR 0.3.3 with TreeIOHDF5 0.2.2, the first release that
+  admits it; `evolve!` does not use the find on the ball yet (a tracked
+  interior is refused, below).
 - **Measured** (a harmonic hole of mass `1` at rest, the `:damped` layer
   `r_0 = 1/4`, `r_1 = 3/4`, margin `4`, the ball `(2, 4, 6; 8, 1, 1)` at `N = 8`,
   `h = 1/16` in the cube, `q = 4`, eight steps of `dt = 0.0053`): finite, and
@@ -8338,8 +8345,8 @@ blocks and nowhere else:
   The refined `N = 8` row has the uniform `N = 16` row's error and layer residual
   (both have `h = 1/32` at the hole) at a fifth of its wall clock: the cube's
   middle, where the hole is, is what limits the error.
-- **Not yet:** a tracked hole in the cube (on TreeAMR's M23, which needs a
-  TreeIOHDF5 release that admits TreeAMR 0.3.2), a sampled or algebraic gauge
+- **Not yet:** a tracked hole in the cube (its finds and fits through the
+  atlas, which TreeAMR 0.3.3 now allows), a sampled or algebraic gauge
   source on the ball, and several holes.
 
 **The state stays in Cartesian components** on every patch. A glue then

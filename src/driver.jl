@@ -456,8 +456,9 @@ finished run can be continued.
 `check_unified` (added 2026-12-01) checks at every row, exactly, that the state
 is unified — every copy of a shared point the value the fill would give it
 ([`state_unified`](@ref); `CODE.md`, "Every state is unified") — and stops the
-run with an internal error where it is not. It holds a second state vector
-while it runs; `false` skips it, for a run whose device memory has no room.
+run with an internal error where it is not, naming the largest difference
+([`state_deviation`](@ref)). It needs no second state vector (TreeAMR's
+`isunified`) and costs about one `unify!`; `false` skips it.
 
 `simd_width` is the right-hand-side kernel's (added 2026-10-05): `nothing` lets
 [`GHProblem`](@ref) choose the host's ([`default_simd_width`](@ref)), and `1` asks
@@ -1668,7 +1669,8 @@ function evolve!(::Type{T}, case::GHCase{T}; forest=nothing, q::Integer, ops,
         # a stale copy.
         check_unified && !state_unified(p, u) && error(
             "internal error: the state at t = $t is not unified — a copy of a " *
-            "shared point differs from the value the fill would give it. Every " *
+            "shared point differs by up to $(state_deviation(p, u)) from the " *
+            "value the fill would give it. Every " *
             "writer of a state unifies after it wrote (rhs! its du, the limiters, " *
             "the initial data, the regrid's transfer, a restart); one did not " *
             "(CODE.md, \"Every state is unified\").")

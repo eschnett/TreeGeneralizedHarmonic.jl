@@ -663,7 +663,7 @@ end
 Refuse what [`evolve!`](@ref) does not run on the ball yet (holes in the cube,
 added 2026-12-01; regridding and checkpoints added the same day): a tracked
 interior (its finds and fits interpolate the state through the atlas, TreeAMR
-0.3.2's M23, which is not wired into the run yet) and initial data other than the
+0.3.2's M23, which this package now has and the run does not use yet) and initial data other than the
 case's. What runs is one hole's sphere in the cube — `:damped`, `:frozen` or
 `:pasted` — with every row of the record, adapting and regridding the cube, and
 checkpoints and restarts (`CODE.md`, "A hole in the cube").
@@ -730,9 +730,9 @@ The error of the state `u` at time `t` against the case's background on the
 ball, at every point and with no interior's mask, into `p.diag`
 ([`gh_ball_error_kernel!`](@ref)) — step B5's monitor; [`gh_error!`](@ref) is the
 masked one with the layer's rows, on the ball as on a brick. [`ball_norms`](@ref)
-reads it. Like [`gh_error!`](@ref) it scatters `u` and reads it as it is, so `u`
-must be settled ([`settle!`](@ref)): an integrator's raw state holds the copies of
-a shared point as integrated, each by its own patch.
+reads it. Like [`gh_error!`](@ref) it scatters `u` and reads it as it is, which
+is every copy's value: every stored state is unified (`CODE.md`, "Every state is
+unified").
 """
 function ball_error!(p::GHProblem{T}, u, t) where {T}
     p.ball === nothing && throw(ArgumentError(

@@ -41,11 +41,17 @@ unified_hole_outside(::Type{T}) where {T} =
         u = statevector(p.U)
         D.initial_state!(u, p, zero(T))
         @test D.state_unified(p, u)
+        @test D.state_deviation(p, u) == 0
         # The cube's corner point `(1, 1, 1)` of local block 1 is on the cube's
         # faces, so it has copies on other blocks.
         a = statearray(u, p.U)
-        a[1, 1, 1, 1, 1] = nextfloat(a[1, 1, 1, 1, 1])
+        x = a[1, 1, 1, 1, 1]
+        a[1, 1, 1, 1, 1] = nextfloat(x)
+        u′ = copy(u)
         @test !D.state_unified(p, u)
+        # The check unifies in place and restores: it leaves `u` bit for bit.
+        @test isequal(u, u′)
+        @test 0 < D.state_deviation(p, u) <= 2 * eps(abs(x))
     end
 
     # Guards the coarse-fine faces and the evolved Dirichlet walls of a brick:
@@ -130,13 +136,12 @@ unified_hole_outside(::Type{T}) where {T} =
         @test all(ok)
     end
 
-    # Records a TreeAMR 0.3.1 bug: on a ball reduced by a mirror, `unify!` is not
-    # idempotent where the mirror plane meets a glued face — an odd variable there
-    # is halved by every call instead of zeroed (`xz` and `yz` under the `z`
-    # mirror, at rounding's size on this wave), so no state is exactly unified
-    # there. Reported to TreeAMR on 2026-12-01; this turns into an unexpected pass,
-    # which fails, once a release carries the fix.
-    @testset "the reduced ball stays unified across a mirror (TreeAMR bug)" begin
+    # Guards TreeAMR 0.3.1's bug, fixed in 0.3.3 (stage P at an interpolated
+    # glue): on a ball reduced by a mirror, `unify!` was not idempotent where the
+    # mirror plane meets a glued face — an odd variable there was halved by every
+    # call instead of zeroed (`xz` and `yz` under the `z` mirror) — so no state was
+    # exactly unified there.
+    @testset "the reduced ball stays unified across a mirror" begin
         layout = TMP_U.ThirteenPatchBall(1, 5 // 2, 4, (2, 1, 1); symmetry=:half_bitant)
         bg = TeukolskyWave(T; amplitude=1e-3, width=2)
         case = ball_case(T, bg; layout=layout, ε_KO=T(1 // 2), γ0=one(T), γ2=zero(T))
@@ -144,6 +149,6 @@ unified_hole_outside(::Type{T}) where {T} =
         u = statevector(p.U)
         D.initial_state!(u, p, T(3 // 10))
         ok, _ = unified_steps(p, u, D.gh_dt(p, u; cfl=T(1 // 4)), 4; t0=T(3 // 10))
-        @test_broken all(ok)
+        @test all(ok)
     end
 end

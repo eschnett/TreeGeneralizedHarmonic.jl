@@ -213,6 +213,10 @@ const TREEAMR_NAMES = (
     # ODE coupling
     :statevector, :statearray, :scatter!, :gather!, :map_blocks!,
     :block_mapreduce, :mesh_mapreduce, :volume_weighted_norm,
+    # Every state is unified (M22; `isunified` and `unified_deviation` from
+    # TreeAMR 0.3.3, added 2026-12-02): `unify_state!`, `state_unified` and
+    # `state_deviation`
+    :unify!, :isunified, :unified_deviation,
     # Folds over points (M15, TreeAMR 0.2.6; added 2026-10-23): every norm of
     # the analysis record, one sweep and one collective a region set
     :mesh_fold, :block_fold, :Sum, :Max, :Min, :addto,
