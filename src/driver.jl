@@ -334,8 +334,11 @@ alone (added 2026-12-01): the indicator is the brick's on the cube's blocks and
 zero on the shells' ([`gh_ball_tau_kernel!`](@ref)), the floor is measured at the
 cube's physical extents, and every block within reach of a glue keeps its level
 ([`glue_frozen`](@ref)). A checkpoint records the layout in its recipe, and a
-restart is given the same `layout`. What is not built on patches yet is refused
-by name ([`check_ball_run`](@ref)): several holes and other initial data.
+restart is given the same `layout`. A tracked hole runs too (added 2026-12-02):
+its finds and fits interpolate through the atlas, and its geometry is stated
+in the cube's physical spacings (`fitted_interior(…; ball)`). What is not built
+on patches yet is refused by name ([`check_ball_run`](@ref)): several holes and
+other initial data.
 
 ## The range projection (added in step 8b)
 

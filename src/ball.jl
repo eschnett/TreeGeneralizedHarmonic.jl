@@ -267,23 +267,24 @@ end
     physical_leaf_spacing(T, forest, ball, x) -> Union{T,Nothing}
 
 The physical spacing of the leaf holding the physical point `x`, or `nothing`
-where no leaf holds it: on the ball only the cube's leaves, `x` mapped back to
-the cube's logical coordinates first (added 2026-12-02).
+where no leaf holds it: on the ball only the cube's leaves, by their physical
+boxes ([`leaf_box`](@ref)) — a search over the leaves, which is what
+[`margin_efolds`](@ref)'s few hundred samples a find can afford (added
+2026-12-02). The forest's logical coordinates are not the cube's affine image
+of `[−1, 1]³`, so nothing here maps `x` back.
 """
 function physical_leaf_spacing(::Type{T}, forest, ::Nothing, x) where {T}
     b = locate_point(forest, x)
     return b === nothing ? nothing : spacing(T, forest, forest.leaves[b])
 end
 function physical_leaf_spacing(::Type{T}, forest, ball, x) where {T}
-    layout = ball isa BallGeometry ? ball.layout : ball
-    o, s = TreeMultiPatch.affine_map(layout, 1)
-    ξ = ntuple(d -> (T(x[d]) - T(o[d])) / T(s), 3)
-    all(d -> -1 ≤ ξ[d] ≤ 1, 1:3) || return nothing
-    b = locate_point(forest, ξ)
-    b === nothing && return nothing
-    k = forest.leaves[b]
-    patch(forest, k) == 1 || return nothing
-    return T(s) * spacing(T, forest, k)
+    for k in forest.leaves
+        box = leaf_box(T, forest, k, ball)
+        box === nothing && continue
+        ext, h = box
+        all(d -> ext[d][1] ≤ x[d] ≤ ext[d][2], 1:3) && return h
+    end
+    return nothing
 end
 
 interior_outer_radius(int::Interior) = int.r_1

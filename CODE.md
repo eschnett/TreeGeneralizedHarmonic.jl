@@ -8345,9 +8345,57 @@ blocks and nowhere else:
   The refined `N = 8` row has the uniform `N = 16` row's error and layer residual
   (both have `h = 1/32` at the hole) at a fifth of its wall clock: the cube's
   middle, where the hole is, is what limits the error.
-- **Not yet:** a tracked hole in the cube (its finds and fits through the
-  atlas, which TreeAMR 0.3.3 now allows), a sampled or algebraic gauge
-  source on the ball, and several holes.
+- **A tracked hole in the cube** (added 2026-12-02): a `FittedSpec` case —
+  `:fitted`, or `:damped` on the tracked geometry — runs on the ball as on a
+  brick. Its finds and the fit's samples interpolate the state through the
+  atlas (TreeAMR's M23), and every length the geometry states in spacings is
+  stated in the cube's physical ones: `fitted_interior(…; ball)` reads the
+  layer's spacing from the cube's physical boxes (`leaf_box`, which takes the
+  layout alone, since `evolve!` builds a geometry before any problem), the
+  track's offsets and the fit's curvature step from the cube's finest
+  (`physical_min_spacing`), and the margin's e-folds from the leaf holding each
+  sample (`physical_leaf_spacing`). The `:fitted` initial data and the cycle
+  that refines on them place their points as a problem does (`state_positions`,
+  `BallCorners`), with the sphere's hook and the atlas's schedule. Several
+  holes are refused on the ball (`check_ball_run`).
+- **The finder needs margin `m ≥ 6` at its default footprint**, on the ball as
+  on a brick: a find at the horizon reads a `6³` cube of points, whose corner
+  reaches `3√3 h ≈ 5.2 h` inward along a diagonal, and the guard refuses a
+  footprint below the offset surface. At `m = 4` every find is refused and the
+  track is lost after three (job 623594); `m = 6` needs
+  `(m + n_L + core_min) h = 16 h` below the horizon's radius, so a unit harmonic
+  hole at rest needs `h < 1/16`.
+- **Measured** (`test/ball_tracked_runs.jl`, `jobs/ball-tracked.toml`; jobs
+  623620, 623702 and 623730 on one Symmetry node; harmonic Kerr at rest on the
+  ball `(2, 4, 6)` of roots `(8, 1, 1)`, `n_L = 8`, to `t = 1/2` in chunks of
+  `1/8`, a find every chunk). Every find succeeded, with `r_mean` and `M_irr`
+  `1` to `10⁻⁵`, and the track stayed at the hole to `5·10⁻⁶ M` (`10⁻⁴` cells).
+  **The tracked `:damped` layer is the untracked sphere with its radii and ramp**
+  (`r_1 = 3/4`, `r_0 = 5/12`, `ρ_ramp = 1`) to four digits — err `L∞`
+  `0.17711` against `0.17709` and `C_a` `L∞` `2.5074·10⁻³` against
+  `2.5071·10⁻³` at `t = 1/2` — the rest being the found shape against the
+  exact sphere. A chain of three one-chunk jobs of the `:fitted` row is the run
+  bit for bit (job 623730): the track, the fits and the finder's seed cross
+  every restart.
+
+  | row | `h` | `m` | err `L∞` at `M/8` | at `M/2` | `C_a` `L∞` at `t = 0` | wall clock |
+  |---|---|---|---|---|---|---|
+  | tracked `:damped` | `1/24` | 6 | `1.8·10⁻²` | `0.18` | `1.4·10⁻⁴` | 719 s |
+  | untracked sphere, `ρ_ramp = 1` | `1/24` | 6 | `1.8·10⁻²` | `0.18` | `1.4·10⁻⁴` | 543 s |
+  | `:fitted` | `1/24` | 6 | `1.07` | `0.62` | `5.0·10⁻²` | 944 s |
+  | `:fitted`, `fit_initial_depth = n_L h` | `1/24` | 6 | `2.8·10⁻²` | `0.28` | `1.4·10⁻⁴` | 775 s |
+  | `:fitted`, `fit_initial_depth = n_L h` | `1/32` | 8 | `2.4·10⁻²` | `0.26` | `4.0·10⁻⁵` | 1539 s |
+  | `:fitted`, refined about the hole | `1/48` | 6 | `0.16` | `0.29` | `1.4·10⁻²` | 1415 s |
+
+  The `:fitted` start is the brick's (`CODE.md`, "The fitted target", piece
+  11): data that switch to the fit at the offset surface are `C¹` there, and
+  `fit_initial_depth = n_L h` moves the switch to the core surface, where the
+  `:fitted` run starts as `:damped` does. The `1/32` row is no convergence
+  check — its layer is a quarter thinner in `M` — and the wall clocks are of rows
+  sharing a node four at a time.
+- **Not yet:** a sampled or algebraic gauge source on the ball, several holes,
+  a hole that moves across the cube, and a convergence study on the ball at a
+  fixed geometry in `M`.
 
 **The state stays in Cartesian components** on every patch. A glue then
 interpolates each component as a scalar — TreeAMR's glue has no variable

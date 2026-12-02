@@ -383,9 +383,10 @@ end
         case = harmonic_kerr_case(T; halfwidth=6, interior=spec, chunk=T(1 // 8),
                                   horizon=Horizon(T; every=1, N=12, spin=false))
         @test D.check_ball_run(case; initial_data=nothing) === nothing
-        # The cube's root spacing is 2·2/(8·8) = 1/16; logically 1/32.
+        # The cube's root spacing is 2·2/(8·8) = 1/16; logically 1/8.
         @test D.physical_min_spacing(T, forest, layout) == T(1 // 16)
-        @test D.physical_min_spacing(T, forest, nothing) < T(1 // 16)
+        @test D.physical_min_spacing(T, forest, nothing) ==
+              minimum_spacing(T, forest) != T(1 // 16)
         @test D.physical_leaf_spacing(T, forest, layout, (T(1 // 2), T(1 // 10), 0)) ==
               T(1 // 16)
         @test D.physical_leaf_spacing(T, forest, layout, (T(3), 0, 0)) === nothing

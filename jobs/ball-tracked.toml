@@ -1,44 +1,45 @@
 # The tracked hole in the ball's cube (added 2026-12-02): `test/ball_tracked_runs.jl`,
 # harmonic Kerr at rest on the ball (2, 4, 6) of roots (8, 1, 1) with a tracked
-# interior, its finds and fits through the atlas. All rows on one CPU node at once.
+# interior, its finds and fits through the atlas, to `t = 1/2` in chunks of 1/8,
+# a find every chunk. All rows on one CPU node at once; `CODE.md`, "A hole in the
+# cube", has the table.
 #
-# - `fitted-12`, `damped-12`: the tracked `:fitted` and `:damped` layers at
-#   `N = 12` (`h = 1/24` in the cube), margin 6 and a ramp of 8 cells, to
-#   `t = 1/2` in chunks of 1/8, a find every chunk;
-# - `fitted-16`: the `:fitted` hole at `N = 16` (`h = 1/32`) with the default
-#   margin 8;
-# - `fitted-12-adapt`: `fitted-12` with the cube refined about the hole
-#   (`refine_tol = 1/16`, which refined the sphere's `N = 12` hole in job 622740)
-#   and regridded every chunk.
+# - `damped-12`, `sphere-12`: the tracked `:damped` layer at `N = 12`
+#   (`h = 1/24`), margin 6, a ramp of 8 cells, and its control, the untracked
+#   sphere with the same radii and `ρ_ramp = 1`, both saving their state for
+#   `test/ball_tracked_compare.jl`;
+# - `fitted-12`, `fitted-16`: the `:fitted` layer with `fit_initial_depth = n_L h`
+#   at `N = 12`, margin 6, and `N = 16`, margin 8;
+# - `fitted-12-chain`: `fitted-12` to `3/8`, then as a chain of one-chunk jobs.
 #
-# Job 623594 (2026-12-02) ran `N = 8` with margin 4: every row lost its track at
-# its first finds, the finder's 6³ footprint at the horizon `r = 1` reaching
-# `3√3 h ≈ 5.2 h` inward along a diagonal, below the offset surface at `4 h` —
-# the guard's refusal, as it should. Margin 6 does not fit at `N = 8`: the
-# geometry needs `(m + n_L + core_min) h = 16/16` of the horizon's radius.
+# The history (2026-12-02): job 623594 ran `N = 8` at margin 4, and every find
+# was refused (the finder's `6³` footprint reaches `5.2 h` inward); 623620 ran
+# `N = 12` and 16 without the initial depth (an error of order one at `M/8`, the
+# `C¹` junction) and an adaptive `N = 12` row; 623702 and 623720 the depth and
+# the sphere at its default ramp `1/2`; 623730 the exact control and the chain.
 name = "ball-tracked"
 julia = "1.13"
 site = "symmetry"
-queue = "amddebugq"
-time = "1:00:00"
+queue = "amdq"
+time = "2:00:00"
 resources = { nodes = 1 }
 mode = "parallel"
-#
-# Job 623620 (2026-12-02) ran the four rows above: every find succeeded and the
-# track stayed at the hole to 1e-6; the `:fitted` rows' error at `t = 1/8` was
-# of order one, the junction their initial data have at the offset surface.
-# The rows below are the controls: `sphere-12` is the untracked `:damped` sphere
-# with the tracked `:damped` row's radii (`damped-12` again, both saving their
-# state), and the `:fitted` rows with `fit_initial_depth = n_L h`.
-#
-# Job 623720 ran `sphere-12` with the sphere's default ramp `ρ_ramp = 1/2`
-# against the tracked layer's `1`: err L∞ 1.765e-2 against 1.768e-2 at `M/8`,
-# 0.142 against 0.177 at `M/2`. The rows below are the exact control and a
-# chain of restarts of the `:fitted` hole.
+
+[[run]]
+label = "damped-12"
+cmd = "test/ball_tracked_runs.jl variant=damped N=12 margin=6 t_end=1/2 chunk=1/8 save=state.jls"
 
 [[run]]
 label = "sphere-12"
 cmd = "test/ball_tracked_runs.jl variant=sphere N=12 margin=6 t_end=1/2 chunk=1/8 save=state.jls"
+
+[[run]]
+label = "fitted-12"
+cmd = "test/ball_tracked_runs.jl variant=fitted N=12 margin=6 depth=8 t_end=1/2 chunk=1/8"
+
+[[run]]
+label = "fitted-16"
+cmd = "test/ball_tracked_runs.jl variant=fitted N=16 margin=8 depth=8 t_end=1/2 chunk=1/8"
 
 [[run]]
 label = "fitted-12-chain"
