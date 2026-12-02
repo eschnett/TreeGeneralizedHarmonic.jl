@@ -466,6 +466,18 @@ otherwise). The hole rows are `jobs/ball-regrid.toml` on one Symmetry node:
 julia --project=. --threads=4 test/ball_regrid_runs.jl case=hole N=8 t_end=1/2
 ```
 
+A tracked hole in the cube is `test/ball_tracked_runs.jl` (`variant=fitted|damped`,
+or `sphere` for the tracked `:damped` layer's untracked control; `chain=1` adds
+the restart chain; options in its header). Margin 6 is the least the finder's
+footprint allows, so a unit hole needs `N ≥ 12` there (`CODE.md`, "A hole in
+the cube"); a row is 10–25 minutes on a Symmetry node, so the rows are
+`jobs/ball-tracked.toml`, and `test/ball_tracked_compare.jl` compares two rows'
+saved states:
+
+```bash
+julia --project=. --threads=16 test/ball_tracked_runs.jl variant=fitted N=12 margin=6 depth=8 t_end=1/2 chunk=1/8
+```
+
 The star-damping study is `test/star_runs.jl`. Each call is one Plummer star
 with its matter held fixed, run to `500 M` at a given `γ0 M` and `γ2`; the
 options are listed in its header. A run continues from `out/ck.jls` and refuses

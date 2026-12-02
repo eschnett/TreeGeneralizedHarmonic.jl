@@ -1,0 +1,46 @@
+# The tracked hole in the ball's cube (added 2026-12-02): `test/ball_tracked_runs.jl`,
+# harmonic Kerr at rest on the ball (2, 4, 6) of roots (8, 1, 1) with a tracked
+# interior, its finds and fits through the atlas, to `t = 1/2` in chunks of 1/8,
+# a find every chunk. All rows on one CPU node at once; `CODE.md`, "A hole in the
+# cube", has the table.
+#
+# - `damped-12`, `sphere-12`: the tracked `:damped` layer at `N = 12`
+#   (`h = 1/24`), margin 6, a ramp of 8 cells, and its control, the untracked
+#   sphere with the same radii and `ρ_ramp = 1`, both saving their state for
+#   `test/ball_tracked_compare.jl`;
+# - `fitted-12`, `fitted-16`: the `:fitted` layer with `fit_initial_depth = n_L h`
+#   at `N = 12`, margin 6, and `N = 16`, margin 8;
+# - `fitted-12-chain`: `fitted-12` to `3/8`, then as a chain of one-chunk jobs.
+#
+# The history (2026-12-02): job 623594 ran `N = 8` at margin 4, and every find
+# was refused (the finder's `6³` footprint reaches `5.2 h` inward); 623620 ran
+# `N = 12` and 16 without the initial depth (an error of order one at `M/8`, the
+# `C¹` junction) and an adaptive `N = 12` row; 623702 and 623720 the depth and
+# the sphere at its default ramp `1/2`; 623730 the exact control and the chain.
+name = "ball-tracked"
+julia = "1.13"
+site = "symmetry"
+queue = "amdq"
+time = "2:00:00"
+resources = { nodes = 1 }
+mode = "parallel"
+
+[[run]]
+label = "damped-12"
+cmd = "test/ball_tracked_runs.jl variant=damped N=12 margin=6 t_end=1/2 chunk=1/8 save=state.jls"
+
+[[run]]
+label = "sphere-12"
+cmd = "test/ball_tracked_runs.jl variant=sphere N=12 margin=6 t_end=1/2 chunk=1/8 save=state.jls"
+
+[[run]]
+label = "fitted-12"
+cmd = "test/ball_tracked_runs.jl variant=fitted N=12 margin=6 depth=8 t_end=1/2 chunk=1/8"
+
+[[run]]
+label = "fitted-16"
+cmd = "test/ball_tracked_runs.jl variant=fitted N=16 margin=8 depth=8 t_end=1/2 chunk=1/8"
+
+[[run]]
+label = "fitted-12-chain"
+cmd = "test/ball_tracked_runs.jl variant=fitted N=12 margin=6 depth=8 t_end=3/8 chunk=1/8 chain=1"

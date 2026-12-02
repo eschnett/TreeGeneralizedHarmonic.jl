@@ -3290,6 +3290,26 @@ regridding and checkpoints. What was decided on the way:
   mirror test, which passes and is no longer marked broken. TreeIOHDF5 0.2.2
   admits TreeAMR 0.3.3, which lifted the 0.3.1 floor that had kept M23 out.
   The full suite passed on Symmetry (job 623514: 8593 tests, none broken, 44 min).
+- **The tracked hole in the cube** (2026-12-02, Erik: "start the tracked hole in
+  the cube", on M23 through TreeAMR 0.3.3). The tracked path read the forest's
+  logical spacings and corners in five places — the geometry's layer spacing,
+  the track's offsets, the fit's curvature step, the margin's e-folds and the
+  `:fitted` initial data's positions — each of which was half or a different
+  point on the ball. The first rows (job 623594, `N = 8`, margin 4) lost their
+  tracks at the first finds: the finder's `6³` footprint reaches `5.2 h` inward
+  along a diagonal, below the offset surface at `4 h`, which the guard refused
+  as it should; the rows at `N = 12`, margin 6 and `N = 16`, margin 8 (job
+  623620) tracked the hole to `t = 1/2`. Their `:fitted` start had an error of
+  order one, the brick's `C¹` junction at the offset surface, which
+  `fit_initial_depth = n_L h` removed (job 623702). The tracked `:damped`
+  layer's control, the untracked sphere with its radii, first ran with the
+  sphere's default ramp `ρ_ramp = 1/2` against the tracked `1` (job 623720:
+  err `L∞` `0.142` against `0.177` at `M/2`); with the same ramp the two agree
+  to four digits (job 623730). The suite's first run (job 623732) caught
+  `physical_leaf_spacing` mapping a point back into `[−1, 1]³`, which the ball's
+  logical coordinates are not: it found no leaf, and the margin's e-folds fell
+  back to the finest spacing, which the uniform rows had anyway.
+  With it fixed the full suite passed (job 623836: 8626 tests, 50 min).
 
 ### The symmetric domains
 
