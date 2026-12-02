@@ -335,7 +335,7 @@ zero on the shells' ([`gh_ball_tau_kernel!`](@ref)), the floor is measured at th
 cube's physical extents, and every block within reach of a glue keeps its level
 ([`glue_frozen`](@ref)). A checkpoint records the layout in its recipe, and a
 restart is given the same `layout`. What is not built on patches yet is refused
-by name ([`check_ball_run`](@ref)): a tracked interior and other initial data.
+by name ([`check_ball_run`](@ref)): several holes and other initial data.
 
 ## The range projection (added in step 8b)
 
@@ -571,7 +571,7 @@ function evolve!(::Type{T}, case::GHCase{T}; forest=nothing, q::Integer, ops,
     # On the ball (holes in the cube, added 2026-12-01): one hole's sphere in the
     # cube. What is not built on patches yet is refused here, before anything is
     # filled.
-    layout === nothing || check_ball_run(case; tracked, initial_data)
+    layout === nothing || check_ball_run(case; initial_data)
     t_end, chunk, cfl = T(t_end), T(chunk), T(cfl)
     t_end ≥ 0 || throw(ArgumentError("t_end must not be negative, got $t_end."))
     # `t_end = 0` integrates nothing: it writes the run's start — the initial
@@ -851,7 +851,8 @@ function evolve!(::Type{T}, case::GHCase{T}; forest=nothing, q::Integer, ops,
                         holes_case_at(case, retired[], t_merged[]; t_0=rollon[]) :
                         holes_case_at(case, track, T(t); t_0=rollon[])
     geometry(f, t, track) = fitted ?
-                            fitted_interior(spec, track, f, G; t=T(t), n_L=n_L) :
+                            fitted_interior(spec, track, f, G; t=T(t), n_L=n_L,
+                                            ball=layout) :
                             binary && merged[] ? remnant_interior(f, t, track) :
                             binary ? holes_interior(case, track, T(t); forest=f, G=G,
                                                     n_L=n_Ls) :
@@ -864,7 +865,8 @@ function evolve!(::Type{T}, case::GHCase{T}; forest=nothing, q::Integer, ops,
     # The spacing a geometry's lengths and its checks are stated in: the
     # fitted geometry carries it, and the sphere's is read off the mesh where
     # its `r_1` lies (`layer_spacing`, step 5's).
-    geom_h(g, f, t) = g isa FittedInterior ? g.h : first(layer_spacing(f, g, T(t)))
+    geom_h(g, f, t) = g isa FittedInterior ? g.h :
+                      first(layer_spacing(f, g, T(t); ball=layout))
     # The find cadence of the tracked analytic target (step B2): as often as
     # `|a| Δt² ≤ G h/4` asks and at least once a chunk, capped by the spec's
     # `max_interval` — `chunk_finds(track, h, span)` finds over a span, at the
@@ -1016,7 +1018,7 @@ function evolve!(::Type{T}, case::GHCase{T}; forest=nothing, q::Integer, ops,
                 U, ops, dcase, g -> geometry(g, zero(T), tr); G=G,
                 buffer=bufferwidth, travel=travel, maxpasses=maxpasses,
                 cont=fit_initial_cont, depth=d_init, backend=backend,
-                blend=fit_initial_blend)
+                blend=fit_initial_blend, layout=layout)
             converged || throw(ErrorException(
                 "the initial-data cycle of this :fitted case had not converged " *
                 "after $passes passes: the hierarchy was still changing when " *
@@ -1041,7 +1043,8 @@ function evolve!(::Type{T}, case::GHCase{T}; forest=nothing, q::Integer, ops,
             # spinning charts by name.
             acycle(g) = fitmode ? with_variant(g, :damped) : g
             fitmode && check_interior_radii(forest, acycle(geom), case.background,
-                                            G; t=zero(T), center=case.center)
+                                            G; t=zero(T), center=case.center,
+                                            ball=layout)
             # Not `criterion`: that name is the recipe's regridding criterion,
             # which the checkpoint saves, and a local function of the same name
             # in this body would be that variable (step H2, 2026-11-12).
@@ -1080,7 +1083,8 @@ function evolve!(::Type{T}, case::GHCase{T}; forest=nothing, q::Integer, ops,
             if tracked
                 geom = geometry(forest, zero(T), tr)
                 (fitmode && handover_t == 0) ||
-                    fill_exact!(U, dcase, zero(T); interior=kgeom(geom, zero(T)))
+                    fill_exact!(U, dcase, zero(T); interior=kgeom(geom, zero(T)),
+                                layout=layout)
             end
         elseif !fitmode || handover_t > 0
             fill_exact!(U, dcase, zero(T); interior=kgeom(geom, zero(T)), layout=layout)
@@ -1132,7 +1136,7 @@ function evolve!(::Type{T}, case::GHCase{T}; forest=nothing, q::Integer, ops,
         elseif fitmode && handover_t == 0
             ff = fill_fitted_initial!(U, dcase, geom; cont=fit_initial_cont,
                                       depth=d_init, backend=backend, rate=rate_on,
-                                      blend=fit_initial_blend)
+                                      blend=fit_initial_blend, layout=layout)
             tbounds, fit_initial, target0 = ff.bounds, ff.fit, ff.target
             fits = (fit_initial, nothing)
         elseif fitmode
@@ -1347,7 +1351,12 @@ function evolve!(::Type{T}, case::GHCase{T}; forest=nothing, q::Integer, ops,
     function refit!(p, u, t, g; sp=spec, bounds=tbounds, fill=true)
         fill && fill_state!(p, u, t)
         t0 = time_ns()
-        f = build_fit(state_sampler(p.U, q; t=T(t), order=sp.fit_cont), g, sp;
+        # On the ball the sampler interpolates through the atlas, and its
+        # curvature's step is the cube's physical spacing (the tracked hole in
+        # the cube, added 2026-12-02).
+        f = build_fit(state_sampler(p.U, q; t=T(t), order=sp.fit_cont, atlas=layout,
+                                    h_min=physical_min_spacing(T, p.U.forest, layout)),
+                      g, sp;
                       cont=sp.fit_cont, bounds=bounds, backend=backend, check=false)
         ns = time_ns() - t0
         return (fit=isdistributed_over(comm) ? host_fit(f) : f, ns=ns)
@@ -1549,7 +1558,7 @@ function evolve!(::Type{T}, case::GHCase{T}; forest=nothing, q::Integer, ops,
     # analysis, and every rank adopts what it returns.
     function track!(t, hz, c_pred, forced; span=chunk)
         mesh = U.forest
-        h_fine = minimum_spacing(T, mesh)
+        h_fine = physical_min_spacing(T, mesh, layout)
         prediction = hz.success === true ?
                      R(sqrt(sum(abs2, SVector{3,T}(Tuple(hz.origin)) - c_pred)) /
                        h_fine) : nothing
@@ -1573,13 +1582,12 @@ function evolve!(::Type{T}, case::GHCase{T}; forest=nothing, q::Integer, ops,
         if lost === nothing
             geom′ = geometry(mesh, t, tr′)
             check_interior_radii(mesh, kgeom(geom′, T(t)), case.background, G;
-                                 t=T(t), center=case.center)
-            check_bounds_gate(mesh, geom′, case.bounds, q; t=T(t))
+                                 t=T(t), center=case.center, ball=layout)
+            check_bounds_gate(mesh, geom′, case.bounds, q; t=T(t), ball=layout)
         end
         ct = track_position(tr′, T(t))
         ca = center_at(case.center, T(t))
-        leaf_h(x) = (b = locate_point(mesh, x);
-                     b === nothing ? h_fine : spacing(T, mesh, mesh.leaves[b]))
+        leaf_h(x) = something(physical_leaf_spacing(T, mesh, layout, x), h_fine)
         efolds = targeted ? nothing :
                  margin_efolds(case.background, geom′, q; t=T(t),
                                ε_KO=case.ε_KO, spacing=leaf_h).min
@@ -2462,11 +2470,16 @@ below the offset surface and the cache inside it ([`fitted_state_kernel!`](@ref)
 What [`evolve!`](@ref) fills a `:fitted` run with, and what
 [`adapt_fitted_initial_data!`](@ref) flags on at every pass (factored out in
 step 8, so that the two are one computation).
+
+On the ball (`layout`, the tracked hole in the cube, added 2026-12-02) the
+points are placed at their physical positions on every patch
+([`BallCorners`](@ref)), as a problem places them.
 """
 function fill_fitted_initial!(U::FieldSet{T,3}, case::GHCase{T},
                               geom::FittedInterior; cont::Integer=1, depth=0,
                               backend=get_backend(U.work),
-                              rate::Bool=false, blend::Bool=false) where {T}
+                              rate::Bool=false, blend::Bool=false,
+                              layout=nothing) where {T}
     spec = case.interior
     spec isa FittedSpec || throw(ArgumentError(
         "fill_fitted_initial! fills a tracked :fitted case, whose interior is " *
@@ -2480,8 +2493,7 @@ function fill_fitted_initial!(U::FieldSet{T,3}, case::GHCase{T},
                   geom, spec; cont=cont, bounds=bounds, backend=backend)
     end
     target = target_cache(U)
-    origins = to_backend(backend, block_corners(U.forest, T))
-    spacings = to_backend(backend, block_spacings(U.forest, T))
+    origins, spacings = state_positions(U, layout, backend)
     fill_target!(target, origins, spacings, geom, (fit, nothing), zero(T);
                  rate=rate)
     u = statevector(U)
@@ -2571,28 +2583,33 @@ function adapt_fitted_initial_data!(U::FieldSet{T,3}, ops, case::GHCase{T},
                                     travel=zero(T), maxpasses::Integer=8,
                                     cont::Integer=1, depth=0,
                                     backend=get_backend(U.work),
-                                    blend::Bool=false) where {T}
+                                    blend::Bool=false, layout=nothing) where {T}
     forest = U.forest
-    boundary = dirichlet(case, zero(T))
+    # On the ball (added 2026-12-02) the hook is the sphere's, the schedule goes
+    # through the atlas, and the indicator is the cube's ([`indicator_flags`]).
+    boundary = layout === nothing ? dirichlet(case, zero(T)) :
+               ball_dirichlet(layout, case, zero(T))
     fill!(fs, sched) = boundary === nothing ? fill_ghosts!(fs, sched) :
                        fill_ghosts!(fs, sched; boundary=boundary)
-    schedule = GhostSchedule(U, ops)
+    schedule = GhostSchedule(U, ops; atlas=layout)
     geom = geometry(forest)
     fill_fitted_initial!(U, case, geom; cont=cont, depth=depth,
-                         backend=backend, blend=blend)
+                         backend=backend, blend=blend, layout=layout)
     for pass in 1:maxpasses
         fill!(U, schedule)
         flags = indicator_flags(U, case, zero(T); G=G, buffer=buffer,
-                                interior=geom, travel=travel).flags
+                                interior=geom, travel=travel, layout=layout,
+                                schedule=layout === nothing ? nothing :
+                                         schedule).flags
         changed = boundary === nothing ?
                   regrid!(forest, U => schedule; flags=flags, buffer=0,
                           transfer=false) :
                   regrid!(forest, U => schedule; flags=flags, buffer=0,
                           boundary=boundary, transfer=false)
-        schedule = GhostSchedule(U, ops)
+        schedule = GhostSchedule(U, ops; atlas=layout)
         geom = geometry(forest)
         fill_fitted_initial!(U, case, geom; cont=cont, depth=depth,
-                             backend=backend, blend=blend)
+                             backend=backend, blend=blend, layout=layout)
         changed || return (schedule, pass, true, geom)
     end
     return (schedule, Int(maxpasses), false, geom)

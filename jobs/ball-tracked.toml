@@ -1,0 +1,33 @@
+# The tracked hole in the ball's cube (added 2026-12-02): `test/ball_tracked_runs.jl`,
+# harmonic Kerr at rest on the ball (2, 4, 6) of roots (8, 1, 1) with a tracked
+# interior, its finds and fits through the atlas. All rows on one CPU node at once.
+#
+# - `fitted-8`, `damped-8`: the tracked `:fitted` and `:damped` layers at
+#   `N = 8` (`h = 1/16` in the cube), margin 4 and a ramp of 8 cells, to
+#   `t = 1/2` in chunks of 1/8, a find every chunk;
+# - `fitted-12`: the same `:fitted` hole at `N = 12` (`h = 1/24`);
+# - `fitted-8-adapt`: `fitted-8` with the cube refined about the hole and
+#   regridded every chunk.
+name = "ball-tracked"
+julia = "1.13"
+site = "symmetry"
+queue = "amddebugq"
+time = "1:00:00"
+resources = { nodes = 1 }
+mode = "parallel"
+
+[[run]]
+label = "fitted-8"
+cmd = "test/ball_tracked_runs.jl variant=fitted N=8 t_end=1/2 chunk=1/8"
+
+[[run]]
+label = "damped-8"
+cmd = "test/ball_tracked_runs.jl variant=damped N=8 t_end=1/2 chunk=1/8"
+
+[[run]]
+label = "fitted-12"
+cmd = "test/ball_tracked_runs.jl variant=fitted N=12 t_end=1/2 chunk=1/8"
+
+[[run]]
+label = "fitted-8-adapt"
+cmd = "test/ball_tracked_runs.jl variant=fitted N=8 t_end=1/2 chunk=1/8 adapt=1"

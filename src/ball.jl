@@ -171,6 +171,23 @@ end
     end
 end
 
+"""
+    state_positions(U, layout, backend) -> (origins, spacings)
+
+The corners and spacings a kernel places `U`'s points with: the forest's on a
+brick (`layout === nothing`), and on the ball the physical ones a problem uses
+([`BallCorners`](@ref), `BallGeometry.cspacings`) — for a writer that runs
+before any problem exists, the `:fitted` initial data (added 2026-12-02).
+"""
+function state_positions(U::FieldSet{T,3}, ::Nothing, backend) where {T}
+    return (to_backend(backend, block_corners(U.forest, T)),
+            to_backend(backend, block_spacings(U.forest, T)))
+end
+function state_positions(U::FieldSet{T,3}, layout, backend) where {T}
+    g = ball_geometry(U, layout)
+    return (BallCorners(g.corigins, g.patches, g.layout), g.cspacings)
+end
+
 ball_layout(::Nothing) = nothing
 ball_layout(g::BallGeometry) = g.layout
 
@@ -227,12 +244,60 @@ function check_interior_in_cube(g::BallGeometry, int, G::Integer; t=0)
     return nothing
 end
 
+"""
+    physical_min_spacing(T, forest, ball) -> T
+
+The finest spacing of `forest` in physical units: TreeAMR's `minimum_spacing` on
+a brick (`ball === nothing`), and on the ball (`ball` a [`BallGeometry`](@ref) or
+the layout) the cube's finest, its logical spacing times the cube's scale — the
+spacing a hole in the cube is resolved with (added 2026-12-02). The shells'
+spacings are logical and hold no hole.
+"""
+physical_min_spacing(::Type{T}, forest, ::Nothing) where {T} = minimum_spacing(T, forest)
+function physical_min_spacing(::Type{T}, forest, ball) where {T}
+    h = T(Inf)
+    for k in forest.leaves
+        box = leaf_box(T, forest, k, ball)
+        box === nothing || (h = min(h, box[2]))
+    end
+    return h
+end
+
+"""
+    physical_leaf_spacing(T, forest, ball, x) -> Union{T,Nothing}
+
+The physical spacing of the leaf holding the physical point `x`, or `nothing`
+where no leaf holds it: on the ball only the cube's leaves, `x` mapped back to
+the cube's logical coordinates first (added 2026-12-02).
+"""
+function physical_leaf_spacing(::Type{T}, forest, ::Nothing, x) where {T}
+    b = locate_point(forest, x)
+    return b === nothing ? nothing : spacing(T, forest, forest.leaves[b])
+end
+function physical_leaf_spacing(::Type{T}, forest, ball, x) where {T}
+    layout = ball isa BallGeometry ? ball.layout : ball
+    o, s = TreeMultiPatch.affine_map(layout, 1)
+    ξ = ntuple(d -> (T(x[d]) - T(o[d])) / T(s), 3)
+    all(d -> -1 ≤ ξ[d] ≤ 1, 1:3) || return nothing
+    b = locate_point(forest, ξ)
+    b === nothing && return nothing
+    k = forest.leaves[b]
+    patch(forest, k) == 1 || return nothing
+    return T(s) * spacing(T, forest, k)
+end
+
 interior_outer_radius(int::Interior) = int.r_1
 interior_outer_radius(int::FittedInterior) = int.r_out - int.offset
 
-function leaf_box(::Type{T}, forest, k, g::BallGeometry) where {T}
+leaf_box(::Type{T}, forest, k, g::BallGeometry) where {T} =
+    leaf_box(T, forest, k, g.layout)
+
+# The same from the atlas alone (the tracked hole in the cube, added
+# 2026-12-02): `evolve!`'s geometry is built on a mesh before any problem, so it
+# has the layout and no `BallGeometry`.
+function leaf_box(::Type{T}, forest, k, layout) where {T}
     patch(forest, k) == 1 || return nothing
-    o, s = TreeMultiPatch.affine_map(g.layout, 1)
+    o, s = TreeMultiPatch.affine_map(layout, 1)
     ext = block_extent(T, forest, k)
     S = T(s)
     return (ntuple(d -> (T(o[d]) + S * ext[d][1], T(o[d]) + S * ext[d][2]), Val(3)),
@@ -658,27 +723,26 @@ function ball_dirichlet(layout, case::GHCase{T}, t; frozen::Bool=false) where {T
 end
 
 """
-    check_ball_run(case; tracked, initial_data)
+    check_ball_run(case; initial_data)
 
 Refuse what [`evolve!`](@ref) does not run on the ball yet (holes in the cube,
-added 2026-12-01; regridding and checkpoints added the same day): a tracked
-interior (its finds and fits interpolate the state through the atlas, TreeAMR
-0.3.2's M23, which this package now has and the run does not use yet) and initial data other than the
-case's. What runs is one hole's sphere in the cube — `:damped`, `:frozen` or
-`:pasted` — with every row of the record, adapting and regridding the cube, and
-checkpoints and restarts (`CODE.md`, "A hole in the cube").
+added 2026-12-01): several holes and initial data other than the case's. What
+runs is one hole in the cube — the case's sphere (`:damped`, `:frozen` or
+`:pasted`) or a tracked interior (`:fitted`, or the tracked analytic target; added
+2026-12-02), whose finds and fits interpolate the state through the atlas — with
+every row of the record, adapting and regridding the cube, and checkpoints and
+restarts (`CODE.md`, "A hole in the cube").
 """
-function check_ball_run(case; tracked::Bool, initial_data)
+function check_ball_run(case; initial_data)
     why = String[]
-    tracked && push!(why,
-        "a tracked interior: its finds and fits interpolate the state through the " *
-        "atlas, which is not wired into the run yet; use the case's sphere " *
-        "(:damped, :frozen or :pasted)")
+    case.interior isa HolesSpec && push!(why,
+        "several holes: their composite interior, tracks and rows are not built " *
+        "on the ball yet; run one hole")
     initial_data === nothing || push!(why,
         "initial_data: the ball's data are the case's own")
     isempty(why) || throw(ArgumentError(
-        "evolve! on the ball (layout given) runs one hole's sphere in the cube so " *
-        "far, and refuses " * join(why, "; ") *
+        "evolve! on the ball (layout given) runs one hole in the cube so far, " *
+        "and refuses " * join(why, "; ") *
         " (CODE.md, \"A hole in the cube\")."))
     return nothing
 end
