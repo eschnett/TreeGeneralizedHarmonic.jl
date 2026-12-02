@@ -369,6 +369,37 @@ end
         @test nfloor > 0
     end
 
+    # Guards the tracked geometry on the ball (added 2026-12-02): its offset and
+    # ramp are stated in the cube's physical spacing, where the hole is, not in
+    # the forest's logical one — which is half of it here and would build a layer
+    # half as deep as asked, or refuse one that fits. And the writers that run
+    # before a problem exists place the points where a problem does.
+    @testset "a tracked geometry on the ball is measured in the cube's physical cells" begin
+        D = TreeGeneralizedHarmonic
+        layout = TMP_B5.ThirteenPatchBall(2, 4, 6, (8, 1, 1))
+        forest = TMP_B5.layout_forest(T, layout; N=8)
+        spec = FittedSpec(T; variant=:fitted, margin=4, n_L=8)
+        case = harmonic_kerr_case(T; halfwidth=6, interior=spec, chunk=T(1 // 8),
+                                  horizon=Horizon(T; every=1, N=12, spin=false))
+        @test D.check_ball_run(case; initial_data=nothing) === nothing
+        # The cube's root spacing is 2·2/(8·8) = 1/16; logically 1/32.
+        @test D.physical_min_spacing(T, forest, layout) == T(1 // 16)
+        @test D.physical_min_spacing(T, forest, nothing) < T(1 // 16)
+        @test D.physical_leaf_spacing(T, forest, layout, (T(1 // 2), T(1 // 10), 0)) ==
+              T(1 // 16)
+        @test D.physical_leaf_spacing(T, forest, layout, (T(3), 0, 0)) === nothing
+        tr = D.seed_track(case, zero(T))
+        g = D.fitted_interior(spec, tr, forest, 3; t=zero(T), ball=layout)
+        @test (g.h, g.offset, g.thickness) == (T(1 // 16), T(4 // 16), T(8 // 16))
+        # A problem needs a built interior: the sphere's case, on the same ball.
+        p = ball_problem(T, harmonic_kerr_case(T; halfwidth=6, r_0=T(1 // 4),
+                                               r_1=T(3 // 4), margin=4,
+                                               chunk=T(1 // 8)), layout; N=8, q=4)
+        o, h = D.state_positions(p.U, layout, D.CPU())
+        @test isequal(Array(o.corners), Array(p.origins.corners))
+        @test isequal(Array(h), Array(p.spacings))
+    end
+
     # Guards the indicator on the ball: on the cube's blocks it is the brick's
     # kernel at the cube's physical positions, bit for bit, and on the shells'
     # it is zero, so that `τ_max`, the marks and the centroid are the cube's. And

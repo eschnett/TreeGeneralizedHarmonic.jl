@@ -2,32 +2,40 @@
 # harmonic Kerr at rest on the ball (2, 4, 6) of roots (8, 1, 1) with a tracked
 # interior, its finds and fits through the atlas. All rows on one CPU node at once.
 #
-# - `fitted-8`, `damped-8`: the tracked `:fitted` and `:damped` layers at
-#   `N = 8` (`h = 1/16` in the cube), margin 4 and a ramp of 8 cells, to
+# - `fitted-12`, `damped-12`: the tracked `:fitted` and `:damped` layers at
+#   `N = 12` (`h = 1/24` in the cube), margin 6 and a ramp of 8 cells, to
 #   `t = 1/2` in chunks of 1/8, a find every chunk;
-# - `fitted-12`: the same `:fitted` hole at `N = 12` (`h = 1/24`);
-# - `fitted-8-adapt`: `fitted-8` with the cube refined about the hole and
-#   regridded every chunk.
+# - `fitted-16`: the `:fitted` hole at `N = 16` (`h = 1/32`) with the default
+#   margin 8;
+# - `fitted-12-adapt`: `fitted-12` with the cube refined about the hole
+#   (`refine_tol = 1/16`, which refined the sphere's `N = 12` hole in job 622740)
+#   and regridded every chunk.
+#
+# Job 623594 (2026-12-02) ran `N = 8` with margin 4: every row lost its track at
+# its first finds, the finder's 6³ footprint at the horizon `r = 1` reaching
+# `3√3 h ≈ 5.2 h` inward along a diagonal, below the offset surface at `4 h` —
+# the guard's refusal, as it should. Margin 6 does not fit at `N = 8`: the
+# geometry needs `(m + n_L + core_min) h = 16/16` of the horizon's radius.
 name = "ball-tracked"
 julia = "1.13"
 site = "symmetry"
-queue = "amddebugq"
-time = "1:00:00"
+queue = "amdq"
+time = "4:00:00"
 resources = { nodes = 1 }
 mode = "parallel"
 
 [[run]]
-label = "fitted-8"
-cmd = "test/ball_tracked_runs.jl variant=fitted N=8 t_end=1/2 chunk=1/8"
-
-[[run]]
-label = "damped-8"
-cmd = "test/ball_tracked_runs.jl variant=damped N=8 t_end=1/2 chunk=1/8"
-
-[[run]]
 label = "fitted-12"
-cmd = "test/ball_tracked_runs.jl variant=fitted N=12 t_end=1/2 chunk=1/8"
+cmd = "test/ball_tracked_runs.jl variant=fitted N=12 margin=6 t_end=1/2 chunk=1/8"
 
 [[run]]
-label = "fitted-8-adapt"
-cmd = "test/ball_tracked_runs.jl variant=fitted N=8 t_end=1/2 chunk=1/8 adapt=1"
+label = "damped-12"
+cmd = "test/ball_tracked_runs.jl variant=damped N=12 margin=6 t_end=1/2 chunk=1/8"
+
+[[run]]
+label = "fitted-16"
+cmd = "test/ball_tracked_runs.jl variant=fitted N=16 margin=8 t_end=1/2 chunk=1/8"
+
+[[run]]
+label = "fitted-12-adapt"
+cmd = "test/ball_tracked_runs.jl variant=fitted N=12 margin=6 t_end=1/2 chunk=1/8 adapt=1 refine_tol=1/16"
