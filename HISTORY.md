@@ -3309,6 +3309,7 @@ regridding and checkpoints. What was decided on the way:
   `physical_leaf_spacing` mapping a point back into `[−1, 1]³`, which the ball's
   logical coordinates are not: it found no leaf, and the margin's e-folds fell
   back to the finest spacing, which the uniform rows had anyway.
+  With it fixed the full suite passed (job 623836: 8626 tests, 50 min).
 
 ### The symmetric domains
 
