@@ -159,8 +159,9 @@ end
                 du[I[1], I[2], I[3], v, b] = zero(T)
             end
         else
-            ξ = point_position(origins, spacings, b, I)
-            x = TreeAMR.chart_map(layout, ξ, Int(patches[b]))
+            # The problem's corners are physical on every patch (`BallCorners`),
+            # so the position is the point's, mapped once already.
+            x = point_position(origins, spacings, b, I)
             _, _, ∂ₜh, ∂ₜΠ = background_state_rate(bg, t, x, δ)
             for v in 1:NC
                 du[I[1], I[2], I[3], v, b] = ∂ₜh[v]
@@ -172,6 +173,77 @@ end
 
 ball_layout(::Nothing) = nothing
 ball_layout(g::BallGeometry) = g.layout
+
+"""
+    BallCorners(corners, patches, layout)
+
+The positions of a problem on the ball, in the place of the brick's
+`origins` (holes in the cube, added 2026-11-30): every kernel that forms a
+position through [`point_position`](@ref) gets the **physical** position of its
+point on every patch. A cube block's corner is the cube's physical one
+(`BallGeometry.corigins`), so the cube's positions are the cube kernel's, bit
+for bit; a shell block's is its logical one, mapped through the atlas. With
+`BallGeometry.cspacings` as the spacings, a kernel that reads a position and
+the interior — the core rule, the paste, the range projection, the target's
+cache, a mask — is right on the ball without knowing it. One that takes
+derivatives is not: its spacings on a shell are logical and it has no chain
+rule, so it refuses a ball ([`refuse_on_ball`](@ref)) or has a ball kernel of
+its own.
+"""
+struct BallCorners{O,P,L}
+    corners::O
+    patches::P
+    layout::L
+end
+
+Adapt.@adapt_structure BallCorners
+
+"""
+    check_interior_in_cube(g::BallGeometry, interior, G; t = 0)
+
+Refuse an interior that is not inside the ball's cube with room to spare: its
+outermost radius (`r_1`, or a tracked layer's `r_out − offset`) plus `G` of the
+cube's finest spacing about its center, at `t`, must lie inside the cube. The
+interior's kernels run on the cube's blocks and its checks read the cube's
+spacings ([`leaf_box`](@ref)); a shell holds no hole (holes in the cube, added
+2026-11-30).
+"""
+function check_interior_in_cube(g::BallGeometry, int, G::Integer; t=0)
+    T = typeof(g.hmin)
+    c = center_at(int.center, T(t))
+    pats, hs = Array(g.patches), Array(g.cspacings)
+    hc = minimum((hs[b] for b in eachindex(hs) if pats[b] == 1); init=typemax(T))
+    r = interior_outer_radius(int) + G * hc
+    o, s = TreeMultiPatch.affine_map(g.layout, 1)
+    n = TreeMultiPatch.patch_roots(g.layout, 1)
+    lo = ntuple(d -> T(o[d]), Val(3))
+    hi = ntuple(d -> T(o[d]) + T(s) * n[d], Val(3))
+    inside = all(d -> lo[d] + r ≤ c[d] ≤ hi[d] - r, 1:3)
+    inside || throw(ArgumentError(
+        "the hole's interior reaches out of the ball's cube: its outermost radius " *
+        "and a stencil's reach, $r, about the center $(Tuple(c)) at t = $t, against " *
+        "the cube $(lo) … $(hi). The interior runs on the cube's blocks only; move " *
+        "the hole inward or enlarge the cube (CODE.md, \"The cube and the shells\")."))
+    return nothing
+end
+
+interior_outer_radius(int::Interior) = int.r_1
+interior_outer_radius(int::FittedInterior) = int.r_out - int.offset
+
+function leaf_box(::Type{T}, forest, k, g::BallGeometry) where {T}
+    patch(forest, k) == 1 || return nothing
+    o, s = TreeMultiPatch.affine_map(g.layout, 1)
+    ext = block_extent(T, forest, k)
+    S = T(s)
+    return (ntuple(d -> (T(o[d]) + S * ext[d][1], T(o[d]) + S * ext[d][2]), Val(3)),
+            S * spacing(T, forest, k))
+end
+
+@inline function point_position(c::BallCorners, spacings, b::Int, I)
+    ξ = point_position(c.corners, spacings, b, I)
+    p = Int(c.patches[b])
+    return p == 1 ? ξ : TreeAMR.chart_map(c.layout, ξ, p)
+end
 
 # A kernel that forms positions from `p.origins` or takes derivatives without the
 # map's chain rule would run on a ball and give a brick's numbers at logical
@@ -546,9 +618,12 @@ function ball_rhs!(du, p, t, at)
     # `gh_rhs_kernel_args` begins with the state's array, the working array, the
     # gauge source, the corners and the spacings; the ball's kernel takes its own
     # geometry after TreeAMR's.
+    # The shells read their logical corners and spacings, which are the shells'
+    # entries of `corigins` and `cspacings`; the problem's own `origins` are the
+    # physical `BallCorners`.
     rest = args[6:end]
-    map_blocks!(gh_ball_rhs_kernel!, p.U, args[1], args[2], args[3], args[4],
-                args[5], g.corigins, g.cspacings, g.patches, g.layout, rest...)
+    map_blocks!(gh_ball_rhs_kernel!, p.U, args[1], args[2], args[3], g.corigins,
+                g.cspacings, g.corigins, g.cspacings, g.patches, g.layout, rest...)
     return nothing
 end
 
@@ -570,12 +645,52 @@ shells' high radial plane, a ghost the hook wrote, which is what step B5's rows
 measured. The live hook takes the same rule, so that the two differ in their
 time alone.
 """
-function ball_dirichlet(g::BallGeometry, case::GHCase{T}, t) where {T}
+ball_dirichlet(g::BallGeometry, case::GHCase, t) =
+    ball_dirichlet(g.layout, case, t; frozen=g.frozen)
+
+# The same hook from the atlas alone, for a caller with no problem — `evolve!`'s
+# regrid and its initial-data cycle (added 2026-12-01).
+function ball_dirichlet(layout, case::GHCase{T}, t; frozen::Bool=false) where {T}
     bg = case.background
-    layout = g.layout
-    tt = g.frozen ? zero(T) : T(t)
+    tt = frozen ? zero(T) : T(t)
     return CellBoundary(WithPatch(AllVariables((ξ, q, δ) ->
         state_tuple(bg, tt, TreeAMR.chart_map(layout, ξ, q)))); wall=:prescribed)
+end
+
+"""
+    check_ball_run(case; tracked, initial_data)
+
+Refuse what [`evolve!`](@ref) does not run on the ball yet (holes in the cube,
+added 2026-12-01; regridding and checkpoints added the same day): a tracked
+interior (its finds and fits interpolate the state through the atlas, TreeAMR
+0.3.2's M23, which this package now has and the run does not use yet) and initial data other than the
+case's. What runs is one hole's sphere in the cube — `:damped`, `:frozen` or
+`:pasted` — with every row of the record, adapting and regridding the cube, and
+checkpoints and restarts (`CODE.md`, "A hole in the cube").
+"""
+function check_ball_run(case; tracked::Bool, initial_data)
+    why = String[]
+    tracked && push!(why,
+        "a tracked interior: its finds and fits interpolate the state through the " *
+        "atlas, which is not wired into the run yet; use the case's sphere " *
+        "(:damped, :frozen or :pasted)")
+    initial_data === nothing || push!(why,
+        "initial_data: the ball's data are the case's own")
+    isempty(why) || throw(ArgumentError(
+        "evolve! on the ball (layout given) runs one hole's sphere in the cube so " *
+        "far, and refuses " * join(why, "; ") *
+        " (CODE.md, \"A hole in the cube\")."))
+    return nothing
+end
+
+# The spacing the record reports as `h`: the brick's finest, and on the ball the
+# cube's finest physical spacing, where the hole is — the shells' are logical.
+record_spacing(p::GHProblem) = _record_spacing(p.ball, p)
+_record_spacing(::Nothing, p::GHProblem{T}) where {T} = minimum_spacing(T, p.U.forest)
+function _record_spacing(g::BallGeometry, p::GHProblem{T}) where {T}
+    pats, hs = Array(g.patches), Array(g.cspacings)
+    h = minimum((hs[b] for b in eachindex(hs) if pats[b] == 1); init=typemax(T))
+    return rank_reduce(min, p.U.forest, h; present=any(==(1), pats))
 end
 
 # The physical-boundary hook of a problem at `t`: the brick's or the ball's.
@@ -584,22 +699,20 @@ _gh_boundary(::Nothing, case, t) = dirichlet(case, t)
 _gh_boundary(g::BallGeometry, case, t) = ball_dirichlet(g, case, t)
 
 """
-    gh_ball_error_kernel!(diag, work, origins, spacings, patches, layout, bg, t, ::Val{G})
+    gh_ball_error_kernel!(diag, work, origins, spacings, bg, t, ::Val{G})
 
 `|u − u_exact|` over the twenty components at every point of the closed box,
 every copy of a shared point, the exact state at the point's physical position
-through the atlas, into `DIAG_ERR`, and `1` into `DIAG_MASK`. [`ball_norms`](@ref)
-counts each point once, at its primary copy.
+(`origins` is the problem's [`BallCorners`](@ref)), into `DIAG_ERR`, and `1` into
+`DIAG_MASK`. [`ball_norms`](@ref) counts each point once, at its primary copy.
 """
-@kernel function gh_ball_error_kernel!(diag, @Const(work), @Const(origins),
-                                       @Const(spacings), @Const(patches), layout, bg, t,
-                                       ::Val{G}) where {G}
+@kernel function gh_ball_error_kernel!(diag, @Const(work), origins, @Const(spacings),
+                                       bg, t, ::Val{G}) where {G}
     I = @index(Global, NTuple)
     b = I[4]
     T = eltype(diag)
     c = (I[1] + G[1], I[2] + G[2], I[3] + G[3])
-    ξ = point_position(origins, spacings, b, I)
-    x = TreeAMR.chart_map(layout, ξ, Int(patches[b]))
+    x = point_position(origins, spacings, b, I)
     ex = state_tuple(bg, t, x)
     s = zero(T)
     for v in 1:(2NC)
@@ -614,19 +727,20 @@ end
     ball_error!(p::GHProblem, u, t) -> p
 
 The error of the state `u` at time `t` against the case's background on the
-ball, into `p.diag` ([`gh_ball_error_kernel!`](@ref)). [`ball_norms`](@ref) reads
-it. Like [`gh_error!`](@ref) it scatters `u` and reads it as it is, so `u` must be
-settled ([`settle!`](@ref)): an integrator's raw state holds the copies of a
-shared point as integrated, each by its own patch.
+ball, at every point and with no interior's mask, into `p.diag`
+([`gh_ball_error_kernel!`](@ref)) — step B5's monitor; [`gh_error!`](@ref) is the
+masked one with the layer's rows, on the ball as on a brick. [`ball_norms`](@ref)
+reads it. Like [`gh_error!`](@ref) it scatters `u` and reads it as it is, which
+is every copy's value: every stored state is unified (`CODE.md`, "Every state is
+unified").
 """
 function ball_error!(p::GHProblem{T}, u, t) where {T}
-    g = p.ball
-    g === nothing && throw(ArgumentError(
+    p.ball === nothing && throw(ArgumentError(
         "ball_error! is the error on a forest of patches, and this problem's is a " *
         "brick: use gh_error!"))
     scatter!(p.U, u)
     map_blocks!(gh_ball_error_kernel!, p.U, p.diag.work, p.U.work, p.origins,
-                p.spacings, g.patches, g.layout, p.case.background, T(t), p.valG)
+                p.spacings, p.case.background, T(t), p.valG)
     return p
 end
 
@@ -677,18 +791,18 @@ function ball_norms(p::GHProblem{T}, slot::Integer; patches::UnitRange=1:13) whe
 end
 
 """
-    ball_state_callback(case::GHCase, layout, t) -> WithPatch
+    ball_state_callback(case::GHCase, layout, t; interior = case.interior) -> WithPatch
 
 The case's exact state at time `t` on the patches of `layout`, as the
 `WithPatch` callback `fill_by_coordinates!` takes: each point's logical `ξ` in
-patch `q` mapped through the atlas. No interior: a hole on the ball needs
-TreeAMR's M19.
+patch `q` mapped through the atlas, then the brick's [`state_callback`](@ref)
+at that physical position, the core rule of `interior` included (holes in the
+cube, added 2026-11-30).
 """
-function ball_state_callback(case::GHCase{T}, layout, t) where {T}
-    bg = case.background
-    tt = T(t)
-    return WithPatch(AllVariables((ξ, q) -> state_tuple(bg, tt,
-                                                         TreeAMR.chart_map(layout, ξ, q))))
+function ball_state_callback(case::GHCase{T}, layout, t;
+                             interior=case.interior) where {T}
+    f = state_callback(case, t; interior=interior).f
+    return WithPatch(AllVariables((ξ, q) -> f(TreeAMR.chart_map(layout, ξ, q))))
 end
 
 # --- refinement ---------------------------------------------------------------------
@@ -711,12 +825,116 @@ function glue_frozen(forest, k)
                     ext[d][2] + (ext[d][2] - ext[d][1]) ≥ roots[d], 1:3)
 end
 
-# The flags of `refine_flags` with every glue-frozen leaf of a forest of patches
-# kept, bare; a brick's flags as they are. `flags` is this rank's, one per local
-# block.
-function freeze_glue_flags(forest, flags)
+"""
+    gh_ball_tau_kernel!(diag, work, corners, spacings, patches, mask, scale, ε, slot,
+                        ::Val{G})
+
+The Löhner indicator on a ball (added 2026-12-01): the brick's
+([`gh_tau_kernel!`](@ref)) on the cube's blocks, at their physical positions
+(`BallGeometry.corigins`), and zero on every shell's. The indicator is a ratio of
+differences along the grid's axes, so the cube's affine map changes none of it;
+the shells' maps would, and their blocks never refine — every one is within
+reach of a glue ([`glue_frozen`](@ref)) — so they report nothing, and `τ_max`,
+the marks and the centroid are the cube's.
+"""
+@kernel function gh_ball_tau_kernel!(diag, @Const(work), @Const(corners),
+                                     @Const(spacings), @Const(patches), mask, scale,
+                                     ε, slot, ::Val{G}) where {G}
+    I = @index(Global, NTuple)
+    b = I[4]
+    inner = ntuple(d -> I[d], Val(3))
+    T = eltype(diag)
+
+    st, sv, sb = work_strides(work)
+    base = 1 + (b - 1) * sb +
+           (I[1] + G[1] - 1) * st[1] + (I[2] + G[2] - 1) * st[2] +
+           (I[3] + G[3] - 1) * st[3]
+
+    keep = patches[b] == 1 &&
+           is_evolved(mask, point_position(corners, spacings, b, I))
+    diag[inner..., slot, b] =
+        keep ? cell_tau(work, base, st, sv, scale, ε) : zero(T)
+end
+
+# The reference amplitude on a ball: `field_scales`' fold over the cube's points
+# alone (the tag), at their physical positions `o + s x`. These round differently
+# from `corigins`' `fma` in the last bit, which moves a point across the mask's
+# sphere only at a tie, and the amplitude is a noise floor's scale.
+struct CubeScaleFold{M,T}
+    mask::M
+    o::NTuple{3,T}
+    s::T
+end
+
+@inline function (f::CubeScaleFold)(acc, p)
+    T = typeof(p.h)
+    keep = p.tag && is_evolved(f.mask, ntuple(d -> f.o[d] + f.s * p.x[d], Val(3)))
+    return TreeAMR.combine(acc, ntuple(v -> Max(keep ? abs(p.u[v]) : zero(T)), Val(NC)))
+end
+
+"""
+    ball_field_scale(U::FieldSet, mask, layout) -> T
+
+[`field_scale`](@ref) on a ball: the largest `|h_v|` over the cube's evolved
+points, the region the indicator flags (added 2026-12-01).
+"""
+function ball_field_scale(U::FieldSet{T,3}, mask, layout) where {T}
+    forest = U.forest
+    o, s = TreeMultiPatch.affine_map(layout, 1)
+    fold = CubeScaleFold(mask, ntuple(d -> T(o[d]), Val(3)), T(s))
+    r = mesh_fold(fold, TreeAMR.combine, ntuple(_ -> Max(zero(T)), Val(NC)), U;
+                  vars=1:NC, primaries=false, tag=k -> patch(forest, k) == 1)
+    return maximum(m -> m.value, r)
+end
+
+"""
+    ball_tau!(τfs, U, g::BallGeometry, mask; scale, ε, slot = DIAG_TAU)
+
+[`gh_tau!`](@ref) on a ball, through [`gh_ball_tau_kernel!`](@ref).
+"""
+function ball_tau!(τfs::FieldSet{T,3}, U::FieldSet{T,3}, g::BallGeometry, mask;
+                   scale, ε, slot::Integer=DIAG_TAU) where {T}
+    map_blocks!(gh_ball_tau_kernel!, U, τfs.work, U.work, g.corigins, g.cspacings,
+                g.patches, mask, T(scale), T(ε), Int(slot), Val(U.G))
+    return τfs
+end
+
+"""
+    glue_kept(U::FieldSet, schedule) -> Vector{Bool}
+
+Which of this rank's blocks TreeAMR's `regrid!` keeps at their level on a forest
+of patches whose set is interpolated across the glues, exactly as it decides it
+(added 2026-12-01): every block on a glued face — every shell block, and every
+cube block touching the cube's faces — and every block the schedule's glue
+stencils read, their sources and the neighbors that fill the ghosts those read
+(TreeAMR's `glue_read_leaves`). How deep the second reaches depends on `N` and
+the shells' spacing: on the ball `(1, 3, 4)` of roots `(6, 1, 1)` it is the
+cube's second ring of blocks at `N = 8` and none of it at `N = 16`, so a fixed
+ring ([`glue_frozen`](@ref)) is wrong both ways. `regrid!` drops the flags of
+these blocks silently, so a mark that asks for them is lost.
+"""
+function glue_kept(U::FieldSet, schedule)
+    forest = U.forest
+    read = Set(TreeAMR.glue_read_leaves(forest, (U => schedule,)))
+    range = blockrange(forest)
+    return [let k = forest.leaves[range[b]]
+                patch(forest, k) != 1 || _touches_cube_face(forest, k) ||
+                    range[b] in read
+            end for b in 1:nblocks(U)]
+end
+
+function _touches_cube_face(forest, k)
+    ext = block_extent(Float64, forest, k)
+    return any(d -> ext[d][1] ≤ 0 || ext[d][2] ≥ forest.roots[d], 1:3)
+end
+
+# The flags of `refine_flags` with every kept leaf of a forest of patches kept,
+# bare; a brick's flags as they are. `flags` is this rank's, one per local block,
+# and so is `kept` — `glue_kept`'s, or `nothing` for `glue_frozen`'s ring.
+function freeze_glue_flags(forest, flags, kept=nothing)
     any(k -> patch(forest, k) != 1, forest.leaves) || return flags
     range = blockrange(forest)
-    return [glue_frozen(forest, forest.leaves[range[b]]) ? Keep : flags[b]
-            for b in eachindex(flags)]
+    kept === nothing &&
+        (kept = [glue_frozen(forest, forest.leaves[range[b]]) for b in eachindex(flags)])
+    return [kept[b] ? Keep : flags[b] for b in eachindex(flags)]
 end

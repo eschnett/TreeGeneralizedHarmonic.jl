@@ -1917,7 +1917,7 @@ on a brick.
 fill_exact!(fs::FieldSet, case::GHCase, t; interior=case.interior, layout=nothing) =
     layout === nothing ?
     fill_by_coordinates!(state_callback(case, t; interior=interior), fs) :
-    fill_by_coordinates!(ball_state_callback(case, layout, t), fs)
+    fill_by_coordinates!(ball_state_callback(case, layout, t; interior=interior), fs)
 
 """
     add_noise!(U::FieldSet, rng; amplitude) -> U

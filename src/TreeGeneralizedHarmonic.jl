@@ -185,7 +185,7 @@ export state_partition, gh_limiter!, gh_integrator, gh_solve, ProblemRef
 # have the same names and a script loads both packages. `max_speed` is exported
 # above; its method `max_speed(p, u, t)` is the speed for `Δt`.
 public prepare!, settle!, rhs!, stage_limit!, step_limit!, initial_state!, evolved_sets,
-    unify_state!, state_unified
+    unify_state!, state_unified, state_deviation
 
 # Constraints and the masks their norms take
 export AllPoints, is_evolved, adm_constraints_at_node

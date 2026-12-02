@@ -160,7 +160,8 @@ call_observer(f, p, t, u, row) =
             observer = nothing, perturb = nothing, ρ_max_factor = nothing,
             ρ_max_fixed = nothing, find = find_gh_horizon,
             fit_initial_cont = 1, fit_initial_depth = 0, handover = 0,
-            target_source = :fit, comm = the forest's, check_unified = true)
+            target_source = :fit, comm = the forest's, check_unified = true,
+            layout = nothing)
 
 **The** time-stepping loop: fill the initial data on `forest`, then evolve
 in chunks of `chunk`, writing `CODE.md`'s analysis record at every chunk
@@ -315,6 +316,27 @@ diagnostic it computes must be one of the collective ones (the norms, an
 interpolation every rank makes alike), or it reads one rank's blocks. A
 checkpoint written at one rank count restarts at any other, or serially.
 
+## On the ball (holes in the cube, added 2026-12-01)
+
+`layout` is TreeMultiPatch's atlas of a forest of patches — the thirteen-patch
+ball, or one reduced by a symmetry — and `forest` is then its
+`layout_forest`. The state is interpolated across every glue (`glue =
+:interpolate`), its schedule takes the atlas, so `ops` must name the
+interpolation across a glue (`Operators(prolongation = q + 2, restriction = q +
+2, glue = q + 2)`, [`ball_problem`](@ref)'s), the data are filled through the
+atlas, every problem is built on it, and the step is the ball's
+([`dt_spacing`](@ref)). Every row of the record is the ball's: the monitors
+branch per block on the patch, the norms weigh a point by `√g h³`, and `h` is
+the cube's finest physical spacing. The state is unified as on a brick, so the
+run is [`gh_solve`](@ref)'s chunk by chunk. The hole's sphere must lie in the cube
+([`check_interior_in_cube`](@ref)). A refining case adapts and regrids the cube
+alone (added 2026-12-01): the indicator is the brick's on the cube's blocks and
+zero on the shells' ([`gh_ball_tau_kernel!`](@ref)), the floor is measured at the
+cube's physical extents, and every block within reach of a glue keeps its level
+([`glue_frozen`](@ref)). A checkpoint records the layout in its recipe, and a
+restart is given the same `layout`. What is not built on patches yet is refused
+by name ([`check_ball_run`](@ref)): a tracked interior and other initial data.
+
 ## The range projection (added in step 8b)
 
 A case with [`StateBounds`](@ref) gets `CODE.md`'s third state writer:
@@ -434,8 +456,9 @@ finished run can be continued.
 `check_unified` (added 2026-12-01) checks at every row, exactly, that the state
 is unified — every copy of a shared point the value the fill would give it
 ([`state_unified`](@ref); `CODE.md`, "Every state is unified") — and stops the
-run with an internal error where it is not. It holds a second state vector
-while it runs; `false` skips it, for a run whose device memory has no room.
+run with an internal error where it is not, naming the largest difference
+([`state_deviation`](@ref)). It needs no second state vector (TreeAMR's
+`isunified`) and costs about one `unify!`; `false` skips it.
 
 `simd_width` is the right-hand-side kernel's (added 2026-10-05): `nothing` lets
 [`GHProblem`](@ref) choose the host's ([`default_simd_width`](@ref)), and `1` asks
@@ -488,7 +511,8 @@ function evolve!(::Type{T}, case::GHCase{T}; forest=nothing, q::Integer, ops,
                  restart_file=nothing, simd_width=nothing, comm=nothing,
                  rollon_separation=nothing, hole_find_interval=nothing,
                  initial_data=nothing, common_horizon=nothing,
-                 common_find=common_horizon_row, check_unified::Bool=true) where {T}
+                 common_find=common_horizon_row, check_unified::Bool=true,
+                 layout=nothing) where {T}
     # The job's wall clock starts here: whatever ran before the call —
     # startup, compilation, the queue — is the caller's margin to leave
     # (TreeHydro's rule for `max_walltime_seconds`).
@@ -544,6 +568,10 @@ function evolve!(::Type{T}, case::GHCase{T}; forest=nothing, q::Integer, ops,
         "the outer boundary — and with nothing else, and a driver that " *
         "regridded on some other criterion would be a second refinement " *
         "mechanism to delete later."))
+    # On the ball (holes in the cube, added 2026-12-01): one hole's sphere in the
+    # cube. What is not built on patches yet is refused here, before anything is
+    # filled.
+    layout === nothing || check_ball_run(case; tracked, initial_data)
     t_end, chunk, cfl = T(t_end), T(chunk), T(cfl)
     t_end ≥ 0 || throw(ArgumentError("t_end must not be negative, got $t_end."))
     # `t_end = 0` integrates nothing: it writes the run's start — the initial
@@ -619,7 +647,8 @@ function evolve!(::Type{T}, case::GHCase{T}; forest=nothing, q::Integer, ops,
                     fit_initial_depth=fit_initial_depth, handover=handover,
                     target_source=target_source, target_rate=target_rate,
                     fit_initial_blend=fit_initial_blend, trail_ramp=trail_ramp,
-                    target_exact=target_exact, refill_cells=refill_cells),
+                    target_exact=target_exact, refill_cells=refill_cells,
+                    layout=layout),
          run_criterion(T, case; regrid=regrid, buffer=buffer))
     else
         (nothing, nothing)
@@ -642,13 +671,27 @@ function evolve!(::Type{T}, case::GHCase{T}; forest=nothing, q::Integer, ops,
     end
 
     G = q ÷ 2 + 1
+    # The outer boundary's hook at `t` for a regrid or the initial-data cycle,
+    # which have no problem to ask: the brick's faces, or the ball's sphere
+    # through the atlas (added 2026-12-01).
+    outer_hook(c, t) = layout === nothing ? dirichlet(c, t) : ball_dirichlet(layout, c, t)
     U = if ck === nothing
         FieldSet{T}(forest, 2NC; G=G, centering=vertexcentered(3),
                     parity=state_parity(forest), rotation=state_rotation(forest),
-                    halfturn=state_halfturn(forest), backend=backend)
+                    halfturn=state_halfturn(forest), backend=backend,
+                    glue=layout === nothing ? :copy : :interpolate)
     else
         # The loaded field set's layout is the file's; it is checked against
         # the run's, since every kernel and the schedule assume this one.
+        # On the ball the recipe has already compared the layouts; the field set
+        # must also be the one a ball's run writes (added 2026-12-01).
+        (ck.U.glue === :interpolate) == (layout !== nothing) || throw(ArgumentError(
+            "restart_file $(repr(restart_file)) holds a field set with glue = " *
+            ":$(ck.U.glue), and this run " *
+            (layout === nothing ? "was given no layout" : "on a ball needs " *
+                                                          ":interpolate") *
+            ": a ball's run writes its state interpolated across the glues, a " *
+            "brick's copies, so the file is not this run's."))
         (ck.U.nvars == 2NC && all(==(G), ck.U.G) &&
          ck.U.centering == vertexcentered(3)) || throw(ArgumentError(
             "restart_file $(repr(restart_file)) holds a field set of " *
@@ -681,7 +724,9 @@ function evolve!(::Type{T}, case::GHCase{T}; forest=nothing, q::Integer, ops,
     bufferwidth = buffer !== nothing ? Int(buffer) :
                   case.refinement === nothing ? 0 :
                   refinement_buffer(forest, case.refinement.maxlevel_cap,
-                                    speed * chunk)
+                                    speed * chunk;
+                                    scale=layout === nothing ? 1 :
+                                          cube_map(T, layout)[2])
 
     # The geometry (step 8d). For step 5's sphere it is the case's own
     # interior, the same in every chunk; for a tracked case it is built from
@@ -960,7 +1005,7 @@ function evolve!(::Type{T}, case::GHCase{T}; forest=nothing, q::Integer, ops,
         dcase = initial_data === nothing ? case : with_background(case, initial_data)
         passes = 0
         converged = true
-        schedule = GhostSchedule(U, ops)
+        schedule = GhostSchedule(U, ops; atlas=layout)
         if adapt && fitmode && handover_t == 0
             # **A `:fitted` case's mesh is chosen on its own initial data (added
             # in step 8)** — the analytic solution outside the offset surface and
@@ -1005,11 +1050,20 @@ function evolve!(::Type{T}, case::GHCase{T}; forest=nothing, q::Integer, ops,
                                               interior=tracked ?
                                                        acycle(geometry(fs.forest,
                                                                        zero(T), tr)) :
-                                                       case.interior).flags
+                                                       case.interior,
+                                              layout=layout,
+                                              schedule=layout === nothing ? nothing :
+                                                       GhostSchedule(fs, ops;
+                                                                     atlas=layout)).flags
+            # On the ball (added 2026-12-01) the data, the hook and the
+            # schedules go through the atlas.
             schedule, passes, converged = adapt_to_initial_data!(
-                U, ops; initial=state_callback(dcase, zero(T); interior=acycle(geom)),
+                U, ops; initial=layout === nothing ?
+                                state_callback(dcase, zero(T); interior=acycle(geom)) :
+                                ball_state_callback(dcase, layout, zero(T);
+                                                    interior=acycle(geom)),
                 flags=cycle_flags, buffer=0, maxpasses=maxpasses,
-                boundary=dirichlet(dcase, zero(T)))
+                boundary=outer_hook(dcase, zero(T)), atlas=layout)
             converged || throw(ErrorException(
                 "the initial-data cycle had not converged after $passes passes: " *
                 "the hierarchy was still changing when maxpasses ran out. The " *
@@ -1029,7 +1083,7 @@ function evolve!(::Type{T}, case::GHCase{T}; forest=nothing, q::Integer, ops,
                     fill_exact!(U, dcase, zero(T); interior=kgeom(geom, zero(T)))
             end
         elseif !fitmode || handover_t > 0
-            fill_exact!(U, dcase, zero(T); interior=kgeom(geom, zero(T)))
+            fill_exact!(U, dcase, zero(T); interior=kgeom(geom, zero(T)), layout=layout)
         elseif hfit
             # Fitted holes (step H4): the analytic `:damped` layer's data on the
             # same geometry first, so that the holes' horizons can be found on it
@@ -1124,7 +1178,7 @@ function evolve!(::Type{T}, case::GHCase{T}; forest=nothing, q::Integer, ops,
                        interior=kgeom(geom, zero(T)), accounting=acc,
                        target=target0, fits=fits, target_rate=rate_on,
                        trail=trail_on, target_exact=exact_on,
-                       simd_width=simd_width)
+                       simd_width=simd_width, layout=layout)
         # The geometry the gauge source was sampled with (step 8d): the sample
         # applies the core rule, so a tracked core that moves far from it asks
         # for a fresh sample — see the chunk loop.
@@ -1144,7 +1198,7 @@ function evolve!(::Type{T}, case::GHCase{T}; forest=nothing, q::Integer, ops,
         # does not move the mesh. Nothing here is an initial-data cycle: the
         # observer is not called at `t = 0`, the run not being there.
         passes, converged = saved.passes, saved.converged
-        schedule = GhostSchedule(U, ops)
+        schedule = GhostSchedule(U, ops; atlas=layout)
         if hfit
             # One of each per hole (step H4).
             tbounds = Tuple(from_plain(Union{Nothing,StateBounds{T}}, x;
@@ -1192,7 +1246,7 @@ function evolve!(::Type{T}, case::GHCase{T}; forest=nothing, q::Integer, ops,
                        accounting=acc, target=fitmode ? target_cache(U) : nothing,
                        fits=fits, t_target=t_saved, target_rate=rate_on,
                        trail=trail_on, target_exact=exact_on, simd_width=simd_width,
-                       margin_check=!(merged[] && isfinite(rem_h[]) &&
+                       layout=layout, margin_check=!(merged[] && isfinite(rem_h[]) &&
                                       t_merged[] == t_saved))
         # Several holes (step B3): the row's case as well — its source and its
         # profiles on the tracks the row's composite was built from.
@@ -1615,7 +1669,8 @@ function evolve!(::Type{T}, case::GHCase{T}; forest=nothing, q::Integer, ops,
         # a stale copy.
         check_unified && !state_unified(p, u) && error(
             "internal error: the state at t = $t is not unified — a copy of a " *
-            "shared point differs from the value the fill would give it. Every " *
+            "shared point differs by up to $(state_deviation(p, u)) from the " *
+            "value the fill would give it. Every " *
             "writer of a state unifies after it wrote (rhs! its du, the limiters, " *
             "the initial data, the regrid's transfer, a restart); one did not " *
             "(CODE.md, \"Every state is unified\").")
@@ -1808,7 +1863,7 @@ function evolve!(::Type{T}, case::GHCase{T}; forest=nothing, q::Integer, ops,
                bounds_hits=bh.hits, bounds_nonfinite=bh.nonfinite,
                bounds_r_max=bh.r_max, val..., trk..., cad..., fr...,
                nblocks=nleaves(mesh), levels=forest_levels(mesh),
-               h=R(minimum_spacing(T, mesh)),
+               h=R(record_spacing(p)),
                finite=nonfinite == 0)
         # Several holes (step B3; `CODE.md`, "The record"): each hole's rows, and
         # the pair's separation and orbital phase — the angle of `c_2 − c_1` in
@@ -1854,7 +1909,7 @@ function evolve!(::Type{T}, case::GHCase{T}; forest=nothing, q::Integer, ops,
         # is the initial data's own, which is what makes "the error grew from
         # zero" a statement a test can check rather than assume.
         λ_initial = max_speed(p0, u, zero(T))
-        dt0 = cfl * minimum_spacing(T, forest) / λ_initial
+        dt0 = cfl * dt_spacing(p0) / λ_initial
         p0 = with_interior(p0, chunk_interior(case, dt0, ρ_max_factor,
                                               ρ_max_fixed; default=ρ_max_default,
                                               interior=kgeom(geom, zero(T))))
@@ -1929,10 +1984,10 @@ function evolve!(::Type{T}, case::GHCase{T}; forest=nothing, q::Integer, ops,
     # the scratch for the next chunk.
     regrid_forest(schedule, stop, flags) =
         regrid!(U.forest, U => schedule; flags=flags, buffer=0,
-                boundary=dirichlet(case, stop))
+                boundary=outer_hook(case, stop))
     function rebuild(stop)
         mesh = U.forest
-        schedule = GhostSchedule(U, ops)
+        schedule = GhostSchedule(U, ops; atlas=layout)
         # A tracked geometry is rebuilt on the new mesh from the same track —
         # its offset and ramp are stated in the mesh's spacings — and the
         # problem's constructor asserts it, as it asserts the sphere (step 8d).
@@ -1944,7 +1999,7 @@ function evolve!(::Type{T}, case::GHCase{T}; forest=nothing, q::Integer, ops,
                       interior=tracked ? kgeom(g, stop) : g, accounting=acc,
                       target=fitmode ? target_cache(U) : nothing, fits=fits,
                       t_target=stop, target_rate=rate_on, trail=trail_on,
-                      target_exact=exact_on, simd_width=simd_width)
+                      target_exact=exact_on, simd_width=simd_width, layout=layout)
         u = statevector(U)
         gather!(u, U)
         # The transfer leaves the copies of a shared point as each block's
@@ -2041,7 +2096,7 @@ function evolve!(::Type{T}, case::GHCase{T}; forest=nothing, q::Integer, ops,
                               target=p.target, fits=p.fits,
                               t_target=p.t_target, target_rate=rate_on,
                               trail=trail_on, target_exact=exact_on,
-                              simd_width=simd_width)
+                              simd_width=simd_width, layout=layout)
                 geom_sampled = geom
                 sample_t, sample_track = tstart, tr
                 nresamples += 1
@@ -2056,7 +2111,9 @@ function evolve!(::Type{T}, case::GHCase{T}; forest=nothing, q::Integer, ops,
 
         # (1) the step, and with it this chunk's relaxation rate.
         λ = max_speed(p, u, tstart)
-        h_min = minimum_spacing(T, forest)
+        # The ball's is its own (`dt_spacing`): the shells' logical spacings over
+        # their logical speed of light.
+        h_min = dt_spacing(p)
         dt = cfl * h_min / (moving ? λ * max(growth * growth, T(101 // 100)) : λ)
         steps = max(1, ceilint((stop - tstart) / dt))
         dt_used = (stop - tstart) / steps
@@ -2323,7 +2380,7 @@ function evolve!(::Type{T}, case::GHCase{T}; forest=nothing, q::Integer, ops,
     return (records=records, nsteps=nsteps, nchunks=length(records) - 1,
             nregrids=nregrids, passes=passes, converged=converged,
             buffer=bufferwidth, bounds=acc,
-            λ_initial=R(λ_initial), h=R(minimum_spacing(T, forest)),
+            λ_initial=R(λ_initial), h=R(record_spacing(p)),
             nblocks=nleaves(forest), levels=forest_levels(forest),
             interior=p.interior, problem=p, U=U, u=u, forest=forest,
             track=tr, geometry=tracked ? geom : nothing, n_L=n_L,
