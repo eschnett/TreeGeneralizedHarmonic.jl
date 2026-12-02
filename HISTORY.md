@@ -3289,6 +3289,7 @@ regridding and checkpoints. What was decided on the way:
   state vector, and `state_deviation` reports the size of a failure — and the
   mirror test, which passes and is no longer marked broken. TreeIOHDF5 0.2.2
   admits TreeAMR 0.3.3, which lifted the 0.3.1 floor that had kept M23 out.
+  The full suite passed on Symmetry (job 623514: 8593 tests, none broken, 44 min).
 
 ### The symmetric domains
 
