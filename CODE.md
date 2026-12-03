@@ -1072,7 +1072,9 @@ boosted `a = 0` hole the speed grew `0.27 %` in chunk 4 after a quieter
 chunk 3 — the recheck stopped the run at `0.75 M` with a CFL number of
 `0.20003` against the requested `0.2`. The margin costs
 1 % of the steps of a moving run and nothing on a static one, whose step is
-unchanged bit for bit; the recheck stays **(proposed)**.
+unchanged bit for bit; the recheck stays **(proposed)**. A gauge that rolls
+on is sized the same way, since it changes the speeds of a hole at rest; one
+that never starts is not ("A gauge source on the ball").
 
 `driver.jl` sizes a moving hole's step from `λ` times the
 square of the previous chunk's growth `λ_end/λ` (a static hole's step is
@@ -8393,9 +8395,87 @@ blocks and nowhere else:
   `:fitted` run starts as `:damped` does. The `1/32` row is no convergence
   check — its layer is a quarter thinner in `M` — and the wall clocks are of rows
   sharing a node four at a time.
-- **Not yet:** a sampled or algebraic gauge source on the ball, several holes,
-  a hole that moves across the cube, and a convergence study on the ball at a
-  fixed geometry in `M`.
+- **A gauge source on the ball** (added 2026-12-02): every gauge source runs on
+  the ball. The shells' kernels already hand `gauge_source` the physical
+  position and the physical `∂h`, so an algebraic source — Kerr-Schild's own,
+  a roll-on — needs nothing. The sampled source is sampled at each point's
+  physical position through the atlas (`sample_gauge_source!(…; layout)`,
+  through `WithPatch` and `chart_map`) and glued by interpolation, as the state
+  is. `test/ball_tests.jl` holds both kinds' right-hand sides to order above
+  3.5 on all thirteen patches (static Kerr-Schild sampled, boosted Kerr-Schild
+  algebraic).
+- **Measured** (`test/ball_tracked_runs.jl`, `jobs/ball-gauge.toml`; Nibi jobs
+  29352298, 29354145, 29356968, 29364446 and 29370754, one node each). The cube is the
+  one above: `h = 1/24`, `m = 6`, `n_L = 8`, `:fitted` with
+  `fit_initial_depth = n_L h`, a find every chunk. The Kerr-Schild hole has
+  `M = 1/2`, which puts its horizon at `r = 1`, as the harmonic hole's is:
+
+  | row | source | `t` | err `L2` | err `L∞` | `C_a` `L∞` | `r_mean` | `M_irr/M` | wall clock |
+  |---|---|---|---|---|---|---|---|---|
+  | sphere | sampled | `1/2` | `3.1·10⁻⁵` | `3.4·10⁻³` | `2.4·10⁻³` | 1 | 1 | 623 s |
+  | sphere | algebraic | `1/2` | `4.0·10⁻⁵` | `5.1·10⁻³` | `2.5·10⁻³` | 1 | 1 | 627 s |
+  | tracked `:damped` | algebraic | `1/2` | `4.0·10⁻⁵` | `4.4·10⁻³` | `2.1·10⁻³` | 1 | 1 | 606 s |
+  | `:fitted` | sampled | `1/2` | `9.0·10⁻⁴` | `0.10` | `6.0·10⁻²` | 1 | 1 | 639 s |
+  | `:fitted` | algebraic | `1/2` | `1.2·10⁻³` | `0.13` | `5.6·10⁻²` | 1 | 1 | 600 s |
+  | `:fitted` | roll-on from its own, `σ_g = 1` | `2` | `0.13` | `2.4` | `0.16` | `0.953` | `1.0001` | 2012 s |
+
+  The two sources differ as on the brick, the algebraic one's error about
+  30 % the larger (`CODE.md`, "The algebraic Kerr-Schild source"); the tracked
+  `:damped` layer is the sphere to three digits in `L2`, as the harmonic
+  hole's is. The `:fitted` error is 30 times the sphere's in `L2`, where the
+  harmonic hole's was 1.6 times in `L∞` — recorded, not diagnosed; the
+  Kerr-Schild hole at `M = 1/2` has half the harmonic hole's cells per `M`.
+  The roll-on from Kerr-Schild's source holds `M_irr` to `10⁻⁴` to `t = 2`
+  while the gauge moves the horizon inward in coordinates (`r_mean` 0.953),
+  and a chain of three one-chunk jobs across a roll-on at `σ_g = 1/4` is the
+  run bit for bit. Its `C_a` was not located; on a brick most of a roll-on's
+  `C_a` is the faces' Kerr-Schild data ("What step B1 built and measured").
+
+  **A roll-on from zero on the harmonic hole is the brick's.** At `σ_g = 1`
+  it fails on the ball at `t ≈ 0.85` (chunks of `1/16`; at `t = 1` in chunks
+  of `1/4`, where the fastest speed rose from 1.3 to 2.3 inside a chunk), and
+  on a brick at the same `h` about the hole (`test/octant_runs.jl`) at
+  `t = 0.88`: on both `C_a` doubles about every `M/10` from the start, and on
+  both the CFL detector ends it. **At step H4's `σ_g = 10` the ball is the
+  brick:** the two rows' error `L∞` — the gauge's departure from the harmonic
+  chart, all of it about the hole — agrees to four digits at every row (35.24
+  at `t = 4`, 53.80 at `t = 5`, 44.11 at `t = 5.75`), and the ball's `M_irr`
+  stays `1` to `4·10⁻⁵` while `r_mean` grows to 1.20 by `t = 5.75`. In chunks
+  of `M/16` both run to `10 M` (job 29370754: the ball 4.5 hours, the brick 32
+  minutes, sharing a Nibi node), and **the ball departs from the brick once its
+  horizon nears the cube's face:**
+
+  | `t` | err `L∞` ball / brick | `r_mean` ball / brick | `M_irr/M` ball / brick |
+  |---|---|---|---|
+  | 5  | 48.15 / 48.15 | 1.106 / 1.106 | 1.0000 / 1.0000 |
+  | 7  | 17.35 / 17.35 | 1.416 / 1.416 | 1.0001 / 1.0000 |
+  | 8  | 10.26 / 10.32 | 1.571 / 1.568 | 1.0016 / 1.0000 |
+  | 9  | 6.66 / 7.00   | 1.703 / 1.680 | 1.0123 / 1.0000 |
+  | 10 | 4.48 / 5.40   | 1.861 / 1.755 | 1.0497 / 1.0002 |
+
+  The roll-on grows the horizon in coordinates, as on step H4's pair, and the
+  brick holds its `M_irr` to `2·10⁻⁴` while it does. The ball's grows 5 % by
+  `10 M`, from the row at which its horizon is ten cells from the cube's face at
+  `r = 2`, beyond which the shells' radial spacing is four times the cube's
+  (`1/6` against `1/24`); the brick's refined region ends at `2` as well, but
+  only twice as coarse beyond. That the shells are the cause is
+  **(open)**: a ball with a larger cube at the same `h` would say. Until
+  then a roll-on on the ball needs a cube that holds the grown horizon.
+- **A roll-on's step has a margin.** The speeds of a hole at rest change while
+  its gauge rolls on, so `evolve!` sizes such a run's step as it sizes a moving
+  hole's, with the previous chunk's growth squared and at least 1 % ("The
+  time step"); one that never starts (`t_0 = Inf` on one hole) keeps its step,
+  bit for bit. **The margin is necessary and not sufficient:** the chunk must
+  also be short enough that the speed grows less than the margin in one. The
+  ball's `σ_g = 10` row ran 23 chunks of `M/4` with its fastest speed at its
+  `t = 0` value to five digits while the gauge changed about the hole, and
+  then rose 3.4 % in one, which failed the recheck at `t = 5.75` with the
+  margin as without it (jobs 29356968 and 29364446: the margin was lost to the
+  rounding of a chunk into whole steps, and the two runs are the same bits);
+  the brick's rose 2.3 % in its chunk 26 and failed at `t = 6.25`. In chunks
+  of `M/16` both ran to `10 M`.
+- **Not yet:** several holes, a hole that moves across the cube, and a
+  convergence study on the ball at a fixed geometry in `M`.
 
 **The state stays in Cartesian components** on every patch. A glue then
 interpolates each component as a scalar — TreeAMR's glue has no variable
@@ -8577,10 +8657,11 @@ stable.
   shells' kernel, the hook (`ball_dirichlet`), the initial data
   (`fill_exact!(…; layout)`, `ball_state_callback`) and the error kernel map
   every point through `chart_map`; the cube's kernel reads its physical
-  origins. **A `GHProblem`'s `origins` and `spacings` stay TreeAMR's, logical
-  on a ball**; the cube's physical ones are `p.ball.corigins` and
-  `p.ball.cspacings`. A ball takes no interior and no gauge source yet
-  (`GHProblem` refuses both, saying why): a hole there needs M19.
+  origins. TreeAMR's own origins and spacings stay logical on a ball; the
+  cube's physical ones are `p.ball.corigins` and `p.ball.cspacings`, and a
+  problem's `origins` are `BallCorners`, physical on every patch ("A hole in
+  the cube"). A ball takes one hole in its cube and every gauge source, the
+  sampled one sampled through the atlas.
 - **Norms are weighted by `volume_element`.** As built, `ball_norms` is a
   fold over `diag` (built with `glue = :interpolate` on a ball, so that its
   primary mask is the state's) whose weight is `√g h³` from the fold point's

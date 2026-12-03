@@ -1108,8 +1108,9 @@ function GHProblem(U::FieldSet{T,3}, schedule, case::GHCase{T}; q::Integer,
         fs = FieldSet{T}(U.forest, 2NC; G=0, centering=U.centering,
                          parity=even_parity(U.forest, 2NC),
                          rotation=identity_rotation(U.forest, 2NC),
-                         halfturn=identity_halfturn(U.forest, 2NC), backend=backend)
-        sample_gauge_source!(fs, case.background, t; interior=interior)
+                         halfturn=identity_halfturn(U.forest, 2NC), backend=backend,
+                         glue=layout === nothing ? :copy : :interpolate)
+        sample_gauge_source!(fs, case.background, t; interior=interior, layout=layout)
         fs
     else
         nothing
@@ -1136,11 +1137,6 @@ function GHProblem(U::FieldSet{T,3}, schedule, case::GHCase{T}; q::Integer,
                 "FittedInterior, and this problem's interior is a " *
                 "$(nameof(typeof(interior))): several holes on the ball are not " *
                 "built yet (CODE.md, \"The cube and the shells\")."))
-        HASH === false || throw(ArgumentError(
-            "the ball runs a harmonic background so far: a sampled gauge source " *
-            "needs the atlas in its sampling, and an algebraic one its own kernel " *
-            "argument through the atlas, neither of which is built on patches yet " *
-            "(CODE.md, \"The cube and the shells\")."))
     end
     ball = layout === nothing ? nothing :
            ball_geometry(U, layout; frozen=frozen, schedule=schedule)

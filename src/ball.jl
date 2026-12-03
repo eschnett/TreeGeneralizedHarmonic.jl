@@ -321,16 +321,21 @@ refuse_on_ball(p, what) = p.ball === nothing || throw(ArgumentError(
     "(CODE.md, \"The cube and the shells\")."))
 
 """
-    ball_case(T = Float64, background; layout, ε_KO, γ0, γ2)
+    ball_case(T = Float64, background; layout, ε_KO, γ0, γ2, gauge_source = nothing)
 
 A [`GHCase`](@ref) of `background` on the ball `layout`: its box is the ball's
 bounding cube, no face periodic or reflecting, so the outer sphere takes the
-hook ([`ball_dirichlet`](@ref)). No hole (step B5).
+hook ([`ball_dirichlet`](@ref)). No hole (step B5). `gauge_source` is
+[`GHCase`](@ref)'s: `nothing` samples a non-harmonic background's `H_a`
+through the atlas, and an [`AlgebraicGaugeSource`](@ref) is evaluated at each
+point's physical position (added 2026-12-02).
 """
-function ball_case(::Type{T}, background; layout, ε_KO, γ0, γ2) where {T}
+function ball_case(::Type{T}, background; layout, ε_KO, γ0, γ2,
+                   gauge_source=nothing) where {T}
     R = T(TreeMultiPatch.outer_radius(layout))
     return GHCase(T, background; box=ntuple(_ -> (-R, R), Val(3)),
-                  periodic=(false, false, false), ε_KO=ε_KO, γ0=γ0, γ2=γ2)
+                  periodic=(false, false, false), ε_KO=ε_KO, γ0=γ0, γ2=γ2,
+                  gauge_source=gauge_source)
 end
 
 """

@@ -1,5 +1,5 @@
-# A tracked hole in the ball's cube (added 2026-12-02): one `evolve!` of harmonic
-# Kerr at rest with a tracked interior on TreeMultiPatch's thirteen-patch ball —
+# A tracked hole in the ball's cube (added 2026-12-02): one `evolve!` of a hole at
+# rest, harmonic Kerr or Kerr-Schild with its gauge source, with a tracked interior on TreeMultiPatch's thirteen-patch ball —
 # the finds, the track and, for `:fitted`, the fits interpolating the state
 # through the atlas (`CODE.md`, "A hole in the cube") — and its record row by
 # row. Run on Symmetry through `jobs/ball-tracked.toml`.
@@ -23,7 +23,17 @@
 #   its checkpoints, which must be the run bit for bit — the track, the fits and
 #   the finder's seed cross every restart — and exits non-zero otherwise;
 # - `adapt=1` refines the cube about the hole (`cap`, `refine_tol` as in
-#   `test/ball_regrid_runs.jl`) and regrids every chunk.
+#   `test/ball_regrid_runs.jl`) and regrids every chunk;
+# - `chart=harmonic|ks` (added 2026-12-02, the gauge source on the ball): the
+#   hole's chart, harmonic Kerr (no gauge source) by default, or Kerr-Schild with
+#   its gauge source, `source=algebraic|sampled` (default `algebraic`); `M` is
+#   the hole's mass, `1` for the harmonic hole and `1/2` for Kerr-Schild by
+#   default, so that both horizons are at `r = 1` and the cube's geometry is the
+#   same;
+# - `gauge=dh` rolls the damped harmonic gauge on (`sigma_g`, default 1; `t0`,
+#   default 0; `sigma_r`, default 32), from the Kerr-Schild hole's algebraic
+#   source or from zero on the harmonic hole, as `test/octant_runs.jl` and
+#   `test/binary_runs.jl` do on a brick.
 
 using TreeGeneralizedHarmonic, TreeAMR, Printf, Serialization
 const TGH = TreeGeneralizedHarmonic
@@ -53,37 +63,61 @@ ref = adapt ? Refinement(T; refine_tol=T(rat(opt("refine_tol", "1/8"))),
                          coarsen_tol=T(rat(opt("refine_tol", "1/8"))) / 4,
                          maxlevel_cap=parse(Int, opt("cap", "1")),
                          floor_margin=T(1 // 4), ceiling_cells=1) : nothing
-# The sphere's radii as the tracked geometry states them, `r_1 = 1 − m h` and a
-# ramp of `n_L h` below it; `r_0` is lowered by ulps until the check's
+# The sphere's radii (below) as the tracked geometry states them, `r_1 = r_h − m h`
+# and a ramp of `n_L h` below it; `r_0` is lowered by ulps until the check's
 # `r_1 − r_0 ≥ 2(G + 1) h` holds in floating point, as the tracked thickness
 # `n_L h` does by construction.
-r_1s = 1 - margin * h
+chart = opt("chart", "harmonic")
+chart in ("harmonic", "ks") || error("chart is harmonic or ks, got $chart")
+ks = chart == "ks"
+M = rat(opt("M", ks ? "1/2" : "1"))
+source = opt("source", ks ? "algebraic" : "none")
+ks ? source in ("algebraic", "sampled") :
+     source == "none" || error("source = $source does not fit chart = $chart")
+gauge = opt("gauge", "own")
+gauge in ("own", "dh") || error("gauge is own or dh, got $gauge")
+gauge == "dh" && source == "sampled" &&
+    error("gauge=dh rolls on from the hole's algebraic source; source=sampled has none")
+# The horizon's coordinate radius, `2M` in Kerr-Schild and `M` in the harmonic
+# chart at `a = 0`; the sphere's radii below it as the tracked geometry states
+# them.
+r_h = ks ? 2M : M
+r_1s = r_h - margin * h
 r_0s = r_1s - n_L * h
 while r_1s - r_0s < n_L * h
     global r_0s = prevfloat(r_0s)
 end
-case = variant === :sphere ?
-       harmonic_kerr_case(T; halfwidth=6, r_0=r_0s, r_1=r_1s, ρ_ramp=one(T),
-                          margin=margin, chunk=chunk, horizon=hz, refinement=ref) :
-       harmonic_kerr_case(T; halfwidth=6, interior=spec, chunk=chunk, horizon=hz,
-                          refinement=ref)
+hole_case_of(; kw...) = ks ? kerr_schild_case(T; M=M, kw...) :
+                             harmonic_kerr_case(T; M=M, kw...)
+build_case(gs) = variant === :sphere ?
+    hole_case_of(; halfwidth=6, r_0=r_0s, r_1=r_1s, ρ_ramp=one(T), margin=margin,
+                 chunk=chunk, horizon=hz, refinement=ref, gauge_source=gs) :
+    hole_case_of(; halfwidth=6, interior=spec, chunk=chunk, horizon=hz, refinement=ref,
+                 gauge_source=gs)
+case = build_case(source == "algebraic" ? :algebraic : nothing)
+if gauge == "dh"
+    dh = DampedHarmonicSource(T; σ_r=T(rat(opt("sigma_r", "32"))))
+    from = ks ? case.gauge : ZeroGaugeSource(T)
+    global case = build_case(RolledGaugeSource(from, dh;
+                                               σ_g=T(rat(opt("sigma_g", "1"))),
+                                               t_0=T(rat(opt("t0", "0")))))
+end
 layout = TMP.ThirteenPatchBall(2, 4, 6, (8, 1, 1))
 ops = Operators(prolongation=6, restriction=6, glue=6)
 forest = TMP.layout_forest(T, layout; N=N)
 
-println("variant=$variant N=$N t_end=$t_end chunk=$chunk adapt=$adapt " *
+println("chart=$chart M=$M source=$source gauge=$gauge " *
+        "variant=$variant N=$N t_end=$t_end chunk=$chunk adapt=$adapt " *
         "margin=$margin n_L=$n_L depth=$depth threads=$(Threads.nthreads())")
 flush(stdout)
 f(x) = x === nothing ? "—" : x isa AbstractFloat ? @sprintf("%.4e", x) : string(x)
 t0 = time()
 common = (layout=layout, q=4, ops=ops, chunk=chunk, t_end=t_end, adapt=adapt,
           regrid=adapt, fit_initial_depth=variant === :fitted ? depth : 0)
-ok = try
-    run = evolve!(T, case; forest=deepcopy(forest), common...)
-    @printf("%.1f s, %d steps, %d regrids, %d blocks\n", time() - t0, run.nsteps,
-            run.nregrids, run.nblocks)
-    for r in run.records
-        println("  t ", @sprintf("%.4f", r.t), "  blocks ", r.nblocks, "  h ", f(r.h),
+# Every row is printed as the run reaches it, `live`, so that a run that fails
+# still shows how it got there, and the whole table again at the end.
+printrow(r; tag="") =
+        println("  ", tag, "t ", @sprintf("%.4f", r.t), "  blocks ", r.nblocks, "  h ", f(r.h),
                 "  err ", f(r.err_l2), "/", f(r.err_linf),
                 "  C_a ", f(r.gauge_l2), "/", f(r.gauge_linf),
                 "  residual ", f(r.residual),
@@ -95,7 +129,15 @@ ok = try
                 "  offset ", f(get(r, :track_offset, nothing)),
                 "  layer_h ", f(get(r, :layer_h, nothing)),
                 "  efolds ", f(get(r, :margin_efolds, nothing)))
-    end
+# with the fastest signal at the row (`λ`), which a roll-on of the gauge raises.
+live(p, t, u, r) = (printrow(r; tag="live ");
+                    println("       λ ", f(TreeGeneralizedHarmonic.max_speed(p, u, t)));
+                    flush(stdout))
+ok = try
+    run = evolve!(T, case; forest=deepcopy(forest), common..., observer=live)
+    @printf("%.1f s, %d steps, %d regrids, %d blocks\n", time() - t0, run.nsteps,
+            run.nregrids, run.nblocks)
+    foreach(printrow, run.records)
     # `save=<file>` keeps the final state and the record, so that two rows (the
     # tracked `:damped` layer and its sphere) can be compared point by point.
     haskey(OPTS, "save") && serialize(OPTS["save"], (; u=run.u, records=run.records))
@@ -119,7 +161,6 @@ ok = try
         same = all(values(cmp))
     end
     same
-    true
 catch e
     println("FAILED after ", @sprintf("%.1f", time() - t0), " s: ",
             sprint(showerror, e)[1:min(end, 2000)])

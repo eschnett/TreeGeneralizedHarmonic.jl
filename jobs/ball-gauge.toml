@@ -1,0 +1,96 @@
+# The gauge source on the ball (added 2026-12-02): `test/ball_tracked_runs.jl`
+# with a Kerr-Schild hole (`M = 1/2`, horizon at `r = 1`) and its gauge source,
+# sampled through the atlas or algebraic, and the damped harmonic gauge rolled on
+# from the Kerr-Schild hole's source or from zero on the harmonic hole, on the
+# ball (2, 4, 6) of roots (8, 1, 1) at `N = 12` (`h = 1/24`, margin 6). All rows
+# on one CPU node at once; `CODE.md`, "A hole in the cube", has the table. It ran
+# on Nibi, since Symmetry's AMD nodes were full that evening.
+#
+# - `ks-sphere-sampled`, `ks-sphere-algebraic`: the untracked sphere with each
+#   source, saving their state for `test/ball_tracked_compare.jl`;
+# - `ks-damped`: the tracked `:damped` layer, the sphere's tracked twin;
+# - `ks-fitted`, `ks-fitted-sampled`: the `:fitted` layer with each source;
+# - `ks-fitted-dh`, `harm-fitted-dh`: the damped harmonic gauge rolled on over
+#   `σ_g = 1`, to `t = 2`;
+# - `ks-fitted-dh-chain`: the roll-on over `σ_g = 1/4` to `3/8`, then as a chain
+#   of one-chunk jobs, which crosses the roll-on;
+# - `harm-fitted-dh-c16`: the harmonic roll-on in chunks of `1/16`, since the
+#   gauge's speed grew from 1.3 to 2.3 inside the fourth chunk of `1/4` and the
+#   CFL detector stopped `harm-fitted-dh` there (study `ball-gauge-1`);
+# - `brick-harm-fitted-dh`: its control on a brick, the same hole, layer and
+#   roll-on on `test/octant_runs.jl`'s octant at the same `h = 1/24` about the
+#   hole (refined to it inside `[0, 2]³`);
+# - `harm-fitted-dh-s10`: the harmonic roll-on over step H4's `σ_g = 10`, and
+#   `brick-harm-fitted-dh-s10` its twin on the brick. Study `ball-gauge-3` ran the
+#   first to `5.75 M`, where the CFL detector stopped it, since a resting hole's
+#   step had no margin for a speed that grows; `ball-gauge-4` ran both with the
+#   margin a roll-on now gets (`CODE.md`, "A gauge source on the ball"); both
+#   stopped near `6 M`, the speed up 2–3 % in a chunk, more than the margin;
+# - `harm-fitted-dh-s10-c16`, `brick-harm-fitted-dh-s10-c16`: the same pair in
+#   chunks of `1/16` (`ball-gauge-5`): both to `10 M`, the ball in 4.5 hours.
+name = "ball-gauge"
+julia = "1.13"
+time = "6:00:00"
+resources = { nodes = 1 }
+mode = "parallel"
+
+[site.symmetry]
+queue = "amdq"
+
+[site.nibi]
+
+[[run]]
+label = "ks-sphere-sampled"
+cmd = "test/ball_tracked_runs.jl chart=ks source=sampled variant=sphere N=12 margin=6 t_end=1/2 chunk=1/8 save=state.jls"
+
+[[run]]
+label = "ks-sphere-algebraic"
+cmd = "test/ball_tracked_runs.jl chart=ks source=algebraic variant=sphere N=12 margin=6 t_end=1/2 chunk=1/8 save=state.jls"
+
+[[run]]
+label = "ks-damped"
+cmd = "test/ball_tracked_runs.jl chart=ks variant=damped N=12 margin=6 t_end=1/2 chunk=1/8 save=state.jls"
+
+[[run]]
+label = "ks-fitted"
+cmd = "test/ball_tracked_runs.jl chart=ks variant=fitted N=12 margin=6 depth=8 t_end=1/2 chunk=1/8"
+
+[[run]]
+label = "ks-fitted-sampled"
+cmd = "test/ball_tracked_runs.jl chart=ks source=sampled variant=fitted N=12 margin=6 depth=8 t_end=1/2 chunk=1/8"
+
+[[run]]
+label = "ks-fitted-dh"
+cmd = "test/ball_tracked_runs.jl chart=ks gauge=dh sigma_g=1 variant=fitted N=12 margin=6 depth=8 t_end=2 chunk=1/4"
+
+[[run]]
+label = "harm-fitted-dh"
+cmd = "test/ball_tracked_runs.jl chart=harmonic gauge=dh sigma_g=1 variant=fitted N=12 margin=6 depth=8 t_end=2 chunk=1/4"
+
+[[run]]
+label = "ks-fitted-dh-chain"
+cmd = "test/ball_tracked_runs.jl chart=ks gauge=dh sigma_g=1/4 variant=fitted N=12 margin=6 depth=8 t_end=3/8 chunk=1/8 chain=1"
+
+[[run]]
+label = "harm-fitted-dh-c16"
+cmd = "test/ball_tracked_runs.jl chart=harmonic gauge=dh sigma_g=1 variant=fitted N=12 margin=6 depth=8 t_end=2 chunk=1/16"
+
+[[run]]
+label = "brick-harm-fitted-dh"
+cmd = "test/octant_runs.jl case=harmonic interior=fitted gauge=dh sigma_g=1 L=8 N=24 roots=1 radii=4,4,2 margin=6 n_L=8 fit_cont=1 t_end=2 chunk=1/16 cfl=1/4 amplitude=0 out=out"
+
+[[run]]
+label = "harm-fitted-dh-s10"
+cmd = "test/ball_tracked_runs.jl chart=harmonic gauge=dh sigma_g=10 variant=fitted N=12 margin=6 depth=8 t_end=10 chunk=1/4"
+
+[[run]]
+label = "brick-harm-fitted-dh-s10"
+cmd = "test/octant_runs.jl case=harmonic interior=fitted gauge=dh sigma_g=10 L=8 N=24 roots=1 radii=4,4,2 margin=6 n_L=8 fit_cont=1 t_end=10 chunk=1/4 cfl=1/4 amplitude=0 out=out"
+
+[[run]]
+label = "harm-fitted-dh-s10-c16"
+cmd = "test/ball_tracked_runs.jl chart=harmonic gauge=dh sigma_g=10 variant=fitted N=12 margin=6 depth=8 t_end=10 chunk=1/16"
+
+[[run]]
+label = "brick-harm-fitted-dh-s10-c16"
+cmd = "test/octant_runs.jl case=harmonic interior=fitted gauge=dh sigma_g=10 L=8 N=24 roots=1 radii=4,4,2 margin=6 n_L=8 fit_cont=1 t_end=10 chunk=1/16 cfl=1/4 amplitude=0 out=out"

@@ -120,7 +120,8 @@ function isstatic(bg::AbstractMetric)
 end
 
 """
-    sample_gauge_source!(Hsrc::FieldSet, background, t)
+    sample_gauge_source!(Hsrc::FieldSet, background, t; interior = nothing,
+                         layout = nothing)
 
 Fill `Hsrc` with the lowered gauge source `H_b` and its gradient
 `∂_a H_b` of `background` at time `t`, as one `fill_by_coordinates!` over
@@ -152,9 +153,14 @@ constraint monitors do read it, and `0 · NaN = NaN` is what a masked norm
 then reports (`CLAUDE.md`). So this takes the interior and applies
 [`core_position`](@ref), exactly as every other path that evaluates the
 background on a grid does.
+
+`layout` (added 2026-12-02) is the atlas of a forest of patches: each point's
+logical position is mapped through it, so that the source is sampled where the
+state's data are, on the cube and on every shell (`CODE.md`, "A hole in the
+cube"); `nothing` on a brick.
 """
 function sample_gauge_source!(Hsrc::FieldSet{T,3}, bg, t;
-                              interior=nothing) where {T}
+                              interior=nothing, layout=nothing) where {T}
     Hsrc.nvars == 20 || throw(ArgumentError(
         "the gauge-source field set holds H_b (4) and ∂_a H_b (16) = 20 " *
         "variables, but this one has $(Hsrc.nvars)"))
@@ -163,9 +169,16 @@ function sample_gauge_source!(Hsrc::FieldSet{T,3}, bg, t;
         "differenced, so its field set has G = 0 (CODE.md, \"Field sets and " *
         "layout\"), but this one has G = $(Hsrc.G)"))
     tt = T(t)
-    fill_by_coordinates!(
-        AllVariables(x -> gauge_tuple(bg, tt, core_position(interior, tt, x))),
-        Hsrc)
+    f(x) = gauge_tuple(bg, tt, core_position(interior, tt, x))
+    if layout === nothing
+        fill_by_coordinates!(AllVariables(f), Hsrc)
+    else
+        # On the ball every copy of every point is sampled at its physical
+        # position, the logical one mapped through the atlas, as the state's
+        # data are (`ball_state_callback`).
+        fill_by_coordinates!(WithPatch(AllVariables((ξ, q) ->
+            f(TreeAMR.chart_map(layout, ξ, q)))), Hsrc)
+    end
     return Hsrc
 end
 

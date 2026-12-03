@@ -3310,6 +3310,32 @@ regridding and checkpoints. What was decided on the way:
   logical coordinates are not: it found no leaf, and the margin's e-folds fell
   back to the finest spacing, which the uniform rows had anyway.
   With it fixed the full suite passed (job 623836: 8626 tests, 50 min).
+- **The gauge source on the ball** (2026-12-02 and 03, Erik: "start the gauge
+  source on the ball"). The ball refused every gauge source. Lifting the refusal
+  needed only the sampled source's positions, which were logical: it is now
+  sampled through the atlas and glued by interpolation. Symmetry's AMD nodes
+  were full that evening, so the rows ran on Nibi (Erik: "if symmetry is busy,
+  use another cluster"), study `ball-gauge-1` (job 29352298). Its harmonic
+  roll-on from zero at `σ_g = 1` stopped at `t = 1` on the CFL detector, its
+  fastest speed up from 1.3 to 2.3 inside a chunk; in chunks of `1/16`
+  (`ball-gauge-2`, job 29354145) it stopped at `t ≈ 0.85` the same way.
+  `test/ball_tracked_runs.jl` had reported a broken restart chain as success,
+  since its last expression was `true`; it now fails, and it prints every row as
+  it goes. The brick control at the same `h` (`ball-gauge-3`, job 29356968)
+  stopped at `t = 0.88`, so the fast roll-on from zero, not the ball, is what
+  fails; `test/octant_runs.jl`'s `gauge=dh` on `case=harmonic` now rolls on from
+  zero for that control (it had refused to). The same job ran the ball at
+  step H4's `σ_g = 10` to `t = 5.75` with `M_irr` held to `2·10⁻⁵`, where the
+  detector stopped it: the fastest speed had stayed at its `t = 0` value for 23
+  chunks and then rose 3.4 % in one, and a resting hole's step had no margin.
+  A roll-on that starts now gets the moving hole's margin, which was not enough:
+  with it both rows stopped again near `6 M` (`ball-gauge-4`, job 29364446; the
+  ball's row the same bits as before, its margin lost to the rounding into whole
+  steps), the speed up 2–3 % in a chunk of `M/4`. In chunks of `M/16`
+  (`ball-gauge-5`, job 29370754) both ran to `10 M`, the ball the brick to four
+  digits until `7 M`; after that the ball's horizon, grown to the cube's face,
+  gained 5 % of its `M_irr` while the brick's held.
+  The full suite passed on Symmetry (job 625180: 8634 tests, 52 min).
 
 ### The symmetric domains
 
