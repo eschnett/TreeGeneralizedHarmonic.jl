@@ -8458,9 +8458,27 @@ blocks and nowhere else:
   `10 M`, from the row at which its horizon is ten cells from the cube's face at
   `r = 2`, beyond which the shells' radial spacing is four times the cube's
   (`1/6` against `1/24`); the brick's refined region ends at `2` as well, but
-  only twice as coarse beyond. That the shells are the cause is
-  **(open)**: a ball with a larger cube at the same `h` would say. Until
-  then a roll-on on the ball needs a cube that holds the grown horizon.
+  only twice as coarse beyond. **It is the cube's face, not the shells'
+  spacing** (job 29394343 on Nibi, `jobs/ball-gauge.toml`'s `-Lc3` and `-m32`
+  rows): the same run on the ball `(3, 6, 8)` of roots `(12, 1, 1)` — the face
+  at `r = 3`, the same `h = 1/24` in the cube, shells coarser than before
+  (`1/4` and `1/6` radially) — is the brick to three digits through `9 M`,
+  while the ball `(2, 5, 6)` of roots `(8, 3, 2)` — the face at `2`, shells two
+  to four times finer (`1/12` and `1/24`) — is the first ball to three digits:
+
+  | `t` | err `L∞` face 3 / face 2, fine shells / brick | `r_mean` | `M_irr/M` |
+  |---|---|---|---|
+  | 8  | 10.32 / 10.26 / 10.32 | 1.568 / 1.571 / 1.568 | 1.0000 / 1.0014 / 1.0000 |
+  | 9  | 7.00 / 6.69 / 7.00    | 1.680 / 1.702 / 1.680 | 1.0002 / 1.0119 / 1.0000 |
+  | 10 | 5.37 / 4.50 / 5.40    | 1.759 / 1.859 / 1.755 | 1.0019 / 1.0488 / 1.0002 |
+
+  The larger cube's `M_irr` still moves by `2·10⁻³` at `10 M`, with its horizon
+  `1.24 M` (30 cells) inside the face. What at the face does it — the
+  cube–shell glue, the jump in spacing, a wave the roll-on sends through it —
+  is **(open)**. Until it is known a roll-on on the ball needs a cube whose face
+  stays well outside the grown horizon: a face at 1.7 times the horizon's mean
+  coordinate radius at `10 M` held the brick to `9 M`. The larger cube costs 1.5 times the first
+  ball (its 16 300 s against 10 700 s for the fine shells, at 32 threads each).
 - **A roll-on's step has a margin.** The speeds of a hole at rest change while
   its gauge rolls on, so `evolve!` sizes such a run's step as it sizes a moving
   hole's, with the previous chunk's growth squared and at least 1 % ("The

@@ -3336,6 +3336,12 @@ regridding and checkpoints. What was decided on the way:
   digits until `7 M`; after that the ball's horizon, grown to the cube's face,
   gained 5 % of its `M_irr` while the brick's held.
   The full suite passed on Symmetry (job 625180: 8634 tests, 52 min).
+  `ball-gauge-6` (job 29394343, Nibi, 32 threads a row) told the face from the
+  shells: the cube out to `3` held the brick through `9 M`, finer shells about
+  the cube of `2` changed nothing (`CODE.md`, "A gauge source on the ball").
+  Both rows printed their last row at `10 M` and then died of a bus error
+  (`SIGBUS`) in `exit`, after the results, so the job ended `FAILED`; not
+  diagnosed, and not seen in the earlier studies' rows at 12 or 16 threads.
 
 ### The symmetric domains
 

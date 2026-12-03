@@ -39,6 +39,7 @@
 #   `(8, 3, 2)`). Each costs about twice the first ball (its points over its
 #   step's spacing), about 11 hours on a Nibi node at 16 threads, hence `time`
 #   and 32 threads each (the default gave these two 12).
+#   Both reached `10 M`: the face is the cause, not the shells (job 29394343).
 name = "ball-gauge"
 julia = "1.13"
 time = "16:00:00"
