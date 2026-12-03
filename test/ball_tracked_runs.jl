@@ -15,8 +15,10 @@
 #   ramp, the tracked `:damped` row's control: `r_1 = 1 − margin h`,
 #   `r_0 = r_1 − n_L h`, `ρ_ramp = 1` (`FittedSpec`'s; the sphere's default is
 #   `1/2`);
-# - the ball `(2, 4, 6)` of roots `(8, 1, 1)`, `N` (default 8: `h = 1/16` in the
-#   cube), `t_end` (default `1/8`), `chunk` (default `1/8`), the horizon's `hN`
+# - the ball `(Lc, Rm, R1)` of `roots`, `(2, 4, 6)` and `8,1,1` by default
+#   (`TreeMultiPatch.ThirteenPatchBall`'s; the outer boundary at `R1`; added
+#   2026-12-03 to move the cube's face away from a hole whose horizon grows), `N`
+#   (default 8: `h = 1/16` in the default cube), `t_end` (default `1/8`), `chunk` (default `1/8`), the horizon's `hN`
 #   (default 12) and `every` (default 1);
 # - `save=<file>` serializes the final state and the record;
 # - `chain=1` then runs the same case as a chain of one-chunk jobs restarted from
@@ -52,7 +54,9 @@ chunk = T(rat(opt("chunk", "1/8")))
 adapt = opt("adapt", "0") == "1"
 margin = parse(Int, opt("margin", "4"))
 n_L = parse(Int, opt("n_L", "8"))
-h = T(4) / (8 * N)                        # the cube's spacing: 2 Lc over 8 roots
+roots = Tuple(parse.(Int, split(opt("roots", "8,1,1"), ",")))
+Lc, Rm, R1 = rat(opt("Lc", "2")), rat(opt("Rm", "4")), rat(opt("R1", "6"))
+h = T(2Lc) / (roots[1] * N)               # the cube's spacing: 2 Lc over its roots
 depth = parse(Int, opt("depth", "0")) * h
 spec = variant === :sphere ? nothing :
        FittedSpec(T; variant=variant, margin=margin, n_L=n_L,
@@ -90,9 +94,9 @@ end
 hole_case_of(; kw...) = ks ? kerr_schild_case(T; M=M, kw...) :
                              harmonic_kerr_case(T; M=M, kw...)
 build_case(gs) = variant === :sphere ?
-    hole_case_of(; halfwidth=6, r_0=r_0s, r_1=r_1s, ρ_ramp=one(T), margin=margin,
+    hole_case_of(; halfwidth=R1, r_0=r_0s, r_1=r_1s, ρ_ramp=one(T), margin=margin,
                  chunk=chunk, horizon=hz, refinement=ref, gauge_source=gs) :
-    hole_case_of(; halfwidth=6, interior=spec, chunk=chunk, horizon=hz, refinement=ref,
+    hole_case_of(; halfwidth=R1, interior=spec, chunk=chunk, horizon=hz, refinement=ref,
                  gauge_source=gs)
 case = build_case(source == "algebraic" ? :algebraic : nothing)
 if gauge == "dh"
@@ -102,12 +106,12 @@ if gauge == "dh"
                                                σ_g=T(rat(opt("sigma_g", "1"))),
                                                t_0=T(rat(opt("t0", "0")))))
 end
-layout = TMP.ThirteenPatchBall(2, 4, 6, (8, 1, 1))
+layout = TMP.ThirteenPatchBall(Lc, Rm, R1, roots)
 ops = Operators(prolongation=6, restriction=6, glue=6)
 forest = TMP.layout_forest(T, layout; N=N)
 
 println("chart=$chart M=$M source=$source gauge=$gauge " *
-        "variant=$variant N=$N t_end=$t_end chunk=$chunk adapt=$adapt " *
+        "ball=($Lc, $Rm, $R1) roots=$roots variant=$variant N=$N t_end=$t_end chunk=$chunk adapt=$adapt " *
         "margin=$margin n_L=$n_L depth=$depth threads=$(Threads.nthreads())")
 flush(stdout)
 f(x) = x === nothing ? "—" : x isa AbstractFloat ? @sprintf("%.4e", x) : string(x)
