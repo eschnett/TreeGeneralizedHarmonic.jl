@@ -37,7 +37,8 @@
 #   (`1/4` and `1/6` radially); `-m32` keeps the face at `2` and makes the shells
 #   finer (`1/12` and `1/24` radially on the ball `(2, 5, 6)` of roots
 #   `(8, 3, 2)`). Each costs about twice the first ball (its points over its
-#   step's spacing), about 11 hours on a Nibi node, hence `time`.
+#   step's spacing), about 11 hours on a Nibi node at 16 threads, hence `time`
+#   and 32 threads each (the default gave these two 12).
 name = "ball-gauge"
 julia = "1.13"
 time = "16:00:00"
@@ -107,8 +108,10 @@ cmd = "test/octant_runs.jl case=harmonic interior=fitted gauge=dh sigma_g=10 L=8
 
 [[run]]
 label = "harm-fitted-dh-s10-c16-Lc3"
+threads = 32
 cmd = "test/ball_tracked_runs.jl chart=harmonic gauge=dh sigma_g=10 variant=fitted Lc=3 Rm=6 R1=8 roots=12,1,1 N=12 margin=6 depth=8 t_end=10 chunk=1/16"
 
 [[run]]
 label = "harm-fitted-dh-s10-c16-m32"
+threads = 32
 cmd = "test/ball_tracked_runs.jl chart=harmonic gauge=dh sigma_g=10 variant=fitted Lc=2 Rm=5 R1=6 roots=8,3,2 N=12 margin=6 depth=8 t_end=10 chunk=1/16"
