@@ -73,7 +73,7 @@ fd_step(::Type{Float32}) = 1.0f0 / 8
 identity_tolerance(::Type{Float64}) = 1.0e-6
 identity_tolerance(::Type{Float32}) = 1.0f-1
 
-@testset "The copies of the port's source and flux still match it: T=$T" for T in
+@tier_each float_tier(T) @testset "The copies of the port's source and flux still match it: T=$T" for T in
                                                                             (Float64,
                                                                              Float32)
     # Guards the two places where an expression from `gh_node_rhs` is
@@ -96,7 +96,7 @@ identity_tolerance(::Type{Float32}) = 1.0f-1
     # below — a property of the code generator, not of the algebra
     # **(measured in step 1)**. A dropped or mis-signed term would be O(1)
     # relative and would still be caught.
-    for (name, bg, _) in gh_backgrounds(T), x in gh_points(T, 2)
+    for (name, bg, _) in tier_backgrounds(T), x in gh_points(T, 2)
         h, Π, ∂h = gh_state(bg, T(GH_TIME), x)
         Hl, dHl = gh_gauge(bg, T(GH_TIME), x)
         for (γ0, γ2) in ((zero(T), zero(T)), (gh_γ0(T), gh_γ2(T)))
@@ -117,7 +117,7 @@ identity_tolerance(::Type{Float32}) = 1.0f-1
     end
 end
 
-@testset "The kernel's spellings of the source and the coefficients are the port's: T=$T" for T in
+@tier_each float_tier(T) @testset "The kernel's spellings of the source and the coefficients are the port's: T=$T" for T in
                                                                                        (Float64,
                                                                                         Float32)
     # Guards the two functions the right-hand-side kernel calls instead of
@@ -139,7 +139,7 @@ end
     # The largest differences measured (2026-10-05) are 0.03 of the source's
     # tolerance and 0.06 of the coefficients'. In units of the scale that is
     # 0.2–0.25 eps at both precisions.
-    for (name, bg, _) in gh_backgrounds(T), x in gh_points(T, 2)
+    for (name, bg, _) in tier_backgrounds(T), x in gh_points(T, 2)
         h, Π, ∂h = gh_state(bg, T(GH_TIME), x)
         Hl, dHl = gh_gauge(bg, T(GH_TIME), x)
         g4, gu4, α, β, γu, sqrtγ = metric_quantities(_sym4(h))
@@ -159,7 +159,7 @@ end
     end
 end
 
-@testset "The flux identity ∂_tΠ − ∂_iF^i = msrc holds on exact data: T=$T" for T in
+@tier_each float_tier(T) @testset "The flux identity ∂_tΠ − ∂_iF^i = msrc holds on exact data: T=$T" for T in
                                                                                (Float64,
                                                                                 Float32)
     # Guards the reduced source, which is the only part of the formulation
@@ -173,7 +173,7 @@ end
     # `F^i` does not involve the gauge source or the damping, so it is
     # differenced with neither; `msrc` carries both.
     ε = T(fd_step(T))
-    for (name, bg, _) in gh_backgrounds(T), x in gh_points(T, 2)
+    for (name, bg, _) in tier_backgrounds(T), x in gh_points(T, 2)
         t = T(GH_TIME)
         h, Π, ∂h = gh_state(bg, t, x)
         Hl, dHl = gh_gauge(bg, t, x)
@@ -212,7 +212,8 @@ end
     end
 end
 
-@testset "The expanded form is the flux form: T=$T" for T in (Float64, Float32)
+@tier_each float_tier(T) @testset "The expanded form is the flux form: T=$T" for T in
+    (Float64, Float32)
     # Guards `CODE.md`'s decision to discretise `(EXPANDED)` rather than
     # `(FLUX)`. The two are the same equation with the product rule applied
     # to `∂_i F^i`, so on analytic data — where the flux's divergence can be
@@ -226,7 +227,7 @@ end
     # off-diagonal entries of `∂∂h` carry a factor of two in the contraction
     # because the packing is lower-triangular, and dropping it is a change
     # in the principal part.
-    for (name, bg, _) in gh_backgrounds(T), x in gh_points(T, 2)
+    for (name, bg, _) in tier_backgrounds(T), x in gh_points(T, 2)
         t = T(GH_TIME)
         h, Π, ∂h = gh_state(bg, t, x)
         # ∂Π, ∂∂h and the *exact* ∂_iF^i, from one dual pass.

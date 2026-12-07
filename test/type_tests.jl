@@ -74,7 +74,7 @@ type_second(::Type{T}) where {T} =
     ntuple(n -> SVector{NC,T}(ntuple(v -> T((-1)^(v * n) * (v + n) // 800),
                                      Val(NC))), Val(6))
 
-@testset "The pointwise algebra computes in the type it is given: T=$T" for T in
+@tier :gate @testset "The pointwise algebra computes in the type it is given: T=$T" for T in
                                                                            TYPE_FLOATS
     # Guards every function `constraints.jl` and the right-hand side call
     # per point. At `Float32` a returned `Float64` names a leak; at
@@ -137,7 +137,7 @@ type_second(::Type{T}) where {T} =
     @test eltype(γ3) === T && eltype(∂γ3) === T && eltype(K) === T
 end
 
-@testset "The algebra agrees across types on the same rational data" begin
+@tier :gate @testset "The algebra agrees across types on the same rational data" begin
     # The claim `Float32x2` is in the suite for: the answer is the *same*
     # answer, not merely one of the right type. The inputs are rationals,
     # so each type sees the same numbers rounded once, and the comparison
@@ -173,7 +173,7 @@ end
     end
 end
 
-@testset "A run computes in the type it is given: T=$T" for T in (Float64, Float32)
+@tier :gate @testset "A run computes in the type it is given: T=$T" for T in (Float64, Float32)
     # Guards the whole of step 3 and step 4 at reduced precision: the
     # forest, the field set, the schedule, the state vector, the fused
     # kernel, the time step, the integrator and both monitors. Every number
@@ -205,7 +205,7 @@ end
     @test ct.gauge_l2 > c.gauge_l2         # the interface is the violation
 end
 
-@testset "Float32 reproduces the gauge wave's rate at coarse resolution" begin
+@tier :gate @testset "Float32 reproduces the gauge wave's rate at coarse resolution" begin
     # `CODE.md`'s nice-to-have, measured. Two resolutions and no more: the
     # roundoff floor of the second derivative is `eps/h²`, which at
     # `Float32` and `h = 1/24` is already the size of the `Float64`
@@ -234,7 +234,9 @@ end
     end
 end
 
-@full_tier @testset "Float32 runs the static hole with its layer end to end" begin
+# The full tier's (2026-12-06): 175 s bounds-checked on the gate's node,
+# over the gate's ten minutes for its file (`CODE.md`, "The suite's tiers").
+@tier :full @testset "Float32 runs the static hole with its layer end to end" begin
     # `PLAN.md`'s step-5 acceptance: the same static-hole run in `Float32`
     # on `CPU()`, reaching the same result to `Float32` accuracy. This is
     # the sharpest `Float32` test in the package, because a hole is where
@@ -284,7 +286,7 @@ end
 # converted once, at the provider's exit. A conversion done anywhere else
 # — or a `Float64` literal leaking into the window's weights — would show
 # up here as an answer that is not the `Float64` one (added in step 7).
-@testset "The horizon finder reads a field set of any type" begin
+@tier :gate @testset "The horizon finder reads a field set of any type" begin
     q = 2
     rows = map((Float64, Float32)) do T
         case = hole_fixture(T; q=q)

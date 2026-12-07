@@ -57,7 +57,7 @@ using KernelAbstractions: CPU
     # two ways of saying the rate are one question, so saying both is
     # refused rather than silently resolved in favour of one; a fixed rate
     # above the grid rate is refused at the chunk that would take it.
-    @testset "a fixed ρ_max is the rate the record reports" begin
+    @tier :gate @testset "a fixed ρ_max is the rate the record reports" begin
         case = hole_fixture(T; q=q, chunk=T(1 // 40))
         out = gh_hole_run(T, case; N=8, q=q, t_end=T(1 // 20),
                           ρ_max_fixed=T(4))
@@ -89,7 +89,7 @@ using KernelAbstractions: CPU
     # history, would no longer be reproducible by asking for them. The
     # default's refusal is the mesh's and says so; a case with no hole has
     # no mass to read and no rate to set, and is run as it always was.
-    @testset "ρ_max_factor is the grid rate, and a case with no hole is untouched" begin
+    @tier :gate @testset "ρ_max_factor is the grid rate, and a case with no hole is untouched" begin
         case = hole_fixture(T; q=q, chunk=T(1 // 40))
         out = gh_hole_run(T, case; N=8, q=q, t_end=T(1 // 20),
                           ρ_max_factor=one(T))
@@ -205,7 +205,9 @@ using KernelAbstractions: CPU
     # and `N` is raised, so every spacing shrinks and nothing else moves.
     # The claim is the *masked* error — outside `r_1`, where the equations
     # are the Einstein equations and nothing else.
-    @full_tier @testset "the masked error converges at order q on the frozen hierarchy" begin
+    # The full tier's (2026-12-06): 168 s bounds-checked on the gate's node,
+    # over the gate's ten minutes for its file (`CODE.md`, "The suite's tiers").
+    @tier :full @testset "the masked error converges at order q on the frozen hierarchy" begin
         case = hole_fixture(T; q=q)
         Ns = (6, 8, 10)
         hs = T[]
@@ -273,7 +275,7 @@ using KernelAbstractions: CPU
     # surface failure step 5 measured at `17 M`, starting — which is a claim
     # about the paste and not the one this testset makes. `:pasted`'s
     # residual is zero at every time, so it stops at the shell's time.
-    @full_tier @testset "the three interior variants, in the G points outside r_1" begin
+    @tier :gate @testset "the three interior variants, in the G points outside r_1" begin
         t_shell = T(1 // 10)
         t_res = 2 / default_relaxation_rate(hole_fixture(T; q=q))
         rows = NamedTuple[]
@@ -320,7 +322,7 @@ using KernelAbstractions: CPU
     # excised hole under prescribed sources, `≈ 0.14/M`, and `CODE.md`
     # predicts exact interior and boundary data lower it without removing
     # it. What a run of this length can say is the rate it sees.
-    @full_tier @testset "the gauge drift at the horizon is measured" begin
+    @tier :gate @testset "the gauge drift at the horizon is measured" begin
         case = hole_fixture(T; q=q, chunk=T(1 // 20))
         out = gh_hole_run(T, case; N=8, q=q, t_end=T(1 // 5))
         ts = [T(r.t) for r in out.records]
@@ -339,7 +341,7 @@ using KernelAbstractions: CPU
     # `CODE.md` keeps GHSO2's discrete-gradient `Π` as a post-pass option
     # and asks G4 whether it changes a hole's stationarity visibly
     # **(predicted: not beyond the first chunk)**.
-    @full_tier @testset "the discrete-gradient Π post-pass is measured" begin
+    @tier :gate @testset "the discrete-gradient Π post-pass is measured" begin
         case = hole_fixture(T; q=q)
         G = q ÷ 2 + 1
         forest = hole_fixture_forest(T, case; N=8)

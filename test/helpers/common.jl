@@ -7,3 +7,8 @@
 using Test
 using TreeAMR
 using TreeGeneralizedHarmonic
+
+# The tier of one instance of a claim made at several element types: the quick
+# tier keeps `Float64`, and every other type is the gate's (TreeAMR's
+# TESTING.md: one float type per claim in the quick tier, both in the gate).
+float_tier(::Type{T}) where {T} = T === Float64 ? :quick : :gate

@@ -152,7 +152,7 @@ SM.metric(m::RewrappedMetric, p::AbstractVector) = SM.metric(m.b, p)
     # every parameter that differs, and the extension of a finished run whose
     # end lies on a chunk boundary — which is what a restart point after the
     # last chunk is for.
-    @full_tier @testset "a chain on the static hole is the uninterrupted run" begin
+    @tier :gate @testset "a chain on the static hole is the uninterrupted run" begin
         case0 = hole_fixture(T; q=q, chunk=T(1 // 20))
         forest = hole_fixture_forest(T, case0; N=8)
         case = with_bounds(case0, default_bounds(T; M=1,
@@ -197,7 +197,7 @@ SM.metric(m::RewrappedMetric, p::AbstractVector) = SM.metric(m.b, p)
     # blocks, `refinement_tests.jl`): the checkpoint is written before that
     # regrid, so the restart regrids first — and with a changed criterion it
     # regrids differently, which is the point of saving there.
-    @full_tier @testset "a restart regrids first, with the criterion it is given" begin
+    @tier :gate @testset "a restart regrids first, with the criterion it is given" begin
         case = adaptive_hole_fixture(T)
         forest = gh_forest(T, case; N=8, roots=4)
         targets = filter(forest.leaves) do k
@@ -238,7 +238,7 @@ SM.metric(m::RewrappedMetric, p::AbstractVector) = SM.metric(m.b, p)
     # the checkpoint saves, and replaced it with a closure, so every `:damped`
     # run with `adapt = true` failed at its first checkpoint (step H2,
     # 2026-11-12). The `:fitted` cycle is another branch and never did.
-    @full_tier @testset "a chain whose mesh the initial-data cycle chose is the run" begin
+    @tier :gate @testset "a chain whose mesh the initial-data cycle chose is the run" begin
         case = adaptive_hole_fixture(T)
         forest = gh_forest(T, case; N=8, roots=4)
         ref = evolve!(T, case; forest=deepcopy(forest), q=q, ops=ops,
@@ -253,7 +253,9 @@ SM.metric(m::RewrappedMetric, p::AbstractVector) = SM.metric(m.b, p)
     # first regrid coarsens: the track, both fits, the finder's seed, the
     # gauge source's sample (Kerr-Schild is not harmonic) and the geometry
     # rebuilt on the new mesh all cross the restarts.
-    @full_tier @testset "a chain on a tracked :fitted hole that regrids is the run" begin
+    # The full tier's (2026-12-06): 163 s bounds-checked on the gate's node,
+    # over the gate's ten minutes for its file (`CODE.md`, "The suite's tiers").
+    @tier :full @testset "a chain on a tracked :fitted hole that regrids is the run" begin
         case = adaptive_hole_fixture(T; interior=FittedSpec(T; variant=:fitted,
                                                             margin=4, n_L=6),
                                      r_0=nothing, r_1=nothing,
@@ -281,7 +283,7 @@ SM.metric(m::RewrappedMetric, p::AbstractVector) = SM.metric(m.b, p)
     # regrid first) would start a different run from the same data. And the
     # data metric must reach every fill and fit of `t = 0`: the fixture's own
     # background under another type starts the same run.
-    @full_tier @testset "a run continued from its t = 0 checkpoint is the run" begin
+    @tier :gate @testset "a run continued from its t = 0 checkpoint is the run" begin
         case = adaptive_hole_fixture(T; interior=FittedSpec(T; variant=:fitted,
                                                             margin=4, n_L=6),
                                      r_0=nothing, r_1=nothing,
@@ -336,7 +338,9 @@ SM.metric(m::RewrappedMetric, p::AbstractVector) = SM.metric(m.b, p)
     # A boosted hole whose layer follows it: the speed growth that sizes the
     # next chunk's step, the track's velocity that splits a chunk into
     # refills, and step 8′'s trailing ramp.
-    @full_tier @testset "a chain on a moving :fitted hole is the run" begin
+    # The full tier's (2026-12-06): 132 s bounds-checked on the gate's node,
+    # over the gate's ten minutes for its file (`CODE.md`, "The suite's tiers").
+    @tier :full @testset "a chain on a moving :fitted hole is the run" begin
         bg = SM.boost(SM.Harmonic(one(T), zero(T)), SVector{3,T}(T(3 // 10), 0, 0))
         case = hole_case(T, bg; halfwidth=T(5 // 2), chunk=T(1 // 20),
                          interior=FittedSpec(T; variant=:fitted, margin=4, n_L=6),
@@ -355,7 +359,7 @@ SM.metric(m::RewrappedMetric, p::AbstractVector) = SM.metric(m.b, p)
     # its blend, the finds at the pieces' boundaries between two rows, and the
     # sphere the row ran on — built at the chunk's end from the track before the
     # row's find, which is what the restart rebuilds it from.
-    @full_tier @testset "a chain on the tracked analytic target is the run" begin
+    @tier :gate @testset "a chain on the tracked analytic target is the run" begin
         case = kerr_schild_case(T; halfwidth=T(5 // 2), chunk=T(1 // 20), x0=-1 // 4,
                                 v=1 // 5, gauge_source=:algebraic, octant=:quadrant,
                                 horizon=Horizon(T; every=1, N=12, spin=false),

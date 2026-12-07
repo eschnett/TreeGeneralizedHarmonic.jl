@@ -56,7 +56,8 @@ using TreeGeneralizedHarmonic: NC, _dg4, _sym4, _η4
           collect(SVector{10,T}(11, 12, 13, 14, 22, 23, 24, 33, 34, 44))
 end
 
-@testset "ADM extraction matches SpacetimeMetrics: T=$T" for T in (Float64, Float32)
+@tier_each float_tier(T) @testset "ADM extraction matches SpacetimeMetrics: T=$T" for T in
+    (Float64, Float32)
     # Guards the 3+1 split, which the horizon finder and the time step both
     # read. `adm_from_metric` inverts the 4-metric and reads `α`, `β^i`,
     # `γ_ij` off it; `adm_decompose` builds the same three from the ADM
@@ -65,7 +66,7 @@ end
     # is a real check of the sign of `β` and of the lapse's branch.
     # `metric_quantities` computes the same three through the offset
     # identities, and it is what the kernel uses.
-    for (name, bg, _) in gh_backgrounds(T), x in gh_points(T, 2)
+    for (name, bg, _) in tier_backgrounds(T), x in gh_points(T, 2)
         p = SVector{4,T}(T(GH_TIME), x[1], x[2], x[3])
         g = metric(bg, p)
         α, β, γ = adm_from_metric(g)
@@ -114,7 +115,7 @@ end
 offset_scale(::Type{Float64}) = 1.0e-13
 offset_scale(::Type{Float32}) = 1.0f-5
 
-@testset "The offset identities keep relative precision at ‖h‖ ≪ 1: T=$T" for T in
+@tier_each float_tier(T) @testset "The offset identities keep relative precision at ‖h‖ ≪ 1: T=$T" for T in
                                                                             (Float64,
                                                                              Float32)
     # Guards the reason the state stores `h = g − η` and not `g`. Near
@@ -181,7 +182,7 @@ offset_scale(::Type{Float32}) = 1.0f-5
           "$(worst_offset) by the identity, $(worst_naive) naively"
 end
 
-@testset "metric_derivatives matches a forward-mode dual pass: T=$T" for T in
+@tier_each float_tier(T) @testset "metric_derivatives matches a forward-mode dual pass: T=$T" for T in
                                                                         (Float64,
                                                                          Float32)
     # Guards the closed-form chain rule that the expanded momentum equation
@@ -192,7 +193,7 @@ end
     # solution. The independent derivative is ForwardDiff straight through
     # `metric_quantities`, which knows nothing about the chain rule written
     # in `metric_derivatives`.
-    for (name, bg, _) in gh_backgrounds(T), x in gh_points(T, 2)
+    for (name, bg, _) in tier_backgrounds(T), x in gh_points(T, 2)
         # The coefficients as a function of position, flattened: α, β^j,
         # and A^{jk} = α√γγ^{jk}.
         function coeffs(y::SVector{3,D}) where {D}
@@ -250,7 +251,8 @@ end
     end
 end
 
-@testset "C_a and Z_ab vanish on exact data: T=$T" for T in (Float64, Float32)
+@tier_each float_tier(T) @testset "C_a and Z_ab vanish on exact data: T=$T" for T in
+    (Float64, Float32)
     # Guards the two things that must be zero on a solution, and the pair of
     # them is what says the gauge-source path and the damping term are wired
     # the way the formulation says.
@@ -268,7 +270,7 @@ end
     # move the right-hand side of an exact solution by more than roundoff.
     # If it did, `γ0` would be a source rather than a damping term and every
     # run would drift away from the background it was started on.
-    for (name, bg, harmonic) in gh_backgrounds(T), x in gh_points(T, 2)
+    for (name, bg, harmonic) in tier_backgrounds(T), x in gh_points(T, 2)
         p = SVector{4,T}(T(GH_TIME), x[1], x[2], x[3])
         g, dg = dmetric(bg, p)                    # dg[a,b,c] = ∂_c g_ab
         Hup = harmonic ? zero(SVector{4,T}) : gauge_source(bg, p)
@@ -398,7 +400,7 @@ end
     end
 end
 
-@testset "The pointwise algebra runs as a kernel on CPU(): T=$T" for T in
+@tier_each float_tier(T) @testset "The pointwise algebra runs as a kernel on CPU(): T=$T" for T in
                                                                     (Float64,
                                                                      Float32)
     # Guards the requirement under which every one of these functions is
@@ -458,7 +460,8 @@ end
     @test eltype(out) === T
 end
 
-@testset "The pointwise algebra allocates nothing: T=$T" for T in (Float64, Float32)
+@tier_each float_tier(T) @testset "The pointwise algebra allocates nothing: T=$T" for T in
+    (Float64, Float32)
     # Guards the property that makes the functions above kernel-safe in the
     # first place. A single heap allocation inside the right-hand side is
     # roughly the whole evaluation on a GPU and is not even expressible

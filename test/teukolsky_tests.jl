@@ -30,7 +30,7 @@ using TreeGeneralizedHarmonic: teukolsky_abc_closed, teukolsky_abc_series
     # linear in `a`, so the first-order statement is exact: `h̃` is transverse,
     # traceless and solves the flat wave equation, `□h̃ = 0`, to roundoff of its
     # second derivatives — through `SpacetimeMetrics`' `ddmetric`.
-    @testset "h is a linearised vacuum solution: □h = 0, ∂_i h_ij = 0" begin
+    @tier :gate @testset "h is a linearised vacuum solution: □h = 0, ∂_i h_ij = 0" begin
         m = TeukolskyWave(T; amplitude=1, width=1)
         for x in points
             _, dg, ddg = ddmetric(m, x)
@@ -50,7 +50,7 @@ using TreeGeneralizedHarmonic: teukolsky_abc_closed, teukolsky_abc_series
     # `10⁻³` and `10⁻⁴`, where an error of order `a` would give ten. It costs
     # about 70 s of compilation, and the linearised testset above makes the
     # same claim exactly, so it is the full tier's.
-    @full_tier @testset "it is a vacuum solution to first order: Ricci is O(a²)" begin
+    @tier :gate @testset "it is a vacuum solution to first order: Ricci is O(a²)" begin
         for x in points
             R(a) = maximum(abs, RicciTensor(TeukolskyWave(T; amplitude=a, width=1), x))
             h(a) = maximum(abs, metric(TeukolskyWave(T; amplitude=a, width=1), x) - η)

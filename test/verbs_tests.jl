@@ -8,9 +8,9 @@
 # longer vector, is `gh_solve`'s bit for bit, and nothing the verbs do reaches
 # outside their segment.
 #
-# The star and its matter adapter are `matter_tests.jl`'s, from
-# `helpers/plummer_star.jl`, so that no metric type is compiled twice when the two
-# files share a process (its `EinsteinTensor` costs 75 s).
+# The star and its matter adapter are `helpers/plummer_star.jl`'s, as for
+# `matter_tests.jl`, so that no metric type is compiled twice when the two files
+# share a process (its `EinsteinTensor` costs 75 s).
 
 using KernelAbstractions: CPU
 using Random: Xoshiro
@@ -31,23 +31,31 @@ end
 verbs_stage_limit!(u, _, p, t) = GHV.stage_limit!(view(u, p.s[2]), p.gh, t)
 verbs_step_limit!(u, _, p, t) = GHV.step_limit!(view(u, p.s[2]), p.gh, t)
 
-@testset "A script over two sets, calling the verbs on this package's segment, is gh_solve's run" begin
-    # Guards GH-4's verbs as a script calls them: `prepare!` and `rhs!` on a
-    # segment view at an offset in a longer state vector (the scatter's source, the
-    # kernel's `du` and its SIMD stores through a pointer into the view), the
-    # matter reaching `rhs!`, and the limiters and the speed on the segment. A
-    # verb that wrote outside its segment, or a kernel that read a view's parent at
-    # the wrong offset, changes bits here; a split of `gh_rhs!` that is not its two
-    # halves changes them too.
+# Guards GH-4's verbs as a script calls them: `prepare!` and `rhs!` on a segment
+# view at an offset in a longer state vector (the scatter's source, the kernel's
+# `du` and its SIMD stores through a pointer into the view), the matter reaching
+# `rhs!`, and the limiters and the speed on the segment. A verb that wrote outside
+# its segment, or a kernel that read a view's parent at the wrong offset, changes
+# bits here; a split of `gh_rhs!` that is not its two halves changes them too.
+#
+# On the star with its matter in the gate tier, and on the gauge wave without
+# matter in the quick tier (2026-12-06): the star's `EinsteinTensor` costs 75 s to
+# compile, and everything here but the matter reaching `rhs!` is the same claim
+# without it.
+@tier_each (star ? :gate : :quick) @testset "A script over two sets, calling the verbs on this package's segment, is gh_solve's run: $(star ? "a star with its matter" : "the gauge wave")" for
+    star in (false, true)
+
     T = Float64
     q = 4
     IRK = GHV.IRK
-    case = star_case(T; λ=T(3 // 10), ε_KO=T(1 // 2))
+    case = star ? star_case(T; λ=T(3 // 10), ε_KO=T(1 // 2)) :
+           gauge_wave_case(T; A=T(1 // 20), d=one(T), ε_KO=T(1 // 2), γ0=one(T),
+                           γ2=T(-1 // 2))
     forest = gh_forest(T, case; N=8, roots=2)
     fs = FieldSet{T}(forest, 20; G=q ÷ 2 + 1, centering=vertexcentered(3))
     ops = Operators(prolongation=q + 2, restriction=q + 2)
     gh = GHProblem(fs, GhostSchedule(fs, ops), case; q=q)
-    matter = SampledMatter(T, forest, case.background)
+    matter = star ? SampledMatter(T, forest, case.background) : nothing
 
     other = FieldSet{T}(forest, 3; G=1, centering=cellcentered(3))
     sets = (other, GHV.evolved_sets(gh)...)

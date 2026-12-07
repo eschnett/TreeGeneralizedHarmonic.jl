@@ -161,7 +161,7 @@ const TGHh = TreeGeneralizedHarmonic
     # the single-hole kernel of the nearer hole, the same case, the same state,
     # on every owned point of the two-hole mesh, on SIMD lanes and without.
     # Measured 2026-10-26: bit for bit.
-    @testset "the composite right-hand side is the nearer hole's single-hole kernel" begin
+    @tier :gate @testset "the composite right-hand side is the nearer hole's single-hole kernel" begin
         U = FieldSet{T}(pair_forest, 20; G=q ÷ 2 + 1, centering=vertexcentered(3))
         geom = with_ρ_max(holes_interior(pair, seed_tracks(pair, 0), zero(T)), T(4))
         fill_exact!(U, pair, zero(T); interior=geom)
@@ -214,7 +214,9 @@ const TGHh = TreeGeneralizedHarmonic
     # it bit for bit — the state after two chunks and every record row — on the
     # suite's static fixture with its sampled source and on step B2's moving
     # quadrant hole with the algebraic one.
-    @full_tier @testset "one hole is the case it was, bit for bit" begin
+    # The full tier's (2026-12-06): 456 s bounds-checked on the gate's node,
+    # over the gate's ten minutes for its file (`CODE.md`, "The suite's tiers").
+    @tier :full @testset "one hole is the case it was, bit for bit" begin
         function as_holes(c)
             spec = HoleSpec(T; mass=1, spin=(0, 0, 0), center=c.center.c0,
                             velocity=c.center.v, interior=c.interior)
@@ -259,7 +261,7 @@ const TGHh = TreeGeneralizedHarmonic
     # attempt at every row, each a recorded failure at `d = 8`, and its state
     # through the restarts — the records compared without the attempts' wall
     # times.
-    @full_tier @testset "a pair evolves, finds both holes and restarts bit for bit" begin
+    @tier :gate @testset "a pair evolves, finds both holes and restarts bit for bit" begin
         pre = joinpath(mktempdir(), "pair")
         common = (q=q, ops=ops, t_end=T(2 // 10), checkpoint_sync_to_disk=false,
                   common_horizon=CommonHorizon(T; d_c=10, N=12))

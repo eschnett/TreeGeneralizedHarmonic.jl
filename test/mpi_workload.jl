@@ -13,6 +13,13 @@
 # all. Each group's first rank writes the group's lines to `OUTDIR/n<k>.txt`
 # (`n0.txt` being the serial run), and `mpi_tests.jl` compares the four files.
 #
+# With a second argument `quick` (added 2026-12-06, for the quick tier) it runs
+# at two ranks and only the gauge wave's two cases — an empty rank, the
+# reductions, the noise per block, the periodic exchange and the integrator over
+# a distributed forest — over both ranks, then over rank 0 alone while rank 1
+# runs them serially: `n0.txt` to `n2.txt`. With `gate` it runs every case but
+# the two holes, which only the full tier's `full` (the default) runs.
+#
 # Two kinds of line. A line that does not start with `~` is a claim of
 # **bit-identity**: the state vector gathered in curve order, the leaves,
 # every step, chunk and regrid count, every speed and every maximum, the
@@ -130,7 +137,8 @@ three-rank group's, which the others restart from.
   fit on rank 0, the other ranks serving its fills and interpolations, a
   regrid that moves data between ranks, and the geometry rebuilt on the new
   mesh.
-- **Two holes** (added in step B3): both finds and both tracks on rank 0.
+- **Two holes** (added in step B3): both finds and both tracks on rank 0; in
+  the `full` part only.
 - **The static hole with checkpoints**, uninterrupted, and restarted from the
   three-rank group's checkpoint at chunk 2.
 - **A wall-time stop**, decided from each rank's own clock and agreed.
@@ -138,7 +146,7 @@ three-rank group's, which the others restart from.
   files, and only the newest index and its own parts left behind.
 - **A refusal on some ranks only**, which must be a refusal on all.
 """
-function mpi_cases(comm, dir, from)
+function mpi_cases(comm, dir, from; mode=:full)
     T = Float64
     lines = String[]
     rank = TreeAMR.commrank(TreeAMR.communicator(comm))
@@ -155,6 +163,8 @@ function mpi_cases(comm, dir, from)
     mpi_result(lines, "wave",
                evolve!(T, wave; forest=eight, q=Q, ops=OPS, t_end=T(1 // 10),
                        chunk=T(1 // 20), observer=mpi_watch(lines, "wave")))
+    # The quick tier's workload ends here (`mpi_tests.jl`).
+    mode === :quick && return lines
 
     adaptive = adaptive_hole_fixture(T)
     mpi_result(lines, "adapt",
@@ -179,7 +189,17 @@ function mpi_cases(comm, dir, from)
     # Two holes (added in step B3): `holes_tests.jl`'s pair, one chunk — the
     # re-seeding finds on the data, both holes' finds and tracks on rank 0, the
     # composite's masks in the finder's guard and in every fold, and the rows per
-    # hole, which are rank 0's bits on every rank.
+    # hole, which are rank 0's bits on every rank. The full tier's only
+    # (2026-12-06): the tracked hole above is the host analysis served over the
+    # ranks, and the pair is that analysis twice, at a compilation of its own.
+    mode === :full && mpi_pair!(lines, comm)
+
+    mpi_hole_cases!(lines, comm, dir, from, rank)
+    return lines
+end
+
+function mpi_pair!(lines, comm)
+    T = Float64
     pair_holes = head_on_holes(T; d=8, masses=(1, 1),
                                interior=TrackedSpec(T; r_0=T(3 // 5), r_1=T(7 // 5),
                                                     margin=4))
@@ -190,7 +210,11 @@ function mpi_cases(comm, dir, from)
                                                     radii=(T(4), T(3), T(8 // 5)),
                                                     comm=comm),
                        q=Q, ops=OPS, t_end=T(1 // 10), observer=mpi_watch(lines, "pair")))
+    return lines
+end
 
+function mpi_hole_cases!(lines, comm, dir, from, rank)
+    T = Float64
     # The checkpointed static hole, uninterrupted. Every chunk is written,
     # none deleted, so that the other groups find chunk 2's file in `from`;
     # one I/O process per rank, so that the three-rank group's checkpoint is
@@ -265,26 +289,39 @@ function write_lines(path, lines)
     return nothing
 end
 
-function mpi_main(out)
+function mpi_main(out, mode)
     MPI.Init()
     world = MPI.COMM_WORLD
     rank = MPI.Comm_rank(world)
-    MPI.Comm_size(world) == 3 || error("the workload runs at three ranks")
+    size = MPI.Comm_size(world)
+    size == (mode === :quick ? 2 : 3) ||
+        error("the workload runs at three ranks, and its quick part at two")
+    mode in (:quick, :gate, :full) || error("the workload's parts are quick, gate and full")
     ckpt(n) = mkpath(joinpath(out, "ckpt$n"))
-    rank == 0 && foreach(ckpt, 0:3)
+    rank == 0 && foreach(ckpt, 0:size)
     MPI.Barrier(world)
 
-    lines = mpi_cases(world, ckpt(3), ckpt(3))
-    rank == 0 && write_lines(joinpath(out, "n3.txt"), lines)
+    lines = mpi_cases(world, ckpt(size), ckpt(size); mode)
+    rank == 0 && write_lines(joinpath(out, "n$size.txt"), lines)
 
-    # Ranks 0 and 1 together, and rank 2 alone; the three-rank group's
-    # checkpoints are complete, its collective calls having returned.
-    sub = MPI.Comm_split(world, rank < 2 ? 0 : 1, rank)
-    n = MPI.Comm_size(sub)
-    lines = mpi_cases(sub, ckpt(n), ckpt(3))
-    MPI.Comm_rank(sub) == 0 && write_lines(joinpath(out, "n$n.txt"), lines)
-    if rank == 2
-        write_lines(joinpath(out, "n0.txt"), mpi_cases(nothing, ckpt(0), ckpt(3)))
+    if size == 3
+        # Ranks 0 and 1 together, and rank 2 alone; the three-rank group's
+        # checkpoints are complete, its collective calls having returned.
+        sub = MPI.Comm_split(world, rank < 2 ? 0 : 1, rank)
+        n = MPI.Comm_size(sub)
+        lines = mpi_cases(sub, ckpt(n), ckpt(3); mode)
+        MPI.Comm_rank(sub) == 0 && write_lines(joinpath(out, "n$n.txt"), lines)
+        if rank == 2
+            write_lines(joinpath(out, "n0.txt"), mpi_cases(nothing, ckpt(0), ckpt(3); mode))
+        end
+    else
+        # Rank 0 alone, while rank 1 runs the serial cases.
+        sub = MPI.Comm_split(world, rank, rank)
+        if rank == 0
+            write_lines(joinpath(out, "n1.txt"), mpi_cases(sub, ckpt(1), ckpt(2); mode))
+        else
+            write_lines(joinpath(out, "n0.txt"), mpi_cases(nothing, ckpt(0), ckpt(2); mode))
+        end
     end
     MPI.Barrier(world)
     return nothing
@@ -292,7 +329,7 @@ end
 
 if abspath(PROGRAM_FILE) == abspath(@__FILE__)
     try
-        mpi_main(only(ARGS))
+        mpi_main(ARGS[1], length(ARGS) > 1 ? Symbol(ARGS[2]) : :full)
     catch err
         # One rank's exception would leave the others waiting in their next
         # collective: take the job down instead.

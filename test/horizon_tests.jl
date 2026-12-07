@@ -286,7 +286,7 @@ import SpacetimeMetrics as SM
     # (`CLAUDE.md`), and the horizon rows are part of them. The cadence is
     # the case's `k`, counted on the record, so `every = 2` leaves the odd
     # chunks empty rather than repeating the previous answer.
-    @full_tier @testset "the analysis record carries the horizon rows at the cadence" begin
+    @tier :gate @testset "the analysis record carries the horizon rows at the cadence" begin
         case = with_horizon(hole_fixture(T; q=q),
                             Horizon(T; every=2, N=10, r_seed=T(9 // 5)))
         out = gh_hole_run(T, case; N=8, q=q, t_end=T(1 // 5))
@@ -326,8 +326,9 @@ import SpacetimeMetrics as SM
     # one written down by hand. Nothing about the find changes — which is
     # the claim: the interpolation asks `locate_point` where a point is, so a
     # mesh of two levels chosen by `τ` is the same mesh to it as three
-    # shells chosen by a fixture.
-    @testset "the horizon is found on the mesh the indicator chose" begin
+    # shells chosen by a fixture. The gate tier's (2026-12-06): the static
+    # hole's find above is the claim's quick instance.
+    @tier :gate @testset "the horizon is found on the mesh the indicator chose" begin
         case = with_horizon(adaptive_hole_fixture(T),
                             Horizon(T; every=1, N=12))
         cyc = gh_adapt_cycle(T, case; N=8, roots=4, q=q)
@@ -352,7 +353,7 @@ import SpacetimeMetrics as SM
     # A find that throws must not end the run: the horizon is a
     # diagnostic, and what the record holds instead is the failure beside
     # the chunk it happened at (proposed in step 7).
-    @testset "a failed find is recorded rather than thrown" begin
+    @tier :gate @testset "a failed find is recorded rather than thrown" begin
         case = with_horizon(hole_fixture(T; q=q),
                             Horizon(T; every=1, N=8, r_seed=T(4 // 5)))
         out = gh_hole_run(T, case; N=8, q=q, t_end=T(1 // 10))
