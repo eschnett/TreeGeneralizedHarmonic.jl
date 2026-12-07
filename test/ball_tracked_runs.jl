@@ -35,7 +35,9 @@
 # - `gauge=dh` rolls the damped harmonic gauge on (`sigma_g`, default 1; `t0`,
 #   default 0; `sigma_r`, default 32), from the Kerr-Schild hole's algebraic
 #   source or from zero on the harmonic hole, as `test/octant_runs.jl` and
-#   `test/binary_runs.jl` do on a brick.
+#   `test/binary_runs.jl` do on a brick;
+# - `bins` (radial edges, default `1,3/2,2,5/2,3,4,5,6,7,8,10,12,16` up to `R1`)
+#   and `every_bins` (default `1/4`): `C_a` in radial bins in the live rows.
 
 using TreeGeneralizedHarmonic, TreeAMR, Printf, Serialization
 const TGH = TreeGeneralizedHarmonic
@@ -134,9 +136,60 @@ printrow(r; tag="") =
                 "  layer_h ", f(get(r, :layer_h, nothing)),
                 "  efolds ", f(get(r, :margin_efolds, nothing)))
 # with the fastest signal at the row (`λ`), which a roll-on of the gauge raises.
-live(p, t, u, r) = (printrow(r; tag="live ");
-                    println("       λ ", f(TreeGeneralizedHarmonic.max_speed(p, u, t)));
-                    flush(stdout))
+# And, every `every_bins` of `M` (added 2026-12-07), the gauge constraint `C_a` in
+# radial bins about the origin, `bins=` their edges: whether a front comes in from
+# the outer sphere. One pass of the constraint kernel with the interior's mask, as
+# the record's, and one fold over `diag` that bins each evolved point by its
+# physical radius — on a shell through the atlas, its patch the block's `tag`
+# (`test/octant_runs.jl`'s `row_fold` is the brick's version). Each bin prints the
+# largest component's point-weighted L2 and L∞.
+bin_edges = [T(rat(x)) for x in split(opt("bins", "1,3/2,2,5/2,3,4,5,6,7,8,10,12,16"), ",")]
+bin_edges = filter(x -> x ≤ R1, bin_edges)
+last(bin_edges) < R1 && push!(bin_edges, T(R1))
+every_bins = T(rat(opt("every_bins", "1/4")))
+const NB = length(bin_edges) - 1
+const NV_BIN = TGH.DIAG_MASK - TGH.DIAG_CGH + 1     # C_a (1:4), …, the mask last
+cbin(::Type{S}) where {S} = (n=TreeAMR.Sum(zero(S)), s2=ntuple(_ -> TreeAMR.Sum(zero(S)), Val(4)),
+                             mx=ntuple(_ -> TreeAMR.Max(zero(S)), Val(4)))
+@inline cbin(u) = (n=TreeAMR.Sum(u[NV_BIN]), s2=ntuple(a -> TreeAMR.Sum(u[a] * u[a]), Val(4)),
+                   mx=ntuple(a -> TreeAMR.Max(abs(u[a])), Val(4)))
+struct BinFold{L,E}
+    layout::L
+    edges::E
+end
+@inline function (f::BinFold)(acc, q)
+    x = TreeAMR.chart_map(f.layout, q.x, q.tag)
+    r = sqrt(x[1] * x[1] + x[2] * x[2] + x[3] * x[3])
+    k = sum(ntuple(i -> (f.edges[i] ≤ r) & (r < f.edges[i + 1]) ? i : 0, Val(NB)); init=0)
+    return TreeAMR.addto(acc, k, cbin(q.u))
+end
+function radial_bins(p, u, t)
+    TGH.gh_constraint!(p, u, t)
+    fo = p.U.forest
+    init = ntuple(_ -> cbin(T), Val(NB))
+    bins = mesh_fold(BinFold(p.ball.layout, Tuple(bin_edges)), TreeAMR.combine, init,
+                     p.diag; vars=TGH.DIAG_CGH:TGH.DIAG_MASK,
+                     tag=k -> Int(TreeAMR.patch(fo, k)), primaries=true)
+    return map(bins) do b
+        n = b.n.value
+        l2 = n > 0 ? maximum(a -> sqrt(b.s2[a].value / n), 1:4) : zero(T)
+        (l2=l2, linf=maximum(a -> b.mx[a].value, 1:4))
+    end
+end
+next_bins = Ref(zero(T))
+function live(p, t, u, r)
+    printrow(r; tag="live ")
+    println("       λ ", f(TreeGeneralizedHarmonic.max_speed(p, u, t)))
+    if t ≥ next_bins[] - every_bins / 1000
+        bs = radial_bins(p, u, t)
+        println("       C_a by r: ", join((@sprintf("[%g,%g) %.3e/%.3e", bin_edges[i],
+                                                     bin_edges[i + 1], bs[i].l2, bs[i].linf)
+                                           for i in 1:NB), "  "))
+        next_bins[] = t + every_bins
+    end
+    flush(stdout)
+    return nothing
+end
 ok = try
     run = evolve!(T, case; forest=deepcopy(forest), common..., observer=live)
     @printf("%.1f s, %d steps, %d regrids, %d blocks\n", time() - t0, run.nsteps,
