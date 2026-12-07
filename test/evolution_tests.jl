@@ -88,24 +88,9 @@ function host_rhs_at(fs, prob, case, q, b, idx::NTuple{3,Int},
     return ∂ₜh + Qh, ∂ₜΠ + QΠ + Δsrc
 end
 
-# The size the comparison is measured against: the terms that build `∂ₜΠ`,
-# not the number that is left of them. Half of what is compared here
-# cancels — a static background's `∂ₜΠ` is zero while `α√γγ^{ij}∂_i∂_j h`
-# is not — so a relative difference against the result would call a
-# correct answer a failure (`pointwise_backgrounds.jl` says the same
-# thing).
-function rhs_scale(fs, b, idx, q)
-    T = eltype(fs.work)
-    h = spacing(T, fs.forest, blockkey(fs, b))
-    w2 = derivative_weights(T, Val(q), Val(2))
-    s = zero(T)
-    for v in 1:20, d in 1:3
-        line = ξ -> fs.work[Base.setindex(idx, ξ, d)..., v, b]
-        s = max(s, abs(apply_stencil(w2, line, idx[d], 1)) / h^2,
-                abs(fs.work[idx..., v, b]))
-    end
-    return max(s, one(T))
-end
+# `rhs_scale`, the size the comparison is measured against, is in
+# `helpers/evolution_cases.jl`: `simd_tests.jl` and `matter_tests.jl` measure
+# against it too.
 
 # The cases this file evaluates the kernel on: one harmonic and moving,
 # one non-harmonic and static (so the `Hsrc` path runs), one with a hole

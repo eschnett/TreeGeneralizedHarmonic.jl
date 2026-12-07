@@ -39,8 +39,6 @@ using Test
 using TreeGeneralizedHarmonic
 using TreeGeneralizedHarmonic: _dg4, _sym4
 
-isdefined(@__MODULE__, :gh_backgrounds) || include("pointwise_backgrounds.jl")
-
 # A fourth-order central difference, built in `Rational` and rounded once
 # into `T` — the discipline `CODE.md` prescribes for the real stencils,
 # which arrive in step 2 and are not needed here. This one is host-side,

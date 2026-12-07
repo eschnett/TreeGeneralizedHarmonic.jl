@@ -8,14 +8,14 @@
 # longer vector, is `gh_solve`'s bit for bit, and nothing the verbs do reaches
 # outside their segment.
 #
-# The star and its matter adapter are `matter_tests.jl`'s, so that no metric type is
-# compiled twice (its `EinsteinTensor` costs 75 s).
+# The star and its matter adapter are `matter_tests.jl`'s, from
+# `helpers/plummer_star.jl`, so that no metric type is compiled twice when the two
+# files share a process (its `EinsteinTensor` costs 75 s).
 
 using KernelAbstractions: CPU
 using Random: Xoshiro
 using TreeGeneralizedHarmonic: NC, _pairindex, ceilint
 const GHV = TreeGeneralizedHarmonic
-isdefined(Main, :star_case) || include("matter_tests.jl")
 
 # The script's four callbacks, as TreeGRRMHD's step-11 sketch writes them, with a
 # stand-in for the other package: a second field set whose right-hand side is zero

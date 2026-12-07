@@ -18,9 +18,6 @@ using StaticArrays: SVector
 using LinearAlgebra: norm
 using TreeGeneralizedHarmonic: StateBounds, fitted_interior
 
-isdefined(@__MODULE__, :TEST_TIER) || include("tiers.jl")  # `@full_tier`
-isdefined(@__MODULE__, :hole_fixture) || include("evolution_cases.jl")
-
 @testset verbose = true "The common horizon (step B7)" begin
     T = Float64
     q = 2

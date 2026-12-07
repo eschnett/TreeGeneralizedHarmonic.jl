@@ -33,8 +33,6 @@ using TreeGeneralizedHarmonic: DIAG_CGH, DIAG_DRIFT, DIAG_ERR, DIAG_HAM,
                                _pairindex3, _sym4, gauge_at
 import TreeGeneralizedHarmonic: is_evolved
 
-isdefined(@__MODULE__, :gh_backgrounds) || include("pointwise_backgrounds.jl")
-
 # A mask that keeps half the box — the plumbing step 5's interior will use,
 # exercised here on something whose answer can be written down. It is
 # `isbits` and closes over one number, which is what a kernel argument has

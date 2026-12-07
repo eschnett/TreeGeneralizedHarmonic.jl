@@ -21,8 +21,6 @@ using TreeAMR
 using TreeGeneralizedHarmonic
 using KernelAbstractions: CPU
 
-isdefined(@__MODULE__, :TEST_TIER) || include("tiers.jl")  # `@full_tier`
-
 @testset verbose = true "The driver and the static hole" begin
     T = Float64
     q = 2

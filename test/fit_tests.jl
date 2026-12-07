@@ -84,8 +84,6 @@ function ansatz_along(C, L, cont, ξ)
     return f, f1, f2
 end
 
-isdefined(@__MODULE__, :TEST_TIER) || include("tiers.jl")  # `@full_tier`
-
 @testset verbose = true "The fitted target" begin
     # The fit shares 8d's real harmonics so that its evaluator is the shape's
     # recurrence; a sign or a √2 off is a target rotated by a mode, and a

@@ -337,8 +337,6 @@ end
     end
 end
 
-isdefined(@__MODULE__, :TEST_TIER) || include("tiers.jl")  # `@full_tier`
-
 @testset verbose = true "The tracked geometry on a mesh" begin
     T = Float64
     q = 2

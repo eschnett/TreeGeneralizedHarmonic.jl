@@ -22,8 +22,6 @@ import SpacetimeMetrics as SM
 
 const TGHc = TreeGeneralizedHarmonic
 
-isdefined(@__MODULE__, :TEST_TIER) || include("tiers.jl")  # `@full_tier`
-
 # A metric that is the fixture's background under another type (step S1): what
 # `initial_data` is handed when the data are solved elsewhere, here with the
 # answer known — the same numbers through another method table.

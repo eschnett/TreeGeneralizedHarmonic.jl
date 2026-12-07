@@ -1,13 +1,33 @@
-using Test
-using TreeAMR
-using TreeGeneralizedHarmonic
-
+# The suite, or the test files named as arguments, each after the helper files:
+#
+#     julia --project=test test/runtests.jl evolution_tests driver_tests
+#
+# Every test file runs on its own after the helpers (2026-12-06; TreeAMR's
+# TESTING.md): what more than one file uses is in `helpers/`, and each file
+# states its own `using`s beyond `helpers/common.jl`'s.
+#
 # The suite is expected to pass, with identical numbers, at any thread
 # count; CI runs it at one and at four. `Pkg.test` does not inherit `-t`,
 # so the thread count has to be passed explicitly — see `CLAUDE.md`.
 # The tier (added 2026-11-06): `full` by default, `quick` on GitHub CI,
 # `mpi` for CI's MPI job. See `tiers.jl`.
-include("tiers.jl")
+const TEST_HELPERS = ["helpers/common.jl", "tiers.jl", "helpers/pointwise_backgrounds.jl",
+                      "helpers/evolution_cases.jl", "helpers/plummer_star.jl"]
+foreach(f -> include(joinpath(@__DIR__, f)), TEST_HELPERS)
+
+if !isempty(ARGS)
+    names = [replace(basename(a), r"\.jl$" => "") for a in ARGS]
+    @info "Running $(join(names, ", ")) in the $TEST_TIER tier on " *
+          "$(Threads.nthreads()) thread(s)"
+    @testset verbose = true "TreeGeneralizedHarmonic.jl" begin
+        for name in names
+            t = @elapsed include(joinpath(@__DIR__, name * ".jl"))
+            @info "$name: $(round(Int, t)) s"
+        end
+    end
+    exit()
+end
+
 @info "Running the $TEST_TIER tier of the tests on $(Threads.nthreads()) thread(s)"
 
 # The MPI test's `mpiexec` job, started now where the machine has room for
@@ -39,10 +59,6 @@ else
         include("initialdata_tests.jl")
         include("evolution_tests.jl")
         include("admvars_tests.jl")     # 2026-11-05: the vertex metric for TreeGRRMHD
-        # `evolution_cases.jl` is a helper, not a test file: the two studies
-        # below are runs, and the runs are written once (TreeAMR includes
-        # `test/wave.jl` the same way).
-        include("evolution_cases.jl")
         include("convergence_tests.jl")
         include("noise_tests.jl")
         # The integrator itself (added 2026-09-26): the ownership partition, owner
@@ -55,22 +71,18 @@ else
         include("ball_tests.jl")
         include("symmetric_ball_tests.jl")  # step B4: the ball reduced by a symmetry
         include("unified_tests.jl")     # 2026-12-01: every state is unified
-        # The kernel on SIMD lanes (added 2026-10-05): after the runs' helpers, whose
-        # hole fixture it evaluates, and after `evolution_tests.jl`, whose `rhs_scale`
-        # it measures against.
+        # The kernel on SIMD lanes (added 2026-10-05).
         include("simd_tests.jl")
         # The matter term, GH-3 of the coupling contract with TreeGRRMHD (added
-        # 2026-11-09): after `evolution_cases.jl`, whose runs it builds on, and after
-        # `evolution_tests.jl`, whose `rhs_scale` its lanes test measures against.
+        # 2026-11-09).
         include("matter_tests.jl")
         # The verbs a script calls, GH-4 (added 2026-11-09): after `matter_tests.jl`,
-        # whose star and matter adapter it runs a script's integrator on.
+        # whose star and matter adapter it compiles again otherwise.
         include("verbs_tests.jl")
         # The initial state from sampled 3+1 data, GH-9 (added 2026-11-30): beside
         # the verbs, whose three-argument `initial_state!` it is compared with.
         include("initial_state_tests.jl")
-        # Step 4's four. They come after `evolution_cases.jl` because all of
-        # them are runs; `threading_tests.jl` is last because it starts a
+        # Step 4's four. `threading_tests.jl` is last because it starts a
         # subprocess, and a failure anywhere above is cheaper to read than a
         # diff of two long outputs.
         include("constraints_tests.jl")

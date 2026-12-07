@@ -27,8 +27,6 @@ using Test
 using TreeGeneralizedHarmonic
 using TreeGeneralizedHarmonic: NC, _dg4, _sym4, _η4
 
-isdefined(@__MODULE__, :gh_backgrounds) || include("pointwise_backgrounds.jl")
-
 # ---------------------------------------------------------------------------
 
 @testset "The packed component order is the one every other file assumes" begin

@@ -34,7 +34,7 @@ using TreeAMR
 using TreeGeneralizedHarmonic
 using Random: Xoshiro
 
-include(joinpath(@__DIR__, "evolution_cases.jl"))
+include(joinpath(@__DIR__, "helpers", "evolution_cases.jl"))
 
 const TGHm = TreeGeneralizedHarmonic
 

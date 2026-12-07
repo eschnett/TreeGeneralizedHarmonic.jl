@@ -33,8 +33,6 @@ import SpacetimeMetrics as SM
 
 const TGHb = TreeGeneralizedHarmonic
 
-isdefined(@__MODULE__, :TEST_TIER) || include("tiers.jl")  # `@full_tier`
-
 @testset verbose = true "A boosted Kerr-Schild hole on the quadrant" begin
     T = Float64
     v, x0 = 1 // 5, -4

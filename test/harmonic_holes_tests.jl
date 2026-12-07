@@ -21,8 +21,6 @@ import SpacetimeMetrics as SM
 
 const TGHH = TreeGeneralizedHarmonic
 
-isdefined(@__MODULE__, :TEST_TIER) || include("tiers.jl")  # `@full_tier`
-
 # `C_a = H_a + Γ_a` at `H = 0` from a state's `h`, `Π` and the analytic `∂_i h`:
 # `∂_t h` from the first evolution equation, `Γ_a = g^{bc} ∂_b g_ac − ½ g^{bc}
 # ∂_a g_bc`.

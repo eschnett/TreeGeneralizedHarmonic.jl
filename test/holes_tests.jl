@@ -21,8 +21,6 @@ import SpacetimeMetrics as SM
 
 const TGHh = TreeGeneralizedHarmonic
 
-isdefined(@__MODULE__, :TEST_TIER) || include("tiers.jl")  # `@full_tier`
-
 @testset verbose = true "Several holes in one case (step B3)" begin
     T = Float64
     q = 2

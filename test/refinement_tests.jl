@@ -27,8 +27,6 @@ using TreeGeneralizedHarmonic: DIAG_TAU, NDIAG
 using KernelAbstractions: CPU
 using StaticArrays: SVector
 
-isdefined(@__MODULE__, :TEST_TIER) || include("tiers.jl")  # `@full_tier`
-
 @testset verbose = true "The refinement indicator" begin
     T = Float64
     q = 2

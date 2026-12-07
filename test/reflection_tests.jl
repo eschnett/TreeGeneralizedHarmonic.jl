@@ -16,8 +16,6 @@ using TreeGeneralizedHarmonic
 using Random: Xoshiro
 import SpacetimeMetrics as SM
 
-isdefined(@__MODULE__, :TEST_TIER) || include("tiers.jl")  # `@full_tier`
-
 @testset verbose = true "Reflecting faces" begin
     T = Float64
     q = 4

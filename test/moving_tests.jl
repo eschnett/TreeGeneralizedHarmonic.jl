@@ -24,8 +24,6 @@ import SpacetimeMetrics as SM
 
 const TGHm = TreeGeneralizedHarmonic
 
-isdefined(@__MODULE__, :TEST_TIER) || include("tiers.jl")  # `@full_tier`
-
 @testset verbose = true "The moving hole (step 8)" begin
     T = Float64
     q = 2

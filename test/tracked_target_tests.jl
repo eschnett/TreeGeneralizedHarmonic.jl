@@ -20,8 +20,6 @@ using TreeAMR
 using TreeGeneralizedHarmonic
 using StaticArrays: SVector
 
-isdefined(@__MODULE__, :TEST_TIER) || include("tiers.jl")  # `@full_tier`
-
 @testset verbose = true "The tracked analytic target (step B2)" begin
     T = Float64
     q = 2

@@ -23,9 +23,6 @@ using LinearAlgebra: Diagonal, I, Symmetric, eigvals, normalize
 using StaticArrays: SMatrix, SVector
 import SpacetimeMetrics as SM
 
-isdefined(@__MODULE__, :gh_backgrounds) || include("pointwise_backgrounds.jl")
-isdefined(@__MODULE__, :hole_fixture) || include("evolution_cases.jl")
-
 # A synthetic state from its ADM parts: the spectrum of `γ` in a fixed,
 # generic rotation (so that no eigenvector is a coordinate axis and every
 # component of `γ` is nonzero), the lowered shift `β_i = h_ti`, `h_tt`, and
@@ -272,8 +269,6 @@ end
         end
     end
 end
-
-isdefined(@__MODULE__, :TEST_TIER) || include("tiers.jl")  # `@full_tier`
 
 @testset verbose = true "The range projection on a mesh" begin
     T = Float64

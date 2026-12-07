@@ -579,7 +579,6 @@ end
 # The interior as the kernel sees it: one right-hand-side evaluation, and
 # the two claims that can only be made on a mesh — that `(INTERIOR)` is
 # the term `CODE.md` writes, and that `F` is not evaluated in the core.
-isdefined(@__MODULE__, :TEST_TIER) || include("tiers.jl")  # `@full_tier`
 
 @testset verbose = true "The (INTERIOR) term on a mesh" begin
     T = Float64

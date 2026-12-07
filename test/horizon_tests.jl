@@ -26,8 +26,6 @@ using KernelAbstractions: CPU
 using StaticArrays: SVector
 import SpacetimeMetrics as SM
 
-isdefined(@__MODULE__, :TEST_TIER) || include("tiers.jl")  # `@full_tier`
-
 @testset verbose = true "The horizon" begin
     T = Float64
     q = 2
