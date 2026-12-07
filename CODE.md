@@ -6114,7 +6114,7 @@ takes the rest:
 and the MPI workload's pair. The gate alone would not fit its ten minutes
 with them.
 
-**Measured** (2026-12-06):
+**Measured** (2026-12-06 and 07):
 
 - **The quick tier, locally.** `Pkg.test()` on three cores, on the
   development machine (an Apple M-series loaded 6–7 by other work), took
@@ -6125,10 +6125,19 @@ with them.
   measured. The heaviest
   plain file is `pointwise_tests.jl`, 56 s, of which 22 s is the one
   second-derivative claim's nested dual pass.
+- **The quick tier on GitHub** (pull request #47, Linux runners of four
+  vCPUs on a budget of three cores): the two plain shares took 5m54 and 7m17
+  a job, the runner's totals 235 s (groups of 227–233 s) and 279 s (groups of
+  203–276 s); the spawning files' job 5m31, its total 181 s, of which the MPI
+  comparison at two ranks is 128 s. The rest of each job, about two minutes,
+  is installing and precompiling. All three are under the ten minutes, and
+  the second share is the one to watch.
 - **The gate on one Trillium node** (EPYC 9655, 192 cores, the three runs
-  side by side, each process one file): bounds-checked at one thread 508 s,
-  four threads 426 s, the MPI comparison 397 s, 8m45 for the job. The
-  heaviest file sets each run's time: `holes_tests.jl`, 500 s and 419 s.
+  side by side, each process one file), on the commit that introduced it:
+  bounds-checked at one thread 465 s, four threads 388 s, the MPI comparison
+  373 s, 8m03 for the job. The heaviest file sets each run's time:
+  `holes_tests.jl` at one thread (457 s), `harmonic_holes_tests.jl` at four
+  (381 s).
 - **The full tier on one Trillium node**, bounds-checked at one thread and
   at four threads side by side: 19m46 for the job. The slowest file is
   `harmonic_holes_tests.jl`, 1169 s and 728 s, so `jobs/full.toml`'s two

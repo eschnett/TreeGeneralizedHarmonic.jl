@@ -3966,6 +3966,10 @@ file setting its time:
 | 1 | 1024 s | 780 s | 595 s | — |
 | 2 | 608 s | 442 s | 365 s | ten testsets to the full tier; the MPI comparison only in its own run, the pair in the full tier |
 | 3 | 508 s | 426 s | 397 s | the fitted harmonic pair's chain to the full tier (that testset alone was 572 s in trial 2) |
+| 90224bc | 465 s | 388 s | 373 s | the gate on the commit itself (2026-12-07, its status posted) |
+
+**GitHub's first quick-tier run** (pull request #47, 2026-12-07) took 5m54,
+7m17 and 5m31 for its three jobs, the workflow 7m21.
 
 **The cluster scripts** `ci/full-suite.sh`, `ci/full-suite-symmetry.sh` and
 `ci/suite-summary.awk` were removed: the gate replaces them (`CODE.md`
