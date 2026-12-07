@@ -4,7 +4,7 @@
 # `CODE.md`, "The interior" — "The fitted target" — and
 # `PLAN.md`'s step 8e-i. Everything here is host-side and against analytic
 # data, except the last claim, which fits the state the suite's one tracked
-# run ends in (`tracked_fixture_run`, in `evolution_cases.jl`, shared with
+# run ends in (`tracked_fixture_run`, in `helpers/evolution_cases.jl`, shared with
 # `tracking_tests.jl` so that the suite pays for the run once). No
 # right-hand side is evaluated: the kernel and the `:fitted` variant are
 # step 8e-ii's.
@@ -84,16 +84,13 @@ function ansatz_along(C, L, cont, ξ)
     return f, f1, f2
 end
 
-isdefined(@__MODULE__, :TEST_TIER) || include("tiers.jl")  # `@full_tier`
-
 @testset verbose = true "The fitted target" begin
     # The fit shares 8d's real harmonics so that its evaluator is the shape's
     # recurrence; a sign or a √2 off is a target rotated by a mode, and a
     # least squares that does not invert its own model is a target that is
     # not the fit it reports. Both at `Float64` and at `Float32`.
-    @testset "the fit's harmonics are 8d's, and its least squares inverts them ($T)" for T in
-                                                                                        (Float64,
-                                                                                         Float32)
+    @tier_each float_tier(T) @testset "the fit's harmonics are 8d's, and its least squares inverts them ($T)" for T in
+        (Float64, Float32)
         rng = MersenneTwister(20260923)
         tol = 32 * eps(T)
         # Solid harmonics at unit vectors are `shape_series`'s harmonics, and
@@ -466,9 +463,8 @@ isdefined(@__MODULE__, :TEST_TIER) || include("tiers.jl")  # `@full_tier`
     # center the fit is a metric; without the shift's constant term
     # (`shift_constant = false`) its shift vanishes there exactly, and with
     # it — the default — to roundoff on a static hole.
-    @testset "the evaluator is the model, and the center is a metric ($T)" for T in
-                                                                                         (Float64,
-                                                                                          Float32)
+    @tier_each float_tier(T) @testset "the evaluator is the model, and the center is a metric ($T)" for T in
+        (Float64, Float32)
         case = fitted_fixture(T)
         forest = hole_fixture_forest(T, case; N=8)
         geom = fitted_interior(case.interior, seed_track(case, 0), forest, 2;
@@ -527,7 +523,7 @@ isdefined(@__MODULE__, :TEST_TIER) || include("tiers.jl")  # `@full_tier`
     # toward; if it differed from the analytic fit by more than the state
     # differs from the analytic solution, the fit would be adding an error
     # of its own.
-    @full_tier @testset "the evolved state's fit is the analytic fit, to the run's error" begin
+    @tier :gate @testset "the evolved state's fit is the analytic fit, to the run's error" begin
         T = Float64
         (; case, q, out) = tracked_fixture_run()
         p = out.problem
@@ -674,7 +670,7 @@ end
 
 # --- the kernel half (step 8e-ii) --------------------------------------------------
 
-@full_tier @testset verbose = true "The fitted variant" begin
+@tier :gate @testset verbose = true "The fitted variant" begin
     T = Float64
     q = 2
     G = q ÷ 2 + 1
@@ -855,7 +851,9 @@ end
     # the wrong chunk or onto a stale cache would show in the variant rows or
     # in the error. The mesh cycle of a `:fitted` case converges and runs
     # (amended in step 8: it flags on the fitted data, `moving_tests.jl`).
-    @testset "the snapshot, the hand-over and the mesh cycle (step 8f)" begin
+    # The full tier's (2026-12-06): 164 s bounds-checked on the gate's node,
+    # over the gate's ten minutes for its file (`CODE.md`, "The suite's tiers").
+    @tier :full @testset "the snapshot, the hand-over and the mesh cycle (step 8f)" begin
         cf = fitted_fixture(T; variant=:fitted)
         forest = hole_fixture_forest(T, cf; N=8)
         tr = seed_track(cf, 0)

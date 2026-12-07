@@ -68,7 +68,7 @@ unified_hole_outside(::Type{T}) where {T} =
 
     # Guards the reflecting faces: an odd variable on a mirror plane is zero
     # after the unify's parity projection, and stays so.
-    @testset "an octant stays unified" begin
+    @tier :gate @testset "an octant stays unified" begin
         bg = TeukolskyWave(T; amplitude=1e-3, width=2)
         case = GHCase(T, bg; box=ntuple(_ -> (zero(T), T(2)), 3),
                       periodic=(false, false, false),
@@ -91,7 +91,7 @@ unified_hole_outside(::Type{T}) where {T} =
     # there follows the data — exactly, for a frozen sphere — instead of the
     # scheme's own `du`, which drifted from the hook while the fill overwrote it
     # only in the working array.
-    @testset "the ball stays unified, and its sphere follows the hook (frozen = $frozen)" for frozen in (true, false)
+    @tier :gate @testset "the ball stays unified, and its sphere follows the hook (frozen = $frozen)" for frozen in (true, false)
         layout = TMP_U.ThirteenPatchBall{T}(1, 5 // 2, 4, (2, 1, 1))
         case = ball_case(T, unified_hole_outside(T); layout=layout, ε_KO=T(1 // 2),
                          γ0=one(T), γ2=zero(T))
@@ -119,7 +119,7 @@ unified_hole_outside(::Type{T}) where {T} =
 
     # Guards the reduced ball's turns (TreeAMR's M21), which a unify carries out
     # as a fill does.
-    @testset "the reduced ball stays unified: $s" for s in (:half, :quarter)
+    @tier :gate @testset "the reduced ball stays unified: $s" for s in (:half, :quarter)
         layout = TMP_U.ThirteenPatchBall(1, 5 // 2, 4, (2, 1, 1); symmetry=s)
         bg = TeukolskyWave(T; amplitude=1e-3, width=2)
         case = ball_case(T, bg; layout=layout, ε_KO=T(1 // 2), γ0=one(T), γ2=zero(T))
@@ -130,13 +130,14 @@ unified_hole_outside(::Type{T}) where {T} =
         @test all(ok)
     end
 
-    # Records a TreeAMR 0.3.1 bug: on a ball reduced by a mirror, `unify!` is not
+    # Guards a TreeAMR 0.3.1 bug: on a ball reduced by a mirror, `unify!` was not
     # idempotent where the mirror plane meets a glued face — an odd variable there
-    # is halved by every call instead of zeroed (`xz` and `yz` under the `z`
-    # mirror, at rounding's size on this wave), so no state is exactly unified
-    # there. Reported to TreeAMR on 2026-12-01; this turns into an unexpected pass,
-    # which fails, once a release carries the fix.
-    @testset "the reduced ball stays unified across a mirror (TreeAMR bug)" begin
+    # was halved by every call instead of zeroed (`xz` and `yz` under the `z`
+    # mirror, at rounding's size on this wave), so no state was exactly unified
+    # there. Reported to TreeAMR on 2026-12-01 and fixed in its 0.3.3 (88b09df);
+    # a `@test_broken` until 2026-12-06, when the tests came to require TreeAMR
+    # 0.3.4 for its shared test code.
+    @tier :gate @testset "the reduced ball stays unified across a mirror" begin
         layout = TMP_U.ThirteenPatchBall(1, 5 // 2, 4, (2, 1, 1); symmetry=:half_bitant)
         bg = TeukolskyWave(T; amplitude=1e-3, width=2)
         case = ball_case(T, bg; layout=layout, ε_KO=T(1 // 2), γ0=one(T), γ2=zero(T))
@@ -144,6 +145,6 @@ unified_hole_outside(::Type{T}) where {T} =
         u = statevector(p.U)
         D.initial_state!(u, p, T(3 // 10))
         ok, _ = unified_steps(p, u, D.gh_dt(p, u; cfl=T(1 // 4)), 4; t0=T(3 // 10))
-        @test_broken all(ok)
+        @test all(ok)
     end
 end

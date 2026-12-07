@@ -74,7 +74,7 @@ using KernelAbstractions: CPU
 using StaticArrays: SMatrix, SVector
 import SpacetimeMetrics as SM
 
-include(joinpath(@__DIR__, "evolution_cases.jl"))
+include(joinpath(@__DIR__, "helpers", "evolution_cases.jl"))
 
 const T = Float64
 

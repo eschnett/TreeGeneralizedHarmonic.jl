@@ -26,7 +26,7 @@ import AbstractSphericalHarmonics as ASH
 import SpacetimeMetrics as SM
 
 # The tracked case, `fitted_fixture`, and its one `3/20 M` run,
-# `tracked_fixture_run`, are in `evolution_cases.jl` (moved there in step
+# `tracked_fixture_run`, are in `helpers/evolution_cases.jl` (moved there in step
 # 8e, whose fit reads the same geometry and the same run).
 
 # Random real coefficients in the canonical complex layout: `c_l0` real and
@@ -337,8 +337,6 @@ end
     end
 end
 
-isdefined(@__MODULE__, :TEST_TIER) || include("tiers.jl")  # `@full_tier`
-
 @testset verbose = true "The tracked geometry on a mesh" begin
     T = Float64
     q = 2
@@ -357,7 +355,7 @@ isdefined(@__MODULE__, :TEST_TIER) || include("tiers.jl")  # `@full_tier`
     # is the claim every comparison of the two geometries rests on: if it
     # were a tolerance, a difference between a tracked run and an analytic
     # one could be the arithmetic and not the geometry.
-    @full_tier @testset "a fitted sphere is step 5's layer, bit for bit" begin
+    @tier :gate @testset "a fitted sphere is step 5's layer, bit for bit" begin
         @testset "a fitted sphere is step 5's layer, bit for bit (:$variant)" for variant in
                                                                                    (:damped,
                                                                                     :frozen,
@@ -510,7 +508,7 @@ isdefined(@__MODULE__, :TEST_TIER) || include("tiers.jl")  # `@full_tier`
     end
 end
 
-@full_tier @testset verbose = true "The tracked hole" begin
+@tier :gate @testset verbose = true "The tracked hole" begin
     T = Float64
     q = 2
     G = q ÷ 2 + 1

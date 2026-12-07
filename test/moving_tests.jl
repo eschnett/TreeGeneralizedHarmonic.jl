@@ -24,8 +24,6 @@ import SpacetimeMetrics as SM
 
 const TGHm = TreeGeneralizedHarmonic
 
-isdefined(@__MODULE__, :TEST_TIER) || include("tiers.jl")  # `@full_tier`
-
 @testset verbose = true "The moving hole (step 8)" begin
     T = Float64
     q = 2
@@ -125,7 +123,7 @@ isdefined(@__MODULE__, :TEST_TIER) || include("tiers.jl")  # `@full_tier`
     # track included. A fit at rest must fill the cache it filled before, and
     # the kernel with the rate must be the kernel without it where the rate
     # is zero.
-    @full_tier @testset "the cache's slope is the moving fit's rate at a point" begin
+    @tier :gate @testset "the cache's slope is the moving fit's rate at a point" begin
         cf = fitted_fixture(T; variant=:fitted)
         forest = hole_fixture_forest(T, cf; N=8)
         tr = seed_track(cf, 0)
@@ -242,7 +240,7 @@ isdefined(@__MODULE__, :TEST_TIER) || include("tiers.jl")  # `@full_tier`
     # which x86-64 under coverage fuses differently — amended 2026-09-27), the
     # fit inside it, with the floor holding the layer at the level its geometry was built
     # at.
-    @full_tier @testset "a :fitted case's cycle flags on its own data, on G5's chart" begin
+    @tier :gate @testset "a :fitted case's cycle flags on its own data, on G5's chart" begin
         spec = FittedSpec(T; variant=:fitted, margin=4, lmax_shape=12)
         # The box of step 8f's refusal test, half-width 5/4 around a horizon
         # whose equator is at 1: too small for a ceiling (the floor's shell
@@ -302,7 +300,7 @@ isdefined(@__MODULE__, :TEST_TIER) || include("tiers.jl")  # `@full_tier`
     # on, the cycle on the fitted data and the cycle on the analytic layer's
     # data choose the same mesh — only the one point of Löhner's stencil
     # that reaches inside reads the fit.
-    @testset "on the adaptive fixture it chooses the analytic cycle's mesh" begin
+    @tier :gate @testset "on the adaptive fixture it chooses the analytic cycle's mesh" begin
         ca = adaptive_hole_fixture(T; interior=FittedSpec(T; variant=:fitted,
                                                           margin=4, n_L=6),
                                    r_0=nothing, r_1=nothing,

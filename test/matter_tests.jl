@@ -19,16 +19,8 @@ using LinearAlgebra: dot
 using StaticArrays: SMatrix, SVector
 import SpacetimeMetrics
 
-# The star (`PlummerStar`) and its matter (`SampledMatter`) are `plummer_star.jl`'s.
-isdefined(Main, :PlummerStar) || include("plummer_star.jl")
-
-# The suite's star: `M = 1/10`, `R = 1`, in a box of `±2R`, at `γ0 = 1`. That is
-# `1/(10M)`, or `γ0 R = 1`, below the onset of a growing mode at `γ0 R ≈ 5–10`
-# (`CODE.md`, "Gauge and constraint damping"): flat to `500 M`.
-
-star_case(::Type{T}; λ, ε_KO=zero(T)) where {T} =
-    GHCase(T, PlummerStar{T}(1 // 10, 1, λ); box=ntuple(_ -> (T(-2), T(2)), 3),
-           periodic=(false, false, false), ε_KO=ε_KO, γ0=one(T), γ2=zero(T))
+# The star (`PlummerStar`), its matter (`SampledMatter`) and the suite's case of
+# it (`star_case`) are `helpers/plummer_star.jl`'s.
 
 # --- the runs -------------------------------------------------------------------
 

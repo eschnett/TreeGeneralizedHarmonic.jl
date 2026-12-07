@@ -34,7 +34,8 @@ using SpacetimeMetrics: Minkowski
 # the chain rule — and those cost a whole order, not a tenth of one.
 rate_floor(q) = q - 1 // 4
 
-@testset "The gauge wave converges at order q: q=$q" for q in (2, 4, 6)
+@tier_each (q == 4 ? :quick : :gate) @testset "The gauge wave converges at order q: q=$q" for q in
+    (2, 4, 6)
     # Guards the scheme's order, which is the one claim that would survive
     # every unit test in this package being wrong in the same direction at
     # once. The gauge wave is flat spacetime in an oscillating chart, so
