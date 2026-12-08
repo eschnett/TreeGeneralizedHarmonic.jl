@@ -9039,6 +9039,27 @@ the cube:
   in `z` carrying each hole onto the other; a pair in circular motion in `z = 0`
   is the half turn's and not the octant's, whose mirror in `x` reverses one
   hole's motion.
+- **An image hole is not found** (built 2026-12-08, `hole_images`): where a
+  generator carries hole `A` onto hole `B`, `B`'s track, horizon offset and row
+  are `A`'s carried by it (`image_track`, `image_row`): positions, velocities,
+  the prediction lines and the history by `R`, the shape's real coefficients by
+  their signs under `R` (`image_shape`: the mirror in `z` by `(−1)^{l+m}`, the half
+  turn by `(−1)^m`, the mirror in `y` the sine part, the mirror in `x` the cosine
+  part by `(−1)^m` and the sine part by `(−1)^{m+1}`), the spin axis as an axial
+  vector. So the two holes are each other's image to the bit, as the full ball's
+  data are. Hole `A`'s finds read the state through the atlas, which folds a point
+  outside the reduced ball onto its image; an image hole's layer spacing is read
+  at its center folded into the reduced ball (`fold_center`), and a hole's
+  interior is checked against the full ball's cube.
+- **Measured** (`test/symmetric_ball_tests.jl`, full tier; the ball
+  `(5, 10, 12)` of roots `(10, 1, 1)` at `N = 8`, uniform, `h = 1/8`, two unit
+  Kerr-Schild holes with the brick suite's tracked layer, `q = 2`, one chunk of
+  `M/20`): the head-on pair along `z` on the octant and a pair in circular motion
+  in `z = 0` (`v = 1/5` at `±3`) on the half turn's bitant are the full ball's
+  restriction — the hole's finds to `10⁻¹⁰` in `M_irr` and `10⁻¹²` in its track,
+  the state outside `r_1` to `7·10⁻¹⁵` (octant) and `4.9·10⁻¹³` (half turn), and
+  inside the layers to `2.2·10⁻¹⁰` and `5.0·10⁻¹⁰`, the moving targets' rate
+  amplifying roundoff as on the quadrant ("Compare on uniform meshes only").
 - **A binary's sphere is frozen** at its data at `t = 0` (`frozen_sphere`), as a
   brick's faces are: a superposition has nothing to say at a later time. A pair
   whose data take `Π` from `C_a = 0` (`momentum = :gauge`) is refused on the

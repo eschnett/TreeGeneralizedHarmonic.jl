@@ -3,7 +3,9 @@
 # turns about `z` as glue entries. `CODE.md`, "The ball reduced by a symmetry".
 
 using SpacetimeMetrics: Minkowski
+using StaticArrays: SVector
 const TMP_B4 = TreeGeneralizedHarmonic.TreeMultiPatch
+isdefined(@__MODULE__, :TEST_TIER) || include("tiers.jl")  # `@full_tier`
 
 # The seven reductions, and the rule for ties between shells their full ball
 # needs: a quarter turn keeps only `:turn`, every other symmetry `:mirror`
@@ -45,6 +47,44 @@ function b4_difference(pr, ur, pf, uf, match)
     ar, af = statearray(ur, pr.U), statearray(uf, pf.U)
     return maximum(b -> maximum(abs, ar[:, :, :, :, b] .- af[:, :, :, :, match[b]]),
                    1:nblocks(pr.U))
+end
+
+# A pair on a reduced ball against the same pair on the full ball (step B4's
+# part 2): the ball `(5, 10, 12)` of roots `(10, 1, 1)` at `N = 8`, uniform, the
+# cube at `h = 1/8` — the brick suite's pair resolution at `q = 2` — two unit
+# Kerr-Schild holes with that suite's tracked layer, one chunk of `M/20`. Returns
+# both runs, the largest difference of the reduced state from the full ball's
+# restriction at every point of the reduced ball outside `r_1` of both holes and
+# inside it, and the image map.
+function b4_pair_against_full(symmetry, holes)
+    T = Float64
+    q = 2
+    pair = binary_case(T; holes=holes, halfwidth=12, chunk=T(1 // 20),
+                       horizon=Horizon(T; every=1, N=12, spin=false), symmetry=symmetry)
+    ops = Operators(prolongation=q + 2, restriction=q + 2, glue=q + 2)
+    full = TMP_B4.ThirteenPatchBall(5, 10, 12, (10, 1, 1))
+    red = TMP_B4.ThirteenPatchBall(5, 10, 12, (10, 1, 1); symmetry=symmetry)
+    run(lay) = evolve!(T, pair; forest=TMP_B4.layout_forest(T, lay; N=8), layout=lay,
+                       q=q, ops=ops, t_end=T(1 // 20))
+    rr, rf = run(red), run(full)
+    mk(l) = ball_problem(T, ball_case(T, Minkowski(); layout=l, ε_KO=T(1 // 2),
+                                      γ0=one(T), γ2=zero(T)), l; N=8, q=q)
+    pr, pf = mk(red), mk(full)
+    match = b4_matching_blocks(pr, pf)
+    ar, af = statearray(rr.u, pr.U), statearray(rf.u, pf.U)
+    o = TreeGeneralizedHarmonic.state_positions(pr.U, red, TreeGeneralizedHarmonic.CPU())
+    G = pr.U.G
+    n = size(ar, 1) - 2G[1]
+    out = inside = 0.0
+    for b in 1:nblocks(pr.U), k in 1:n, j in 1:n, i in 1:n
+        x = TreeGeneralizedHarmonic.point_position(o[1], o[2], b, (i - 1, j - 1, k - 1))
+        r = minimum(h -> sqrt(sum(abs2, SVector{3}(x) - h.center)), holes)
+        d = maximum(abs, view(ar, i + G[1], j + G[2], k + G[3], :, b) .-
+                         view(af, i + G[1], j + G[2], k + G[3], :, match[b]))
+        r > 7 // 5 ? (out = max(out, d)) : (inside = max(inside, d))
+    end
+    images = TreeGeneralizedHarmonic.hole_images(pair.holes, red)
+    return (; rr, rf, out, inside, images)
 end
 
 @testset verbose = true "The ball reduced by a symmetry" begin
@@ -139,6 +179,55 @@ end
         end
         @info "The reduced balls against the full ball's restriction: the largest " *
               "difference at t = 3/10 and sixteen steps later" diffs
+    end
+
+    # Guards the holes on a reduced ball (step B4's part 2, added 2026-12-08): on
+    # uniform meshes the reduced run is the full ball's restriction — the head-on
+    # pair along `z` on the octant, whose mirror in `z` carries each hole onto the
+    # other, and a pair in circular motion in `z = 0` on the half turn's bitant.
+    # The image hole is never found: its track is its hole's image to the bit,
+    # and both holes' finds are the full ball's. Outside the layers the state is
+    # the full ball's to roundoff; inside them a moving target's rate is a
+    # centred difference, whose roundoff it amplifies (`ε^{2/3}`, as the
+    # quadrant's against the box in `boosted_tests.jl`). An image track built
+    # from its own find, a shape imaged with the wrong signs, or a layer
+    # measured at the wrong hole would each show here as a difference at the
+    # truncation error's size. Measured 2026-12-08: the octant `7·10⁻¹⁵` outside
+    # `r_1` and `2.2·10⁻¹⁰` inside; the half turn's orbiting pair `4.9·10⁻¹³` and
+    # `5.0·10⁻¹⁰`, the layers' difference leaking out a stencil a stage while
+    # both holes move.
+    @full_tier @testset "holes on a reduced ball are the full ball's restriction" begin
+        T = Float64
+        unit = TrackedSpec(T; r_0=T(3 // 5), r_1=T(7 // 5), margin=4)
+        v, r = T(1 // 5), T(3)
+        hole(c, w, a) = HoleSpec(T; mass=1, center=c, velocity=w, acceleration=a,
+                                 interior=unit)
+        cases = (:octant => head_on_holes(T; d=6, masses=(1, 1), axis=3, interior=unit),
+                 :half_bitant => (hole((-r, 0, 0), (0, -v, 0), (v^2 / r, 0, 0)),
+                                  hole((r, 0, 0), (0, v, 0), (-v^2 / r, 0, 0))))
+        diffs = Dict{Symbol,Any}()
+        for (s, holes) in cases
+            res = b4_pair_against_full(s, holes)
+            diffs[s] = (out=res.out, inside=res.inside)
+            @test res.images !== nothing && res.images[1] === nothing
+            B, (A, R) = 2, res.images[2]
+            @test A == 1
+            for (x, y) in zip(res.rr.records, res.rf.records)
+                @test x.finite && all(h -> h.success === true, x.holes)
+                # The image's track is the hole's carried by the group, bit for bit.
+                @test SVector{3}(x.holes[B].track_center) ==
+                      R * SVector{3}(x.holes[A].track_center)
+                @test x.holes[B].M_irr == x.holes[A].M_irr
+                # And the hole's find is the full ball's, to the finder's tolerance.
+                @test x.holes[A].M_irr ≈ y.holes[A].M_irr rtol = 1e-10
+                @test all(abs.(x.holes[A].track_center .- y.holes[A].track_center) .<
+                          1e-12)
+            end
+            @test res.out < 1e-11
+            @test res.inside < 1e-8
+        end
+        @info "Holes on a reduced ball against the full ball: the largest difference " *
+              "outside r_1 and inside it" diffs
     end
 
     # Guards which pairs a reduction may hold (step B4's part 2, added
