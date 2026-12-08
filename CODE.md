@@ -9146,7 +9146,7 @@ mid-planes, with the full maps; the cube's roots `n` must be even.
   full ball agrees with its reduction only to the amplified roundoff of the
   target's rate, as `boosted_tests.jl` bounds it.
 
-**Holes on a reduced ball** **(in progress, step B4's part 2)**, after holes in
+**Holes on a reduced ball** (step B4's part 2, built 2026-12-08), after holes in
 the cube:
 
 - **Which pairs a reduction holds** (built 2026-12-08, `holes_symmetry`): every
@@ -9186,6 +9186,24 @@ the cube:
   the octant's pair in two one-chunk jobs): the image's track is rebuilt from
   the group, its hole's from the checkpoint, and the recipe's layout names the
   mirrors and the turn, so a restart on another ball is refused.
+- **A hole crosses the half turn's seam** (`test/ball_pair_runs.jl`,
+  `jobs/ball-pair.toml`, Nibi job 29842723, 2026-12-08). The ball `(5, 11, 15)`
+  of roots `(10, 3, 1)` at `N = 8`: the cube at `h = 1/8`, the inner shells at
+  radial `1/4`, the outer at `1/2`, the sphere beyond the holes' reach by `9 M`.
+  Two unit Kerr-Schild holes at `(∓1, ±3, 0)` moving at `(±1/5, 0, 0)` and
+  falling together, the source fed by the seeds: hole 1 crosses `x = 0` at
+  `t ≈ 5.1` and is found at every row through `7 M` with no refusal, its image
+  with it. The reduced run is the full ball's hole 1 to six digits in `M_irr`
+  (1.142998 against 1.142997 at `6 M`) and `10⁻⁴` in the track; the full ball's
+  own two holes part by `10⁻⁴` in `M_irr` by `4 M`, a drift the image removes.
+  The head-on pair at `z = ±3` on the octant is the full ball's likewise. All
+  four rows end near `7 M` as the pair nears merger — separation 4.4 and
+  horizons of coordinate radius 2.8, `M_irr` grown from 0.96 to 1.18 — on the
+  layer's radius check (the seam rows: the horizon's smallest radius 1.897
+  against the 1.9 that `r_1 = 7/5` and margin 4 need) or the CFL detector (the
+  head-on rows): the end of what a superposed pair without a common horizon
+  runs, not the seam's. The reduced rows took 586 s and 385 s at 32 and 24
+  threads to `7 M`, the full ones 1061 s and 957 s at 64.
 - **A binary's sphere is frozen** at its data at `t = 0` (`frozen_sphere`), as a
   brick's faces are: a superposition has nothing to say at a later time. A pair
   whose data take `Π` from `C_a = 0` (`momentum = :gauge`) is refused on the
