@@ -8716,6 +8716,89 @@ stable.
   [What it costs](#what-it-costs-predicted) leaves as thin as 2:1 balance
   allows from `R_ext` on.
 
+**Measured: the wave zone's spacings** (added 2026-12-08;
+`test/ball_runs.jl`'s radial bins, `jobs/ball-far.toml` and
+`jobs/ball-angular.toml`, Nibi jobs 29817810 and 29817880; no hole, the exact
+wave on the outer sphere). The wave is the Teukolsky pulse of width `11/2`,
+whose radiated field `F⁽⁴⁾(t − r)/r` peaks at a wavelength of `11 M`, the
+(2,2) ringdown's; width `11/4` peaks at `5.5 M`, about the (4,4) mode's. Each
+row splits the error in a radial bin, at the time the pulse's own size peaks
+there, into its part along the exact wave (amplitude) and across it (to first
+order, phase). This pulse is broadband, so it is harder on a grid than a
+ringdown tone.
+
+- **The outer shells' radial spacing: `M/2` for the (2,2) mode, `M/4` for
+  (4,4).** The relative error after about 50 M in the outer shells, in the bin
+  `[60, 64)`, against the prediction from the scheme's one-dimensional
+  dispersion and dissipation over the pulse's spectrum (in parentheses):
+
+  | radial spacing | 11 M pulse | amplitude / phase | 5.5 M pulse |
+  |---|---|---|---|
+  | 2   | 0.43 (0.54)                  | 0.42 / 0.10                 | — |
+  | 1   | `4.9·10⁻²` (`6.5·10⁻²`)      | `4.3·10⁻²` / `2.4·10⁻²`     | 0.66 (0.75) |
+  | 1/2 | `2.9·10⁻³` (`3.7·10⁻³`)      | `2.1·10⁻³` / `2.0·10⁻³`     | 0.12 (0.14) |
+  | 1/4 | `1.9·10⁻⁴` (`2.6·10⁻⁴`)      | `1.0·10⁻⁴` / `1.6·10⁻⁴`     | `8.4·10⁻³` (`1.0·10⁻²`) |
+
+  The prediction holds to about 25 %, and the error falls fifteenfold from
+  `1/2` to `1/4`. At `1 M` the dissipation and the dispersion are about equal:
+  `ε_KO = 1/8` there halves the amplitude part and raises the phase part
+  (`4.4·10⁻²` in all), so a weaker dissipation does not rescue `1 M`.
+- **The angular spacing is set where the source is, and it is cheap.** The
+  shells' angular spacing is the cube face's, `n_c = 2a/h_c` cells a side. The
+  same pulse, centred (only `ℓ = 2` about the ball's centre) or started 5 and
+  10 M off it along `x` (a source on an orbit), on the ball `(4, 12, 40)` with
+  the outer shells at radial `1/2` (relative error in `[28, 32)`; the centred
+  rows carry the radial floor of about `9·10⁻⁴`):
+
+  | `n_c` | centred | 5 M off | 10 M off |
+  |---|---|---|---|
+  | 16 | `1.2·10⁻³` | `4.0·10⁻³` | `2.2·10⁻²` |
+  | 32 | `9.2·10⁻⁴` | `9.8·10⁻⁴` | `1.6·10⁻³` |
+  | 64 | `8.5·10⁻⁴` | `8.5·10⁻⁴` | `7.0·10⁻⁴` |
+
+  What matters is the tangential spacing `(π/2) D/n_c` at the source's offset
+  `D`, by the radial rule above: `1 M` at `n_c = 16`, `D = 10` gives the radial
+  `1 M` row's error. So `n_c = 32` carries an `11 M` wave from a source 10 M
+  off the centre with an added error of about `10⁻³`. A binary's inspiral wave
+  is about `100 M` long and its ringdown is centred, so this is harder than
+  either.
+- **The jump in radial spacing at the cube's face reflects at the coarse
+  side's own error, whatever the ratio.** The cube `[−4, 4]³` at `1/4`, the
+  inner shells to 20 at radial `1/4, 1/2, 1, 2` at a face's centre (ratios 1,
+  2, 4, 8), the outer shells at `1/4`. What the cube still holds after the
+  pulse has left, as a fraction of the pulse's peak in the cube:
+
+  | ratio | 11 M pulse, `t = 20–24` | 4 M pulse (junk-like), `t = 20–24` |
+  |---|---|---|
+  | 1 | `5·10⁻⁷` | `3·10⁻⁷`–`10⁻⁶` |
+  | 2 | `3·10⁻⁶` | `2·10⁻⁵` (`2·10⁻³` while it leaves) |
+  | 4 | `4·10⁻⁴` | `9·10⁻³` |
+  | 8 | `2·10⁻²` | `6·10⁻²` |
+
+  This is what one expects from the two grids' different phase speeds,
+  `R ≈ (k h_coarse)⁴/360` for a fourth-order scheme: `2·10⁻⁵`, `3·10⁻⁴` and
+  `5·10⁻³` for the 11 M pulse at the three coarse spacings. The transmitted
+  wave carries only the coarse shell's propagation error: at ratios 2, 4, 8 it
+  is `4·10⁻⁴`, `1.2·10⁻²` and 0.27 in `[28, 32)`, against `9·10⁻⁴`,
+  `1.6·10⁻²` and 0.24 in the radial rows at the same spacings after a similar
+  distance, and the jump adds nothing measurable. Random data at all four ratios decay fivefold by `t = 50`: the
+  jump is stable. So the rule is not a ratio but the coarse side: the spacing
+  beyond the face must resolve what crosses it. The fine side was held at
+  `1/4`; that the reflection does not depend on it is the model's, not
+  measured.
+- **What this means for a binary's ball** **(proposed)**: the cube as small as
+  the holes and their refinement allow (`a ≈ 16–20 M` at `d = 10`), its face
+  and the inner shells at `M/2`, the outer shells at radial `M/2` out to
+  `r_res` (`M/4` if the (4,4) mode matters). A face at `M/2` gives `n_c =
+  64–80`, twice what the angles need. A face at `M` would halve that and cut
+  the shells' cost fourfold, at the price of the wave crossing one ring of
+  cube blocks at `M` (about `5·10⁻³` for this pulse over 8 M, from the radial
+  `1 M` row's growth), which needs its own row. The shells' cost is `6 n_c²` points a radial layer, so the cube's
+  size, not the shells' radial spacing, is the lever: at `a = 40`
+  (`n_c = 160`) the shells out to `r_res` cost six times those at `a = 16`.
+  "The cube's face must carry the wave at `h_c = M/2`" above stands; "`a ≈ 40
+  M`" does not.
+
 **Positions, norms and refinement.**
 
 - **Every position goes through `chart_map`**: the backgrounds, the hook,
