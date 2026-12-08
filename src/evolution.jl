@@ -1138,7 +1138,7 @@ function GHProblem(U::FieldSet{T,3}, schedule, case::GHCase{T}; q::Integer,
                 "$(nameof(typeof(interior))) (CODE.md, \"The cube and the shells\")."))
     end
     ball = layout === nothing ? nothing :
-           ball_geometry(U, layout; frozen=frozen, schedule=schedule)
+           ball_geometry(U, layout; frozen=frozen || frozen_sphere(case), schedule=schedule)
     ball === nothing || interior === nothing ||
         check_interior_in_cube(ball, interior, q ÷ 2 + 1; t=t)
     diag = FieldSet{T}(U.forest, NDIAG; G=0, centering=U.centering,

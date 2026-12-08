@@ -581,6 +581,8 @@ function evolve!(::Type{T}, case::GHCase{T}; forest=nothing, q::Integer, ops,
     # And one whose outer sphere can reach a hole before the run ends (added
     # 2026-12-08): the sphere's data are not the solution.
     layout === nothing || !causal_boundary || check_ball_reach(case, layout, t_end)
+    # And on a ball reduced by a symmetry, a case its group does not hold (step B4).
+    layout === nothing || check_ball_symmetry(case, layout)
     t_end, chunk, cfl = T(t_end), T(chunk), T(cfl)
     t_end ≥ 0 || throw(ArgumentError("t_end must not be negative, got $t_end."))
     # `t_end = 0` integrates nothing: it writes the run's start — the initial

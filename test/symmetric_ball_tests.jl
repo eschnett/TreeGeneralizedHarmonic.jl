@@ -140,4 +140,58 @@ end
         @info "The reduced balls against the full ball's restriction: the largest " *
               "difference at t = 3/10 and sixteen steps later" diffs
     end
+
+    # Guards which pairs a reduction may hold (step B4's part 2, added
+    # 2026-12-08): a reduced run is the restriction of a full ball its group maps
+    # onto itself, so every generator must carry each hole onto a hole of the
+    # same mass, spin and interior, moving with it, the spin along `z` the axial
+    # vector it is. A pair the group does not hold would run as another pair's
+    # restriction, finite and wrong: refused by name, at `binary_case` and on the
+    # reduced layout.
+    @testset "a reduction holds only a pair its group maps onto itself" begin
+        D = TreeGeneralizedHarmonic
+        T = Float64
+        unit = TrackedSpec(T; r_0=T(3 // 5), r_1=T(7 // 5), margin=4)
+        hor = Horizon(T; every=1, N=12, spin=false)
+        hole(c, v; mass=1, spin=0) = HoleSpec(T; mass=mass, spin=(0, 0, spin), center=c,
+                                             velocity=v, interior=unit)
+        # Head-on along z, equal masses: the octant's three mirrors hold it, the
+        # mirror in z carrying each hole onto the other.
+        zpair = (hole((0, 0, -3), (0, 0, 0)), hole((0, 0, 3), (0, 0, 0)))
+        @test D.holes_symmetry(zpair, :octant) == [[1, 2], [1, 2], [2, 1]]
+        @test binary_case(T; holes=zpair, halfwidth=12, chunk=T(1 // 10), horizon=hor,
+                          symmetry=:octant) isa GHCase
+        # Unequal masses: no mirror in z.
+        heavy = (hole((0, 0, -3), (0, 0, 0); mass=2), hole((0, 0, 3), (0, 0, 0)))
+        @test_throws "the mirror in z carries hole 1" D.holes_symmetry(heavy, :octant)
+        @test D.holes_symmetry(heavy, :quadrant) == [[1, 2], [1, 2]]
+        # A pair in circular motion in z = 0: the half turn carries each onto the
+        # other, velocity with it; a mirror in x reverses one hole's motion.
+        orbit = (hole((-3, 0, 0), (0, -1 // 5, 0)), hole((3, 0, 0), (0, 1 // 5, 0)))
+        @test D.holes_symmetry(orbit, :half_bitant) == [[1, 2], [2, 1]]
+        @test_throws "the mirror in x" D.holes_symmetry(orbit, :octant)
+        @test_throws "the quarter turn" D.holes_symmetry(orbit, :quarter_bitant)
+        # Equal spins along z: the half turn and the mirror in z keep them, a
+        # mirror in x or y turns them over.
+        spun = (hole((-3, 0, 0), (0, -1 // 5, 0); spin=1 // 2),
+                hole((3, 0, 0), (0, 1 // 5, 0); spin=1 // 2))
+        @test D.holes_symmetry(spun, :half_bitant) == [[1, 2], [2, 1]]
+        @test_throws "spin" D.holes_symmetry(spun, :quadrant)
+        @test_throws "symmetry = :octant does not hold" binary_case(
+            T; holes=orbit, halfwidth=12, chunk=T(1 // 10), horizon=hor,
+            symmetry=:octant)
+        # The layout's group, as evolve! checks it before it fills anything
+        # (`check_ball_symmetry`; an `evolve!` call here would compile the driver
+        # for a refusal).
+        layout = TMP_B4.ThirteenPatchBall(5, 10, 12, (10, 1, 1); symmetry=:octant)
+        case = binary_case(T; holes=orbit, halfwidth=12, chunk=T(1 // 10), horizon=hor)
+        @test_throws "does not hold this pair" D.check_ball_symmetry(case, layout)
+        @test D.check_ball_symmetry(case, TMP_B4.ThirteenPatchBall(5, 10, 12, (10, 1, 1);
+                                                                   symmetry=:half_bitant)) ===
+              nothing
+        # A single hole off the axes is moved by every mirror.
+        one = kerr_schild_case(T; M=1, halfwidth=12, chunk=T(1 // 10), x0=2,
+                               r_0=T(3 // 5), r_1=T(7 // 5), margin=4)
+        @test_throws "does not hold this hole" D.check_ball_symmetry(one, layout)
+    end
 end

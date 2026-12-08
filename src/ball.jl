@@ -723,11 +723,16 @@ time alone.
 ball_dirichlet(g::BallGeometry, case::GHCase, t) =
     ball_dirichlet(g.layout, case, t; frozen=g.frozen)
 
+# A case of several holes holds its sphere at its data at `t = 0` whatever the
+# problem asks (step B4, added 2026-12-08), as `dirichlet` holds a brick's faces:
+# a superposition is not a solution, and has nothing to say at a later time.
+frozen_sphere(case::GHCase) = case.interior isa HolesSpec
+
 # The same hook from the atlas alone, for a caller with no problem — `evolve!`'s
 # regrid and its initial-data cycle (added 2026-12-01).
 function ball_dirichlet(layout, case::GHCase{T}, t; frozen::Bool=false) where {T}
     bg = case.background
-    tt = frozen ? zero(T) : T(t)
+    tt = frozen || frozen_sphere(case) ? zero(T) : T(t)
     return CellBoundary(WithPatch(AllVariables((ξ, q, δ) ->
         state_tuple(bg, tt, TreeAMR.chart_map(layout, ξ, q)))); wall=:prescribed)
 end
@@ -747,6 +752,10 @@ and restarts (`CODE.md`, "A hole in the cube").
 """
 function check_ball_run(case; initial_data, common_horizon=nothing, handover=0)
     why = String[]
+    case.interior isa HolesSpec && case.interior.gauge_momentum && push!(why,
+        "a pair whose data take Π from C_a = 0 (momentum = :gauge): the sphere's " *
+        "hook for those data is the brick's gauge_state_tuple, not built through " *
+        "the atlas yet; use momentum = :superposition")
     initial_data === nothing || push!(why,
         "initial_data: the ball's data are the case's own")
     common_horizon === nothing || push!(why,
@@ -756,6 +765,116 @@ function check_ball_run(case; initial_data, common_horizon=nothing, handover=0)
     isempty(why) || throw(ArgumentError(
         "evolve! on the ball (layout given) runs holes in the cube, and refuses " *
         join(why, "; ") * " (CODE.md, \"A hole in the cube\")."))
+    return nothing
+end
+
+# --- the holes on a reduced ball (step B4) -----------------------------------------
+
+# The generators of a reduction's group, each a signed permutation `R` of the axes
+# acting on positions, and the sign it gives a spin along `z`, an axial vector,
+# `det(R) R_zz`: a mirror normal to `x` or `y` turns it over, the mirror in `z` and
+# the turns about `z` keep it.
+function symmetry_generators(::Type{T}, mirrors, turn) where {T}
+    o, z = one(T), zero(T)
+    gens = Tuple{String,SMatrix{3,3,T,9},Int}[]
+    for d in 1:3
+        mirrors[d] || continue
+        R = SMatrix{3,3,T}(ntuple(k -> k == 4(d - 1) + 1 ? -o : (k - 1) % 4 == 0 ? o : z,
+                                  Val(9)))
+        push!(gens, ("the mirror in $("xyz"[d])", R, d == 3 ? 1 : -1))
+    end
+    turn == 1 && push!(gens, ("the quarter turn about z",
+                              SMatrix{3,3,T}(z, o, z, -o, z, z, z, z, o), 1))
+    turn == 2 && push!(gens, ("the half turn about z",
+                              SMatrix{3,3,T}(-o, z, z, z, -o, z, z, z, o), 1))
+    return gens
+end
+
+symmetry_name(mirrors, turn) =
+    turn == 0 ? Dict((false, false, true) => :bitant, (true, true, false) => :quadrant,
+                     (true, true, true) => :octant)[Tuple(mirrors)] :
+    turn == 1 ? (mirrors[3] ? :quarter_bitant : :quarter) :
+    (mirrors[3] ? :half_bitant : :half)
+
+"""
+    holes_symmetry(holes, symmetry) -> Vector{Vector{Int}}
+
+Whether a reduction's group holds the holes (step B4, added 2026-12-08): every
+generator — each of its mirrors, and its turn about `z` — must carry each hole
+onto a hole of the same mass, spin, interior and chart, its center, velocity and
+acceleration carried with it and its spin along `z` as the axial vector it is (a
+mirror normal to `x` or `y` turns it over). Returns, per generator, the hole each
+hole is carried onto; throws an `ArgumentError` naming the generator and the hole
+it carries off the pair. `symmetry` is TreeMultiPatch's name (`:octant`,
+`:half_bitant`, …) or `(mirrors, turn)`.
+
+A reduced ball holds a part of the full ball and the rest is its image, so a
+pair the group does not hold is a pair the reduced run is not the restriction of
+(`CODE.md`, "The symmetric domains").
+"""
+holes_symmetry(holes, symmetry::Symbol) =
+    holes_symmetry(holes, TreeMultiPatch.symmetry_parts(symmetry))
+function holes_symmetry(holes, (mirrors, turn))
+    T = typeof(holes[1].mass)
+    K = length(holes)
+    name = symmetry_name(mirrors, turn)
+    return map(symmetry_generators(T, mirrors, turn)) do (what, R, sgn)
+        map(1:K) do A
+            h = holes[A]
+            c, v, a = R * h.center, R * h.velocity, R * h.acceleration
+            s = sgn * h.spin[3]
+            B = findfirst(1:K) do B
+                g = holes[B]
+                g.center == c && g.velocity == v && g.acceleration == a &&
+                    g.mass == h.mass && g.spin[3] == s && g.harmonic == h.harmonic &&
+                    isequal(g.interior, h.interior)
+            end
+            B === nothing && throw(ArgumentError(
+                "symmetry = :$name does not hold this pair: $what carries hole $A " *
+                "(mass $(h.mass), spin $(h.spin[3]) along z, at $(Tuple(h.center)), " *
+                "moving at $(Tuple(h.velocity))) to $(Tuple(c)), moving at " *
+                "$(Tuple(v)) with spin $s, and no hole of the same mass, spin, " *
+                "interior and chart is there. A reduced ball runs the restriction " *
+                "of a full ball the group maps onto itself; use a smaller group, or " *
+                "the full ball (CODE.md, \"The symmetric domains\")."))
+            B
+        end
+    end
+end
+
+# A single hole on a reduced ball: its center and velocity on every generator's
+# fixed set. Its spin, if any, is along `z`, which a mirror in `x` or `y` turns
+# over: a spinning hole on such a reduction is refused.
+function check_hole_symmetry(case::GHCase{T}, mirrors, turn) where {T}
+    name = symmetry_name(mirrors, turn)
+    c, v = case.center.c0, case.center.v
+    sp = hole_spin(case.background)
+    spin = sp === nothing ? zero(T) : T(sp isa Number ? sp : sp[3])
+    for (what, R, sgn) in symmetry_generators(T, mirrors, turn)
+        (R * c == c && R * v == v && (sgn == 1 || iszero(spin))) || throw(ArgumentError(
+            "symmetry = :$name does not hold this hole: $what moves its center " *
+            "$(Tuple(c)) or its velocity $(Tuple(v))" *
+            (sgn == 1 ? "" : ", or turns its spin $spin over") *
+            ". A reduced ball runs the restriction of a full ball the group maps " *
+            "onto itself (CODE.md, \"The symmetric domains\")."))
+    end
+    return nothing
+end
+
+"""
+    check_ball_symmetry(case, layout)
+
+On a ball reduced by a symmetry, the case must be one its group holds
+([`holes_symmetry`](@ref), or the single hole's center, velocity and spin); on a
+full ball nothing is checked.
+"""
+check_ball_symmetry(case, layout) = nothing
+function check_ball_symmetry(case::GHCase, layout::TreeMultiPatch.SymmetricBall)
+    if case.interior isa HolesSpec
+        holes_symmetry(case.holes, (layout.mirrors, Int(layout.turn)))
+    elseif case.interior !== nothing
+        check_hole_symmetry(case, layout.mirrors, Int(layout.turn))
+    end
     return nothing
 end
 

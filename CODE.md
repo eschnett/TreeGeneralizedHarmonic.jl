@@ -9024,8 +9024,25 @@ mid-planes, with the full maps; the cube's roots `n` must be even.
   full ball agrees with its reduction only to the amplified roundoff of the
   target's rate, as `boosted_tests.jl` bounds it.
 
-**Holes on a reduced ball** **(proposed, step B4's part 2)**, after holes in
+**Holes on a reduced ball** **(in progress, step B4's part 2)**, after holes in
 the cube:
+
+- **Which pairs a reduction holds** (built 2026-12-08, `holes_symmetry`): every
+  generator of the group — each mirror, and the turn about `z` — must carry each
+  hole onto a hole of the same mass, spin, interior and chart, its center,
+  velocity and acceleration carried with it, and its spin along `z` as an axial
+  vector (`det R · R_zz`: a mirror normal to `x` or `y` turns it over, the mirror
+  in `z` and the turns keep it). `binary_case(…; symmetry)` refuses a pair its
+  reduction does not hold, naming the generator and the hole, and `evolve!`
+  checks the layout's group again (`check_ball_symmetry`), a single hole's center,
+  velocity and spin included. The head-on pair along `z` is the octant's, the mirror
+  in `z` carrying each hole onto the other; a pair in circular motion in `z = 0`
+  is the half turn's and not the octant's, whose mirror in `x` reverses one
+  hole's motion.
+- **A binary's sphere is frozen** at its data at `t = 0` (`frozen_sphere`), as a
+  brick's faces are: a superposition has nothing to say at a later time. A pair
+  whose data take `Π` from `C_a = 0` (`momentum = :gauge`) is refused on the
+  ball until the sphere's hook for those data is built through the atlas.
 
 - **Each hole crosses the seam twice an orbit** under the half turn. The
   reduced ball holds hole 1, hole 2, or parts of both, so the kernel's tuple

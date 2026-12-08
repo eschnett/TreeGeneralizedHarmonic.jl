@@ -511,11 +511,15 @@ function binary_case(::Type{T}=Float64; holes, halfwidth, chunk, horizon,
                      ε_KO=T(1 // 2), γ0=nothing, γ2=zero(T), refinement=nothing,
                      bounds=nothing, attenuation=nothing, companion=4,
                      hole_target::Symbol=:superposed, source_feed::Symbol=:tracks,
-                     momentum=nothing, gauge_source=:holes) where {T}
+                     momentum=nothing, gauge_source=:holes, symmetry::Symbol=:none) where {T}
     holes isa Tuple && length(holes) ≥ 2 || throw(ArgumentError(
         "binary_case takes at least two HoleSpecs; a single hole is " *
         "kerr_schild_case's (or GHCase(…; holes = (spec,)))."))
     hs = ntuple(A -> holes[A], Val(length(holes)))
+    # The reduction the pair is run on (step B4, added 2026-12-08): refused here,
+    # by name, if its group does not hold the pair; `evolve!` checks the layout's
+    # again.
+    symmetry === :none || holes_symmetry(hs, symmetry)
     harmonic = hs[1].harmonic
     src = gauge_source === :holes ? (harmonic ? nothing : holes_source(T, hs)) :
           gauge_source
