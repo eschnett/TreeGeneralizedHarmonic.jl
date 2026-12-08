@@ -144,7 +144,7 @@ end
     # same case, the same steps, through `evolve!` (two chunks, so that the
     # second takes over the first's scratch; no regrid, no interior) and
     # through `gh_solve` chunk by chunk on the same mesh.
-    @testset "evolve! steps the state as gh_solve does" begin
+    @tier :gate @testset "evolve! steps the state as gh_solve does" begin
         out = evolve!(T, case; forest=deepcopy(forest), q=q,
                       ops=Operators(prolongation=q + 2, restriction=q + 2),
                       t_end=8dt, chunk=4dt)

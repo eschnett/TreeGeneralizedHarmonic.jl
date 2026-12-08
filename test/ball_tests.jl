@@ -13,7 +13,6 @@ using TreeGeneralizedHarmonic: _background_state, background_state, gh_rhs_kerne
                                gh_rhs_kernel_args
 const TMP_B5 = TreeGeneralizedHarmonic.TreeMultiPatch
 const IRK_B5 = TreeGeneralizedHarmonic.IRK
-isdefined(@__MODULE__, :TEST_TIER) || include("tiers.jl")  # `@full_tier`
 
 # The small ball every testset runs on: the cube `[−1, 1]³` of two roots a side,
 # one root along the radius in each shell, the middle sphere at `5/2` (its
@@ -294,7 +293,7 @@ end
     # patch's copy across a glue (`primaries = true`), and weighted by its physical volume `√g h³`; a constant
     # is its own norm, and the volume is the ball's to the first order a point
     # sum without face weights has.
-    @testset "the norms weigh each point by √g h³ and count it once" begin
+    @tier :gate @testset "the norms weigh each point by √g h³ and count it once" begin
         layout = ball_layout_b5(T)
         case = ball_case(T, Minkowski(); layout=layout, ε_KO=T(1 // 2), γ0=one(T),
                          γ2=zero(T))
@@ -445,7 +444,7 @@ end
     # jobs is the run bit for bit. Harmonic Kerr at rest at `h = 1/24` in the
     # cube (margin 6, the smallest the finder's footprint allows there), two
     # chunks of three steps; `jobs/ball-tracked.toml` runs it to `M/2`.
-    @full_tier @testset "a tracked hole in the cube is found and fitted through the atlas" begin
+    @tier :gate @testset "a tracked hole in the cube is found and fitted through the atlas" begin
         D = TreeGeneralizedHarmonic
         layout = TMP_B5.ThirteenPatchBall(2, 4, 6, (8, 1, 1))
         forest = TMP_B5.layout_forest(T, layout; N=12)
@@ -566,7 +565,8 @@ end
     # array with the cube's physical corners and spacings — on one point at a
     # time and on the CPU's lanes. A second call site that the compiler
     # contracted differently would show here, in the last bit.
-    @testset "the cube's blocks are the brick kernel's bits (W = $W)" for W in (1, 4)
+    @tier_each (W == 1 ? :quick : :gate) @testset "the cube's blocks are the brick kernel's bits (W = $W)" for W in
+        (1, 4)
         (; p, u) = teukolsky_b5(8, W)
         t = T(3 // 10)
         du = similar(u)
@@ -588,7 +588,7 @@ end
     # lane and packed, and the chain rule runs on `Vec`s, which must be the
     # scalar kernel's numbers to roundoff (`CODE.md`, "The right-hand side on a
     # CPU").
-    @testset "the shells' lanes are the scalar kernel" begin
+    @tier :gate @testset "the shells' lanes are the scalar kernel" begin
         a = teukolsky_b5(8, 1)
         b = teukolsky_b5(8, 4)
         t = T(3 // 10)
@@ -606,7 +606,7 @@ end
     # patch corner included. A wrong term of the chain rule leaves an error
     # that does not converge; a ghost interpolated at too low an order, one
     # that converges at order two.
-    @testset "the right-hand side of the Teukolsky wave converges at order 4" begin
+    @tier :gate @testset "the right-hand side of the Teukolsky wave converges at order 4" begin
         t = T(3 // 10)
         errs = map((8, 16)) do N
             (; p, u, bg, layout) = teukolsky_b5(N, nothing)
@@ -692,7 +692,7 @@ end
     # the wave zone", option 1): its plane and the ghosts beyond hold the data
     # at `t = 0` whatever the time of the fill, through the atlas, while the
     # live hook holds the wave at that time.
-    @testset "the frozen sphere holds the data at t = 0" begin
+    @tier :gate @testset "the frozen sphere holds the data at t = 0" begin
         layout = ball_layout_b5(T)
         bg = TeukolskyWave(T; amplitude=1e-3, width=2)
         case = ball_case(T, bg; layout=layout, ε_KO=T(1 // 2), γ0=one(T), γ2=zero(T))

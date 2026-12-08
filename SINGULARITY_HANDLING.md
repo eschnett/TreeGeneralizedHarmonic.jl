@@ -596,7 +596,7 @@ hit count.
 ### The layer against an inexact target (step 8c)
 
 `src/interior.jl` (the `target`), `src/gauge.jl` (`HorizonDissipation`),
-`src/driver.jl` (`ρ_max_fixed`), `test/evolution_cases.jl`
+`src/driver.jl` (`ρ_max_fixed`), `test/helpers/evolution_cases.jl`
 (`CurvatureTarget`) and `test/hole_runs.jl calibration`; the rule it
 decides is under [The interior](CODE.md#the-interior-a-pointwise-damping-layer),
 "The layer for an inexact target".

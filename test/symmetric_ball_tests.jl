@@ -6,7 +6,6 @@ using SpacetimeMetrics: Minkowski
 using StaticArrays: SVector
 using Random: Xoshiro
 const TMP_B4 = TreeGeneralizedHarmonic.TreeMultiPatch
-isdefined(@__MODULE__, :TEST_TIER) || include("tiers.jl")  # `@full_tier`
 
 # The seven reductions, and the rule for ties between shells their full ball
 # needs: a quarter turn keeps only `:turn`, every other symmetry `:mirror`
@@ -123,8 +122,11 @@ end
     # Guards the plumbing of a run on a reduced ball — the mirrored and turned
     # ghosts, the axis's projection, every field set's declarations — as step
     # B5's flat-space test does on the full ball: anything but exact zeros is a
-    # term that does not vanish.
-    @testset "Minkowski stays Minkowski on the reduced ball: $s" for s in B4_SYMMETRIES
+    # term that does not vanish. The gate tier's (2026-12-06): the quick tier
+    # keeps the claim on the full ball (`ball_tests.jl`) and the mirrors on the
+    # brick's octant (`reflection_tests.jl`, `unified_tests.jl`).
+    @tier :gate @testset "Minkowski stays Minkowski on the reduced ball: $s" for s in
+        B4_SYMMETRIES
         layout = b4_layout(s)
         case = ball_case(T, Minkowski(); layout=layout, ε_KO=T(1 // 2), γ0=one(T),
                          γ2=zero(T))
@@ -143,7 +145,7 @@ end
     # the axis's projection and the shells' ties all enter. The full ball takes
     # the tie rule its reduction keeps. Sixteen steps at `N = 8`, the amplitude
     # `10⁻³` so that a wrong sign is far above rounding.
-    @testset "the reduced ball is the full ball restricted" begin
+    @tier :gate @testset "the reduced ball is the full ball restricted" begin
         bg = TeukolskyWave(T; amplitude=1e-3, width=2)
         t0 = T(3 // 10)
         fulls = Dict(map((:mirror, :turn)) do ties
@@ -197,7 +199,7 @@ end
     # `r_1` and `2.2·10⁻¹⁰` inside; the half turn's orbiting pair `4.9·10⁻¹³` and
     # `5.0·10⁻¹⁰`, the layers' difference leaking out a stencil a stage while
     # both holes move.
-    @full_tier @testset "holes on a reduced ball are the full ball's restriction" begin
+    @tier :gate @testset "holes on a reduced ball are the full ball's restriction" begin
         T = Float64
         unit = TrackedSpec(T; r_0=T(3 // 5), r_1=T(7 // 5), margin=4)
         v, r = T(1 // 5), T(3)
@@ -237,7 +239,7 @@ end
     # chain of one-chunk jobs is the run bit for bit — state, records and tracks
     # — and the recipe, which records the layout with its mirrors and turn,
     # refuses a restart on the full ball.
-    @full_tier @testset "a pair on a reduced ball restarts bit for bit" begin
+    @tier :gate @testset "a pair on a reduced ball restarts bit for bit" begin
         T = Float64
         q = 2
         unit = TrackedSpec(T; r_0=T(3 // 5), r_1=T(7 // 5), margin=4)

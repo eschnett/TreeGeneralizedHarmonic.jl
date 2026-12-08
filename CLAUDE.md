@@ -88,17 +88,31 @@ Three rules follow from `CODE.md` and govern every change here:
 
 ## Commands
 
-The full suite, from the package root:
+The suite has the three tiers of TreeAMR's
+[`TESTING.md`](https://github.com/eschnett/TreeAMR.jl/blob/main/TESTING.md),
+chosen by **`TREEGH_TEST_TIER`** (`quick`, the default, `gate`, `full`); its
+files, their tiers and their seconds are `test/test_groups.jl`, and the runner
+is TreeAMR's shared `TreeTests` (`CODE.md`, "The suite's tiers, and where
+each runs"). The local run, before a pull request is opened — the quick tier
+on a budget of three cores (`TREE_TEST_CORES`), in three processes and then
+the two files that start subprocesses, about five minutes:
 
 ```bash
-julia --project=. -e 'using Pkg; Pkg.test()'
+JULIA_NUM_PRECOMPILE_TASKS=3 julia --project=. -e 'using Pkg; Pkg.test()'
 ```
 
-and the same at four threads — `Pkg.test` does not inherit `-t`, so it
-has to be passed explicitly:
+The same from `test/`'s own environment, which is how one file runs alone
+after the helpers (`test/helpers/`), and how a tier or a split is chosen:
+`--plain` is one process without the files that spawn, `--subprocesses` those
+files alone, `--shard=k/n` the `k`-th of `n` shares of the plain files, and
+`TREE_TEST_VERBOSE=1` prints every testset's time:
 
 ```bash
-julia --project=. -e 'using Pkg; Pkg.test(; julia_args = ["--threads=4"])'
+julia --project=test test/runtests.jl constraints_tests
+```
+
+```bash
+TREEGH_TEST_TIER=gate julia --project=test test/runtests.jl
 ```
 
 The clean-checkout check, which is what the `[sources]` pins exist for: a
@@ -116,52 +130,33 @@ It runs from a git worktree as happily as from the checkout, which is how
 the per-step agents work; the `[sources]` pins mean every worktree
 resolves the same branches.
 
-The quick tier, which is what GitHub CI runs (`test/tiers.jl`): every testset but the hole evolutions, each of which is
-then one skipped test, counted as "Broken" and listed at the end:
+**The gate** is the gate tier on one 192-core Alliance node, three runs side
+by side (`jobs/gate.toml`: bounds-checked at one thread, four threads, and
+the MPI test under the site's MPI), on a pull request's head commit before it
+is merged. `ci/gate.sh` is TreeAMR's script: `submit` snapshots the commit and
+submits, `collect --post <sha>` sets the commit's status `gate`. Submitting is
+a cluster test job; posting is public — ask Erik each time, as for a push.
+There is no `jobs/gate-gpu.toml`, since the suite has no device test:
 
 ```bash
-TREEGH_TEST_TIER=quick julia --project=. -e 'using Pkg; Pkg.test(; julia_args = ["--threads=4"])'
-```
-
-The full suite as a commit status: `ci/full-suite.sh`
-runs the clean-checkout check above on a commit at four threads and, with
-`--post`, sets the commit's status `full-suite/<host>` to pending and then
-to the result — the count, the time, the threads and the CPU. Posting is
-public: ask Erik each time, as for a push. The commit must be on GitHub.
-`ci/full-suite-symmetry.sh submit` does the same on an `amdq` node (one fixed
-tree under `/home/eschnetter/claude/full-suite/`, the log and the result under
-`/mnt/beegfs/eschnetter/claude/full-suite/<sha>/`), and `collect` posts its
-result afterwards, since the cluster has no `gh`:
-
-```bash
-ci/full-suite.sh --post
+ci/gate.sh submit --site trillium --gpu-site symmetry
 ```
 
 ```bash
-ci/full-suite-symmetry.sh submit --post
+ci/gate.sh collect --site trillium --gpu-site symmetry --post <sha>
 ```
 
-```bash
-ci/full-suite-symmetry.sh collect --post
-```
+**The full run** is `jobs/full.toml`, the full tier bounds-checked and at four
+threads on one node (Symmetry or Trillium), before a milestone's pull request
+is merged or a release that breaks the API (its header has the commands).
 
-**SimLaunch job specs** are in `jobs/`: the full suite, the MPI port on four
-H200s and step H4's pair. `simlaunch` (installed from `~/src/jl/SimLaunch`,
-whose `CONVERTING.md` and `SPEC.md` are the reference) copies a snapshot of
-the project to a site, prepares its environments there, writes the batch
-script and its SimWatch files, and submits. Give every study a note,
-`--dry-run` a spec before submitting it, and read `simlaunch list` when the
-results are in. The suite, from a commit:
-
-```bash
-simlaunch snapshot . --study <study> --rev <sha> --note "<what it is for>"
-simlaunch prepare <study> --site symmetry --spec jobs/full-suite.toml
-simlaunch submit <study> jobs/full-suite.toml --site symmetry --wait
-```
-
-The suite's spec passes no `--check-bounds=yes`: `Pkg.test` runs the tests
-with its caller's setting, and with the flag the suite is 1.7× slower (its
-header). Forced bounds checks are GitHub CI's.
+**SimLaunch job specs** are in `jobs/`: the gate and the full run, the MPI
+port on four H200s, step H4's pair and others. `simlaunch` (installed from
+`~/src/jl/SimLaunch`, whose `CONVERTING.md` and `SPEC.md` are the reference)
+copies a snapshot of the project to a site, prepares its environments there,
+writes the batch script and its SimWatch files, and submits. Give every study
+a note, `--dry-run` a spec before submitting it, and read `simlaunch list`
+when the results are in.
 
 `jobs/mpi-*.toml` name `mpi = "hpcx"` as their scripts did, which a SimLaunch
 environment cannot yet point `OpenMPI_jll` at (`jobs/mpi-gpu.toml`'s header).
@@ -170,21 +165,25 @@ start, the `t = 0` checkpoint from XCTS data, is copied into the run's `ck/`
 by hand (its header). Problems with SimLaunch are reported as files in
 `~/.local/share/simlaunch/reports/` (`CONVERTING.md`, "Reporting a problem").
 
-The MPI workload runs on its own too, from an
-environment that has MPI and the package — `test/mpi_tests.jl` starts
-exactly this from the suite's sandbox, beside the suite where the machine
-has room and to its end *before* the suite where it has not
-(`TREEGH_TEST_MPI_CONCURRENT=0` or `1` decides it by hand; why before the
-suite: `CODE.md`, "Running distributed"). It is
-skipped on a machine with less than 24 GB — three ranks of about 3 GB
-beside the suite, which a macOS runner (7 GB) and the serial Linux runner
-could not hold — unless `TREEGH_TEST_MPI=1`, which CI sets for
-its `mpi` job. That job
-runs `TREEGH_TEST_TIER=mpi`, the comparison and nothing else. It
-writes `OUTDIR/n0.txt` … `n3.txt`, the serial run and the three rank counts:
+**The subprocesses** count against the core budget, and the two files that
+start them are `spawns = true` in `test/test_groups.jl`: the suite runs them in
+a process of their own, beside the groups where the budget is at least twice
+`SPAWNING_CORES` and after them where it is not (on three cores, after).
+`threading_tests.jl` starts the thread workload at a second thread count (two
+to four, by the budget). `mpi_tests.jl` starts the MPI workload under
+`MPI.mpiexec()`: in the quick tier at two ranks, the gauge wave and the noise
+at one and two ranks; in the gate tier at three, every case but the pair at
+every rank count, and the pair too in the full tier. In the gate it runs once,
+in `jobs/gate.toml`'s `mpi` run; the other two runs pass `TREEGH_TEST_MPI=0`.
+It is skipped where the budget is under three cores, and `TREEGH_TEST_MPI=1`
+or `0` decides it by hand (`0` on GitHub's macOS runner, whose 7 GB cannot
+hold three ranks beside the suite). The workload from an environment that has
+MPI and the package writes `OUTDIR/n0.txt` … `n3.txt`, the serial run and the
+three rank counts; a second argument `quick` or `gate` runs that tier's cases
+(with `quick`, `n0.txt` … `n2.txt` at two ranks):
 
 ```bash
-mpiexec -n 3 julia --threads=1 --project=<env> test/mpi_workload.jl OUTDIR
+mpiexec -n 3 julia --threads=1 --project=<env> test/mpi_workload.jl OUTDIR gate
 ```
 
 Where a step goes over MPI, rank by rank — the scatter, the fill and each of
@@ -428,8 +427,8 @@ will bite a batch script: **do not export `JULIA_EXCLUSIVE=1` for the
 one-thread suite.** A one-thread parent then pins itself to a single CPU,
 and `test/threading_tests.jl`'s four-thread subprocess inherits the
 affinity mask and aborts with `Too many threads requested for
-JULIA_EXCLUSIVE option` — the environment, not the code. Two more: **the suite no longer fits `amddebugq`'s or `h200debugq`'s hour**
-on these nodes (`CODE.md`, "The suite's tiers, and where each runs"), so submit it to `amdq` or `h200q`;
+JULIA_EXCLUSIVE option` — the environment, not the code. Two more: **the full tier does not fit `amddebugq`'s or `h200debugq`'s hour**
+on these nodes (`CODE.md`, "The suite's tiers, and where each runs"), which is why `jobs/full.toml` asks for two;
 and **`mpi_tests.jl` inside a SLURM job needs `HYDRA_LAUNCHER=fork`**
 (with `MPIR_CVAR_CH4_SHM_POSIX_RELEASE_GATHER_ENABLE=0`): MPICH's `mpiexec`
 otherwise starts its ranks with `srun`, which waits for a step the suite
@@ -1362,19 +1361,24 @@ what is specific to a GR code. Each is in `CODE.md` with its reason.
   (`status = "finished"` and a `message` saying what happened), and keep the
   peak memory and wall time elsewhere, since the log is gone.
 
-- **A test that evolves a hole is `@full_tier`** (`CODE.md`, "The suite's tiers, and where each runs"). GitHub CI
-  runs the quick tier, so a new testset that runs `evolve!` or `gh_solve` on
-  a hole for more than a few seconds gets `@full_tier @testset "…"`, with a
-  literal name (a looped testset goes inside a literal-named one; see
-  `tracking_tests.jl`). Keep the quick tier honest the other way too: what
-  only CI can see — x86-64, bounds checks, the kernel on every branch, the
-  thread invariance — stays out of it. A file that marks a testset includes
-  `tiers.jl` if `runtests.jl` did not, as `mpi_tests.jl` does `mpi_jobs.jl`.
+- **A test that evolves a hole is `@tier :gate`** (`CODE.md`, "The suite's
+  tiers, and where each runs"). The quick tier keeps every claim at its
+  cheapest instance and drops the rest, so a new testset that runs `evolve!`
+  or `gh_solve` on a hole for more than a few seconds gets `@tier :gate
+  @testset "…"`, and a loop over instances `@tier_each <tier expression>`, the
+  cheapest instance `:quick` (TreeAMR's `TESTING.md`). A whole file goes to a
+  tier in `test/test_groups.jl`. Unmarked is `quick`.
+- **Every test file runs on its own after the helpers.** A definition that a
+  second test file uses lives in `test/helpers/` (listed in
+  `test/test_groups.jl`'s `TEST_HELPERS`), never in a test file, and a test
+  file includes no other test file; `julia --project=test test/runtests.jl
+  <file>` is the check (`CODE.md`, "The test files").
 
-- **Run the full suite locally before opening a pull request**: a pull
-  request runs the quick tier on the two Linux cells only, so that is the
-  macOS run the pull request does not get (`CODE.md`, "The suite's tiers,
-  and where each runs").
+- **Run the quick tier locally before opening a pull request, and the gate
+  before it is merged**: GitHub runs the quick tier on Linux only, so the
+  local run is the macOS run a pull request gets, and the gate is the
+  bounds-checked gate tier (`CODE.md`, "The suite's tiers, and where each
+  runs").
 - **Before adding a test row anywhere, price it**: a new `q` or a new
   element type is a new kernel; a new background is a new dual pass; a
   resolution added to an interface sweep is `N⁴` of ghost filling. Before
@@ -1436,5 +1440,6 @@ Match TreeAMR's, since the four packages are read together:
   cells are not owed back (`CODE.md`, "File layout").
 - **There is no `Manifest.toml`** (deliberately, and permanently: it is
   what makes the clean-checkout check mean something), and no `bin/`.
-- **Keep coverage off the Linux cells** until a 1.13 release is shown to
-  carry the fix (`CODE.md`, "The suite's tiers, and where each runs").
+- **Never combine coverage with forced bounds checks on Linux** until a 1.13
+  release is shown to carry the fix: the scheduled run's coverage cell checks
+  bounds only where the code asks (`CODE.md`, "CI's cells and coverage").

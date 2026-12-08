@@ -21,8 +21,6 @@ import SpacetimeMetrics as SM
 
 const TGHH = TreeGeneralizedHarmonic
 
-isdefined(@__MODULE__, :TEST_TIER) || include("tiers.jl")  # `@full_tier`
-
 # `C_a = H_a + Γ_a` at `H = 0` from a state's `h`, `Π` and the analytic `∂_i h`:
 # `∂_t h` from the first evolution equation, `Γ_a = g^{bc} ∂_b g_ac − ½ g^{bc}
 # ∂_a g_bc`.
@@ -126,14 +124,22 @@ end
         @test_throws "harmonic gauge" binary_case(T; holes=hs, halfwidth=8,
                                                    chunk=T(1 // 20), gauge_source=dh,
                                                    horizon=Horizon(T; every=1, N=12))
-        single = harmonic_kerr_case(T; halfwidth=T(2), chunk=T(1 // 20), interior=:damped,
-                                    r_0=T(7 // 20), r_1=T(37 // 50), margin=4,
-                                    gauge_source=r)
-        @test_throws "rollon_separation" evolve!(T, single; q=q, ops=ops, t_end=T(1 // 20),
-                                                  forest=hole_forest(T, single; N=8,
-                                                                     roots=1,
-                                                                     radii=(one(T),)),
-                                                  rollon_separation=4)
+        # The driver's own refusal, in the gate tier (2026-12-06): it compiles
+        # the driver for a harmonic hole with a rolled source, which nothing else
+        # in the quick tier runs.
+        if tier_runs(:gate)
+            single = harmonic_kerr_case(T; halfwidth=T(2), chunk=T(1 // 20),
+                                        interior=:damped, r_0=T(7 // 20),
+                                        r_1=T(37 // 50), margin=4, gauge_source=r)
+            @test_throws "rollon_separation" evolve!(T, single; q=q, ops=ops,
+                                                      t_end=T(1 // 20),
+                                                      forest=hole_forest(T, single; N=8,
+                                                                         roots=1,
+                                                                         radii=(one(T),)),
+                                                      rollon_separation=4)
+        else
+            @test_skip "the driver refuses a single hole's roll-on separation (gate tier)"
+        end
     end
 
     # Guards the decision that one hole is the case it was, in the harmonic chart
@@ -142,7 +148,9 @@ end
     # the run without a source until its `t_0`, bit for bit (the kernel is handed
     # no source and takes the harmonic kind's zeros), while one that starts at
     # `t = 0` is another run.
-    @full_tier @testset "one harmonic hole, and the roll-on from zero, bit for bit" begin
+    # The full tier's (2026-12-06): 364 s bounds-checked on the gate's node,
+    # over the gate's ten minutes for its file (`CODE.md`, "The suite's tiers").
+    @tier :full @testset "one harmonic hole, and the roll-on from zero, bit for bit" begin
         tracked = harmonic_kerr_case(T; halfwidth=T(2), chunk=T(1 // 20), interior=unit,
                                      horizon=Horizon(T; every=1, N=12, spin=false))
         spec = HoleSpec(T; mass=1, center=tracked.center.c0, velocity=tracked.center.v,
@@ -184,7 +192,9 @@ end
     # restarts from the run's `t = 0` checkpoint, one chunk a job, that is the
     # uninterrupted run bit for bit, the roll-on's start included (`PLAN.md`:
     # `t_0` is run state).
-    @full_tier @testset "a harmonic pair rolls on at its separation and restarts bit for bit" begin
+    # The full tier's (2026-12-06): 383 s bounds-checked on the gate's node,
+    # over the gate's ten minutes for its file (`CODE.md`, "The suite's tiers").
+    @tier :full @testset "a harmonic pair rolls on at its separation and restarts bit for bit" begin
         hs = head_on_holes(T; d=8, masses=(1, 1), interior=unit, chart=:harmonic)
         pair = binary_case(T; holes=hs, halfwidth=8, chunk=T(1 // 20),
                            gauge_source=RolledGaugeSource(ZeroGaugeSource(T),
@@ -244,11 +254,11 @@ end
     # Guards the fitted pair's composition and run state (step H4): the cache of
     # two fitted holes is each hole's own cache — the single hole's fill, bit for
     # bit — inside that hole's fill sphere and zero elsewhere; the pair evolves
-    # with both holes found and both fits valid at every row; and a chain of
-    # restarts from the run's `t = 0` checkpoint, one chunk a job, is the
-    # uninterrupted run bit for bit, each hole's fits, ranges and initial fit
-    # included.
-    @full_tier @testset "a fitted harmonic pair: its cache, its rows and its restarts" begin
+    # with both holes found and both fits valid at every row; and, in the full
+    # tier, a chain of restarts from the run's `t = 0` checkpoint, one chunk a
+    # job, is the uninterrupted run bit for bit, each hole's fits, ranges and
+    # initial fit included.
+    @tier :gate @testset "a fitted harmonic pair: its cache, its rows and its restarts" begin
         fs = FittedSpec(T; variant=:fitted, margin=4, fit_cont=2)
         hs = head_on_holes(T; d=8, masses=(1, 1), interior=fs, chart=:harmonic)
         pair = binary_case(T; holes=hs, halfwidth=8, chunk=T(1 // 20),
@@ -289,20 +299,27 @@ end
         # The chain starts from the run's `t = 0` checkpoint (step S1's start,
         # chunk 0), which is how a pair from solved data is run: what the start
         # saves of the pair — each hole's track, offset, fits and initial fit —
-        # must come back as the run.
-        pre = joinpath(mktempdir(), "fpair")
-        b = evolve!(T, pair; forest=deepcopy(f), common..., t_end=zero(T),
-                    checkpoint_path_prefix=pre, checkpoint_every_chunks=1)
-        @test b.finished && b.nchunks == 0 && length(b.checkpoints_written) == 1
-        jobs = 0
-        b = (; finished=false)
-        while !b.finished
-            b = evolve!(T, pair; common..., checkpoint_path_prefix=pre,
-                        max_walltime_seconds=1e-9, restart_file=latest_checkpoint(pre))
-            jobs += 1
+        # must come back as the run. The full tier's (2026-12-06): the testset
+        # took 572 s bounds-checked on the gate's node, over the gate's ten
+        # minutes alone, and the chain is three more runs through the checkpoint.
+        if tier_runs(:full)
+            pre = joinpath(mktempdir(), "fpair")
+            b = evolve!(T, pair; forest=deepcopy(f), common..., t_end=zero(T),
+                        checkpoint_path_prefix=pre, checkpoint_every_chunks=1)
+            @test b.finished && b.nchunks == 0 && length(b.checkpoints_written) == 1
+            jobs = 0
+            b = (; finished=false)
+            while !b.finished
+                b = evolve!(T, pair; common..., checkpoint_path_prefix=pre,
+                            max_walltime_seconds=1e-9,
+                            restart_file=latest_checkpoint(pre))
+                jobs += 1
+            end
+            @test jobs == 2
+            @test isequal(a.u, b.u)
+            @test isequal(a.records, b.records)
+        else
+            @test_skip "the fitted pair's chain is the run (the full tier's)"
         end
-        @test jobs == 2
-        @test isequal(a.u, b.u)
-        @test isequal(a.records, b.records)
     end
 end

@@ -33,8 +33,6 @@ using TreeGeneralizedHarmonic: DIAG_CGH, DIAG_DRIFT, DIAG_ERR, DIAG_HAM,
                                _pairindex3, _sym4, gauge_at
 import TreeGeneralizedHarmonic: is_evolved
 
-isdefined(@__MODULE__, :gh_backgrounds) || include("pointwise_backgrounds.jl")
-
 # A mask that keeps half the box — the plumbing step 5's interior will use,
 # exercised here on something whose answer can be written down. It is
 # `isbits` and closes over one number, which is what a kernel argument has
@@ -60,7 +58,16 @@ function analytic_curvature(bg, t, x::SVector{3,T}) where {T}
     return g, dg, ddg
 end
 
-@testset "The ADM constraints vanish on an exact vacuum solution" begin
+# The rows: Kerr-Schild is the background `pointwise_tests.jl` already
+# compiles `ddmetric` for — a second nested dual pass per background is twenty
+# seconds that buys no further claim (step 1's measurement, and the reason that
+# file names its row) — and the gauge wave is added because it is the one row
+# whose `∂_t∂_t g` is not identically zero. Both rows are the gate tier's
+# (2026-12-06): the nested passes are 50 s of compilation alone, and the quick
+# tier keeps the claim through "Both monitors converge at order q on a curved
+# background" below, where an error in the assembly leaves a violation that
+# converges to the analytic one, not to zero, and the rate fails.
+@tier :gate @testset "The ADM constraints vanish on an exact vacuum solution: $name" for (name, bg, _) in gh_backgrounds(Float64)[[2, 4]]
     # Guards the four-dimensional Ricci assembly itself, with no mesh and
     # no stencil anywhere in it: every background in `CODE.md`'s table
     # solves `R_ab = 0`, so `ℋ` and `ℳ_i` built from its *analytic* first
@@ -68,17 +75,9 @@ end
     # that cancelled. This is the only test in the package that would catch
     # a sign error in `∂_c Γ^c_ab − ∂_b Γ^c_ca`; on a mesh such an error
     # would leave a violation that converges at order `q` to something
-    # nonzero, and every other test here would pass.
-    #
-    # Two rows and one precision. Kerr-Schild is the background
-    # `pointwise_tests.jl` already compiles `ddmetric` for — a second
-    # nested dual pass per background is twenty seconds that buys no
-    # further claim (step 1's measurement, and the reason that file names
-    # its row) — and the gauge wave is added because it is the one row
-    # whose `∂_t∂_t g` is not identically zero.
+    # nonzero, and every other test here would pass. One precision.
     T = Float64
-    rows = gh_backgrounds(T)[[2, 4]]           # gauge wave, Kerr-Schild
-    for (name, bg, _) in rows, x in gh_points(T, 2)
+    for x in gh_points(T, 2)
         g, dg, ddg = analytic_curvature(bg, T(GH_TIME), x)
         g4, gu4, α, β, _, _ = metric_quantities(pack_g(g) |> _sym4)
         ℋ, ℳ = adm_constraints_at_node(g4, gu4, α, β, dg, ddg)
@@ -93,13 +92,14 @@ end
     end
 
     # And the check is not vacuous: perturb the metric off the solution and
-    # the constraints are O(the perturbation), not roundoff.
-    name, bg, _ = rows[2]
+    # the constraints are O(the perturbation), not roundoff. `∂_x∂_x g_yy`
+    # reaches `ℋ`, and `∂_t∂_x g_yy` reaches `ℳ_x` through `∂_x K` — the gauge
+    # wave has no shift, so without the second bump its `ℳ` would not move.
     x = gh_points(T, 1)[1]
     g, dg, ddg = analytic_curvature(bg, T(GH_TIME), x)
+    bump(a, b, c, d) = (c, d) == (3, 3) && ((a, b) == (2, 2) || minmax(a, b) == (1, 2))
     bumped = SArray{Tuple{4,4,4,4},T}(ddg[a, b, c, d] +
-                                      (a == 2 && b == 2 && c == 3 && d == 3 ?
-                                       T(1 // 10) : zero(T))
+                                      (bump(a, b, c, d) ? T(1 // 10) : zero(T))
                                       for a in 1:4, b in 1:4, c in 1:4, d in 1:4)
     g4, gu4, α, β, _, _ = metric_quantities(pack_g(g) |> _sym4)
     ℋbad, ℳbad = adm_constraints_at_node(g4, gu4, α, β, dg, bumped)

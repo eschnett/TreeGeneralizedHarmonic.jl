@@ -14,7 +14,6 @@
 using StaticArrays: SVector, SMatrix
 import SpacetimeMetrics as SM9
 const GH9 = TreeGeneralizedHarmonic
-isdefined(Main, :gh_setup) || include("evolution_cases.jl")
 
 # A SpacetimeMetrics metric in the coupling contract's adapter form, as TreeGRRMHD's
 # `SampledADM` is: bound to a field set it answers `(; α, β, γ, K)` at an owned

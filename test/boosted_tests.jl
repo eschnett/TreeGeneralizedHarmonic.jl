@@ -33,8 +33,6 @@ import SpacetimeMetrics as SM
 
 const TGHb = TreeGeneralizedHarmonic
 
-isdefined(@__MODULE__, :TEST_TIER) || include("tiers.jl")  # `@full_tier`
-
 @testset verbose = true "A boosted Kerr-Schild hole on the quadrant" begin
     T = Float64
     v, x0 = 1 // 5, -4
@@ -213,7 +211,7 @@ isdefined(@__MODULE__, :TEST_TIER) || include("tiers.jl")  # `@full_tier`
         end
     end
 
-    @full_tier @testset "a moving :damped core relaxes toward the analytic solution at its current core position, and a resting one does not move" begin
+    @tier :gate @testset "a moving :damped core relaxes toward the analytic solution at its current core position, and a resting one does not move" begin
         # Guards the core of a moving analytic sphere (amended 2026-10-20). A
         # core with `du = 0` keeps the solution about `c(0)` and releases it
         # into the layer on the trailing side — the boosted hole's residual grew
@@ -391,7 +389,7 @@ isdefined(@__MODULE__, :TEST_TIER) || include("tiers.jl")  # `@full_tier`
         @test isfinite(now) && stale > 1e-3 && now ≤ 4 // 5 * stale
     end
 
-    @full_tier @testset "the moving analytic solution is a steady state of the moving :damped layer" begin
+    @tier :gate @testset "the moving analytic solution is a steady state of the moving :damped layer" begin
         # Guards the target's rate of a moving analytic sphere (amended
         # 2026-10-20). Without `(1 − w) ∂_t u_exact` in the layer it trails
         # the moving solution by `|∂_t u_exact|/ρ_max`, a residual of `6.5`
@@ -522,7 +520,7 @@ isdefined(@__MODULE__, :TEST_TIER) || include("tiers.jl")  # `@full_tier`
         @test isfinite(res[1]) && res[1] ≤ 2 * res[2]
     end
 
-    @full_tier @testset "a moving :damped core stays a metric where the center passes close by" begin
+    @tier :gate @testset "a moving :damped core stays a metric where the center passes close by" begin
         # Guards the target's rate in the core (amended 2026-10-22): added in
         # `h` to the relaxation's ADM rate mapped to `h`, it is the target's
         # ADM rate pushed through the chain rule at the target rather than at
@@ -608,7 +606,7 @@ isdefined(@__MODULE__, :TEST_TIER) || include("tiers.jl")  # `@full_tier`
         @test release ≤ jump / 200              # measured 0.050 of 103; 6.4 before
     end
 
-    @testset "the moving hole on the quadrant is the hole in the box, to roundoff" begin
+    @tier :gate @testset "the moving hole on the quadrant is the hole in the box, to roundoff" begin
         # Guards the whole chain under the mirrors with a hole that moves: the
         # parities, the moving core and layer straddling `y = 0` and `z = 0`,
         # the algebraic source at a velocity, the Gaussian `γ0` following
@@ -758,7 +756,7 @@ isdefined(@__MODULE__, :TEST_TIER) || include("tiers.jl")  # `@full_tier`
             bg, wrong, T; center=(0, 0, T(-1)), scale=1)
     end
 
-    @full_tier @testset "the spinning hole moving along z on the rotating quadrant is the hole in the box" begin
+    @tier :gate @testset "the spinning hole moving along z on the rotating quadrant is the hole in the box" begin
         # Guards the seam under a hole that moves: the quarter turn of a state
         # whose `h_tz`, `h_xz` and `h_yz` are all nonzero, the seam's two owned
         # planes evolved side by side, the moving core and layer about the
@@ -1012,7 +1010,7 @@ isdefined(@__MODULE__, :TEST_TIER) || include("tiers.jl")  # `@full_tier`
         @test horizon_min_radius(bg) ≈ 1 + sqrt(1 - a^2) rtol = 1e-12
     end
 
-    @testset "the spinning hole moving along x on the bitant is the hole in the box" begin
+    @tier :gate @testset "the spinning hole moving along x on the bitant is the hole in the box" begin
         # Guards the mirror under a hole that moves across its spin: the parity
         # of a state whose `h_tz`, `h_xz` and `h_yz` vanish on `z = 0` while
         # `h_ty` does not, the moving core and layer straddling the mirror, the

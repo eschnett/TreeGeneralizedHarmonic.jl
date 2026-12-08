@@ -1,9 +1,11 @@
 # The Plummer star and its matter, held fixed (GH-3, added 2026-11-09; split out
 # of `matter_tests.jl` on 2026-11-11 so that `test/star_runs.jl` uses the same
 # fixture): the metric of a static star that is not a vacuum, and a matter adapter
-# that answers its `(ρ, S_i, S_ij)` at TreeGH's owned vertices. Included by
-# `matter_tests.jl` and by `star_runs.jl`; it defines no case, since each caller
-# chooses its own `γ0`.
+# that answers its `(ρ, S_i, S_ij)` at TreeGH's owned vertices. A helper of the
+# suite, included by every test process, and included by `star_runs.jl`, which
+# builds its own case, since it chooses its own `γ0`; `star_case` at the end is the
+# suite's (moved here from `matter_tests.jl` on 2026-12-06, since `verbs_tests.jl`
+# runs on it too).
 
 using LinearAlgebra: dot
 using StaticArrays: SMatrix, SVector
@@ -114,3 +116,9 @@ end
     return (; ρ, S, Sij=SMatrix{3,3}(s11, s21, s31, s21, s22, s32, s31, s32, s33))
 end
 
+# The suite's star: `M = 1/10`, `R = 1`, in a box of `±2R`, at `γ0 = 1`. That is
+# `1/(10M)`, or `γ0 R = 1`, below the onset of a growing mode at `γ0 R ≈ 5–10`
+# (`CODE.md`, "Gauge and constraint damping"): flat to `500 M`.
+star_case(::Type{T}; λ, ε_KO=zero(T)) where {T} =
+    GHCase(T, PlummerStar{T}(1 // 10, 1, λ); box=ntuple(_ -> (T(-2), T(2)), 3),
+           periodic=(false, false, false), ε_KO=ε_KO, γ0=one(T), γ2=zero(T))

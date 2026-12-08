@@ -40,7 +40,7 @@
 using TreeAMR, TreeGeneralizedHarmonic, KernelAbstractions, StaticArrays, Printf
 using InteractiveUtils, Profile, Random, SIMD
 const TGH = TreeGeneralizedHarmonic
-include(joinpath(pkgdir(TreeGeneralizedHarmonic), "test", "evolution_cases.jl"))
+include(joinpath(pkgdir(TreeGeneralizedHarmonic), "test", "helpers", "evolution_cases.jl"))
 
 const T = Float64
 const q = 4
