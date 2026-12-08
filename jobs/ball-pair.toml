@@ -1,0 +1,52 @@
+# Step B4's part 2 on the ball (added 2026-12-08, `test/ball_pair_runs.jl`): a
+# pair on a ball reduced by a symmetry, tracked to `9 M`, against the same pair on
+# the full ball, all on one CPU node. The ball (5, 11, 15) of roots (10, 3, 1) at
+# N = 8: the cube at `h = 1/8` (the brick suite's pair resolution at `q = 2`), the
+# inner shells at radial `1/4` and the outer at `1/2`, the outer sphere at 15,
+# beyond the holes' reach by `9 M` (`check_ball_reach`: `t_end + |c| + 2M ≤ R`).
+#
+# - `seam-half`, `seam-full`: two unit Kerr-Schild holes at `(∓1, ±3, 0)` moving at
+#   `(±1/5, 0, 0)`, each falling toward the other: hole 1 crosses the half turn's
+#   cut `x = 0` at `t ≈ 5`, its image with it. On the half turn's bitant hole 2 is
+#   hole 1's image and never found; the acceptance is a track through the
+#   crossing with no refusal and no failed find, and the full ball's run is its
+#   control.
+# - `headon-octant`, `headon-full`: the head-on pair at rest at `z = ±3`, falling.
+name = "ball-pair"
+julia = "1.13"
+time = "8:00:00"
+resources = { nodes = 1 }
+mode = "parallel"
+checkpoints = true
+
+[restart]
+to = "checkpoint"
+from = "restart_from"
+walltime = "walltime"
+continue_code = 3
+
+[site.symmetry]
+queue = "amdq"
+
+[site.nibi]
+
+
+[[run]]
+label = "seam-half"
+cmd = "test/ball_pair_runs.jl case=seam symmetry=half_bitant t_end=9 out=out"
+threads = 32
+
+[[run]]
+label = "seam-full"
+cmd = "test/ball_pair_runs.jl case=seam symmetry=none t_end=9 out=out"
+threads = 64
+
+[[run]]
+label = "headon-octant"
+cmd = "test/ball_pair_runs.jl case=headon symmetry=octant t_end=9 out=out"
+threads = 24
+
+[[run]]
+label = "headon-full"
+cmd = "test/ball_pair_runs.jl case=headon symmetry=none t_end=9 out=out"
+threads = 64
