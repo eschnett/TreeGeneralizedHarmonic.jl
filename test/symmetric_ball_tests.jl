@@ -4,6 +4,7 @@
 
 using SpacetimeMetrics: Minkowski
 using StaticArrays: SVector
+using Random: Xoshiro
 const TMP_B4 = TreeGeneralizedHarmonic.TreeMultiPatch
 isdefined(@__MODULE__, :TEST_TIER) || include("tiers.jl")  # `@full_tier`
 
@@ -228,6 +229,42 @@ end
         end
         @info "Holes on a reduced ball against the full ball: the largest difference " *
               "outside r_1 and inside it" diffs
+    end
+
+    # Guards the noise on a reduced ball (step B4's part 2, added 2026-12-08): a
+    # point on a mirror plane or on the turn's cut holds itself and its image as
+    # one number, so a draw there is a mode the symmetric problem does not have
+    # — the noise leaves those planes alone, and everywhere else it is the full
+    # ball's noise at the same physical position, a function of the seed and
+    # the position alone.
+    @testset "the noise leaves a reduced ball's mirror and seam planes alone" begin
+        D = TreeGeneralizedHarmonic
+        T = Float64
+        red, full = b4_layout(:half_bitant), b4_full(:mirror)
+        mk(l) = ball_problem(T, ball_case(T, Minkowski(); layout=l, ε_KO=T(1 // 2),
+                                          γ0=one(T), γ2=zero(T)), l; N=8, q=4)
+        pr, pf = mk(red), mk(full)
+        add_noise!(pr.U, Xoshiro(3); amplitude=1e-6, layout=red)
+        add_noise!(pf.U, Xoshiro(3); amplitude=1e-6, layout=full)
+        match = b4_matching_blocks(pr, pf)
+        on = off = same = 0
+        for b in 1:nblocks(pr.U)
+            P = Int(D.patch(pr.U.forest, blockkey(pr.U, b)))
+            w, wf = interiorview(pr.U, b, 2), interiorview(pf.U, match[b], 2)
+            for I in CartesianIndices(w)
+                ξ = coordinates(pr.U, b, Tuple(I) .+ pr.U.G)
+                x = TreeAMR.chart_map(red, ξ, P)
+                if abs(x[1]) < 1e-12 || abs(x[3]) < 1e-12
+                    on += w[I] == 0
+                else
+                    off += w[I] != 0
+                    same += w[I] == wf[I]
+                end
+            end
+        end
+        nb = sum(b -> length(interiorview(pr.U, b, 2)), 1:nblocks(pr.U))
+        @test on > 0 && off > 0 && on + off == nb
+        @test same == off
     end
 
     # Guards which pairs a reduction may hold (step B4's part 2, added

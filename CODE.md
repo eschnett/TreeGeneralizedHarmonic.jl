@@ -9075,7 +9075,12 @@ the cube:
   (M21's fold), so a find of hole 1 at `x < 0` reads hole 2. The fit's
   sampler works the same way.
 - **The seam's and the mirrors' planes** hold each point and its image as
-  one number. `add_noise!` must leave them alone, as on the rotating octant.
+  one number. `add_noise!(…; layout)` leaves them alone, as on the rotating
+  octant (built 2026-12-08): on the ball each point draws from its physical
+  position through the atlas, `evolve!` unifies the glued copies after its
+  `perturb`, and on a reduced ball the points on a mirror plane or a turn's cut
+  keep their data. Elsewhere the reduced ball's noise is the full ball's at the
+  same position, bit for bit (`test/symmetric_ball_tests.jl`).
 
 ### Refinement for two holes
 
