@@ -225,6 +225,10 @@ interior's kernels run on the cube's blocks and its checks read the cube's
 spacings ([`leaf_box`](@ref)); a shell holds no hole (holes in the cube, added
 2026-11-30).
 """
+# Several holes (step B4, added 2026-12-08): each hole's interior in the cube.
+check_interior_in_cube(g::BallGeometry, int::HoleInteriors{K}, G::Integer;
+                       t=0) where {K} =
+    (foreach(A -> check_interior_in_cube(g, int.holes[A], G; t=t), 1:K); nothing)
 function check_interior_in_cube(g::BallGeometry, int, G::Integer; t=0)
     T = typeof(g.hmin)
     c = center_at(int.center, T(t))
@@ -729,27 +733,29 @@ function ball_dirichlet(layout, case::GHCase{T}, t; frozen::Bool=false) where {T
 end
 
 """
-    check_ball_run(case; initial_data)
+    check_ball_run(case; initial_data, common_horizon = nothing, handover = 0)
 
 Refuse what [`evolve!`](@ref) does not run on the ball yet (holes in the cube,
-added 2026-12-01): several holes and initial data other than the case's. What
-runs is one hole in the cube — the case's sphere (`:damped`, `:frozen` or
-`:pasted`) or a tracked interior (`:fitted`, or the tracked analytic target; added
-2026-12-02), whose finds and fits interpolate the state through the atlas — with
-every row of the record, adapting and regridding the cube, and checkpoints and
-restarts (`CODE.md`, "A hole in the cube").
+added 2026-12-01): initial data other than the case's, and the common horizon and
+the handover (step B7). What runs is one hole in the cube — the case's sphere
+(`:damped`, `:frozen` or `:pasted`) or a tracked interior (`:fitted`, or the
+tracked analytic target; added 2026-12-02), whose finds and fits interpolate the
+state through the atlas — or several (step B4, added 2026-12-08), each hole's
+interior in the cube and its geometry stated in the cube's physical spacings,
+with every row of the record, adapting and regridding the cube, and checkpoints
+and restarts (`CODE.md`, "A hole in the cube").
 """
-function check_ball_run(case; initial_data)
+function check_ball_run(case; initial_data, common_horizon=nothing, handover=0)
     why = String[]
-    case.interior isa HolesSpec && push!(why,
-        "several holes: their composite interior, tracks and rows are not built " *
-        "on the ball yet; run one hole")
     initial_data === nothing || push!(why,
         "initial_data: the ball's data are the case's own")
+    common_horizon === nothing || push!(why,
+        "common_horizon: the common find and the handover (step B7) are not built " *
+        "on the ball yet")
+    iszero(handover) || push!(why, "handover = $handover: see common_horizon")
     isempty(why) || throw(ArgumentError(
-        "evolve! on the ball (layout given) runs one hole in the cube so far, " *
-        "and refuses " * join(why, "; ") *
-        " (CODE.md, \"A hole in the cube\")."))
+        "evolve! on the ball (layout given) runs holes in the cube, and refuses " *
+        join(why, "; ") * " (CODE.md, \"A hole in the cube\")."))
     return nothing
 end
 

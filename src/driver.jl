@@ -577,7 +577,7 @@ function evolve!(::Type{T}, case::GHCase{T}; forest=nothing, q::Integer, ops,
     # On the ball (holes in the cube, added 2026-12-01): one hole's sphere in the
     # cube. What is not built on patches yet is refused here, before anything is
     # filled.
-    layout === nothing || check_ball_run(case; initial_data)
+    layout === nothing || check_ball_run(case; initial_data, common_horizon, handover)
     # And one whose outer sphere can reach a hole before the run ends (added
     # 2026-12-08): the sphere's data are not the solution.
     layout === nothing || !causal_boundary || check_ball_reach(case, layout, t_end)
@@ -864,7 +864,7 @@ function evolve!(::Type{T}, case::GHCase{T}; forest=nothing, q::Integer, ops,
                                             ball=layout) :
                             binary && merged[] ? remnant_interior(f, t, track) :
                             binary ? holes_interior(case, track, T(t); forest=f, G=G,
-                                                    n_L=n_Ls) :
+                                                    n_L=n_Ls, ball=layout) :
                             tracked_interior(spec, track, T(t); mass=ks_mass,
                                              spin=ks_spin, harmonic=ks_harmonic)
     # On a restart, the geometry the next chunk runs on: `record!`'s
@@ -905,7 +905,8 @@ function evolve!(::Type{T}, case::GHCase{T}; forest=nothing, q::Integer, ops,
     holes_finds(tracks, hs, span) =
         max(maximum(A -> chunk_finds(tracks[A], hs[A], span), 1:npiece()),
             merged[] ? growth_finds(rem_rate[], G, hs[1], span) : 1)
-    hole_spacings(g, f, t) = [first(layer_spacing(f, g.holes[A], T(t))) for A in 1:npiece()]
+    hole_spacings(g, f, t) = [first(layer_spacing(f, g.holes[A], T(t); ball=layout))
+                              for A in 1:npiece()]
 
     # The fitted target (step 8e). Its ranges come from the seed's analytic
     # data on the offset surface unless the spec states them, and the first
@@ -1121,6 +1122,7 @@ function evolve!(::Type{T}, case::GHCase{T}; forest=nothing, q::Integer, ops,
             reseed = reseed_holes!(U, schedule, case, tr,
                                    hfit ? with_variant(geom, :damped) : geom; q=q,
                                    find=find, comm=comm, simd_width=simd_width,
+                                   layout=layout,
                                    geometry=tr′ -> geometry(U.forest, zero(T), tr′))
             tr, geom, reseed_hlm = reseed.tracks, reseed.geom, reseed.hlm
             hole_offsets .= reseed.offsets
@@ -1139,7 +1141,8 @@ function evolve!(::Type{T}, case::GHCase{T}; forest=nothing, q::Integer, ops,
             # every offset surface and the acting hole's fit inside (step H4).
             ff = fill_holes_fitted_initial!(U, dcase, geom; cont=fit_initial_cont,
                                             depth=d_init, backend=backend,
-                                            rate=rate_on, blend=fit_initial_blend)
+                                            rate=rate_on, blend=fit_initial_blend,
+                                            layout=layout)
             tbounds, fit_initial, target0 = ff.bounds, ff.fit, ff.target
             fits = ntuple(A -> (fit_initial[A], nothing), nhole)
         elseif fitmode && handover_t == 0
@@ -1626,7 +1629,7 @@ function evolve!(::Type{T}, case::GHCase{T}; forest=nothing, q::Integer, ops,
     # from. On rank 0 inside the row's analysis, as `track!`.
     function holes_track!(t, hzs, c_preds; span=chunk)
         mesh = U.forest
-        h_fine = minimum_spacing(T, mesh)
+        h_fine = physical_min_spacing(T, mesh, layout)
         hs = hole_spacings(geom, mesh, t)
         tr′ = copy(tr)
         lost = nothing
@@ -1659,8 +1662,8 @@ function evolve!(::Type{T}, case::GHCase{T}; forest=nothing, q::Integer, ops,
         geom′ = geom
         if lost === nothing
             geom′ = geometry(mesh, t, tr′)
-            check_interior_radii(mesh, geom′, case.background, G; t=T(t))
-            check_bounds_gate(mesh, geom′, case.bounds, q; t=T(t))
+            check_interior_radii(mesh, geom′, case.background, G; t=T(t), ball=layout)
+            check_bounds_gate(mesh, geom′, case.bounds, q; t=T(t), ball=layout)
         end
         rows = ntuple(npiece()) do A
             ct = track_position(tr′[A], T(t))
@@ -2437,10 +2440,11 @@ and a zero offset. On rank 0, as every find is, and every rank adopts the result
 function reseed_holes!(U::FieldSet{T,3}, schedule, case::GHCase{T}, tracks, geom; q,
                        find=find_gh_horizon, comm=U.forest.comm,
                        simd_width=nothing,
-                       geometry=tr -> holes_interior(case, tr, zero(T))) where {T}
+                       geometry=tr -> holes_interior(case, tr, zero(T)),
+                       layout=nothing) where {T}
     hz = case.horizon
     p = GHProblem(U, schedule, case; q=q, t=zero(T), interior=geom,
-                  simd_width=simd_width)
+                  simd_width=simd_width, layout=layout)
     u = statevector(U)
     gather!(u, U)
     K = length(tracks)
@@ -2535,7 +2539,7 @@ are tuples, one per hole.
 function fill_holes_fitted_initial!(U::FieldSet{T,3}, case::GHCase{T},
                                     geom::HoleInteriors{K}; cont::Integer=1, depth=0,
                                     backend=get_backend(U.work), rate::Bool=false,
-                                    blend::Bool=false) where {T,K}
+                                    blend::Bool=false, layout=nothing) where {T,K}
     specs = case.interior.specs
     bounds = ntuple(A -> specs[A].target_bounds !== nothing ?
                          _bounds_in(T, specs[A].target_bounds) :
@@ -2548,8 +2552,7 @@ function fill_holes_fitted_initial!(U::FieldSet{T,3}, case::GHCase{T},
                               backend=backend)
                 end for A in 1:K)
     target = target_cache(U)
-    origins = to_backend(backend, block_corners(U.forest, T))
-    spacings = to_backend(backend, block_spacings(U.forest, T))
+    origins, spacings = state_positions(U, layout, backend)
     fill_target!(target, origins, spacings, geom, ntuple(A -> (fit[A], nothing), Val(K)),
                  zero(T); rate=rate)
     u = statevector(U)

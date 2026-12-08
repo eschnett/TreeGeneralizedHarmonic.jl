@@ -1131,12 +1131,11 @@ function GHProblem(U::FieldSet{T,3}, schedule, case::GHCase{T}; q::Integer,
             "interpolation, which a finite-difference stencil needs at a kinked " *
             "glue: build the field set with `glue = :interpolate` (CODE.md, \"The " *
             "cube and the shells\")."))
-        interior === nothing || interior isa Union{Interior,FittedInterior} ||
+        interior === nothing || interior isa Union{Interior,FittedInterior,HoleInteriors} ||
             throw(ArgumentError(
-                "the ball holds one hole in its cube so far, an Interior or a " *
+                "the ball holds holes in its cube, each an Interior or a " *
                 "FittedInterior, and this problem's interior is a " *
-                "$(nameof(typeof(interior))): several holes on the ball are not " *
-                "built yet (CODE.md, \"The cube and the shells\")."))
+                "$(nameof(typeof(interior))) (CODE.md, \"The cube and the shells\")."))
     end
     ball = layout === nothing ? nothing :
            ball_geometry(U, layout; frozen=frozen, schedule=schedule)

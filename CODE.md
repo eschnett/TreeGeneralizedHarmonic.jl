@@ -8286,6 +8286,17 @@ blocks and nowhere else:
   the cube the error at `t = 1/2` is `1.9·10⁻³` in each inner shell, at
   `r = 2.25`, and `6.9·10⁻⁶` in the outer shells, at the sphere. The run took
   `480 s` at four threads, most of it compilation, against the brick's `34 s`.
+- **Several holes in the cube** (step B4, added 2026-12-08): a case of several
+  holes runs on the ball as on a brick, each hole's interior in the cube
+  (`check_interior_in_cube` per hole), its fitted geometry stated in the cube's
+  physical spacings (`holes_interior(…; ball)`), its reseed and finds through
+  the atlas, and its fitted data at the physical positions. The common horizon
+  and the handover (step B7) are still refused on the ball. Measured locally:
+  two unit Kerr-Schild holes at `d = 6` with the suite's tracked layer
+  (`r_1 = 7/5`, margin 4, `q = 2`), the cube `[−5, 5]³` at `h = 1/8`, on the ball
+  `(5, 10, 12)` of roots `(10, 1, 1)` (2200 blocks): both holes found at every
+  row to `0.2 M`, `M_irr = 0.9459` at `t = 0` (the superposition's), the
+  separation falling to 5.9968; 431 s at four threads.
 - **A run the outer sphere can reach is refused** (added 2026-12-08,
   `check_ball_reach`). The sphere's data are not the solution, and the ball's
   departure under a roll-on was their front ("A gauge source on the ball"), so

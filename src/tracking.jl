@@ -991,7 +991,7 @@ checks read. `ρ_max` is a placeholder, as in every interior a case builds; the
 driver sets the chunk's.
 """
 function holes_interior(case::GHCase{T}, tracks, t; ρ_max=zero(T), forest=nothing,
-                        G=nothing, n_L=nothing) where {T}
+                        G=nothing, n_L=nothing, ball=nothing) where {T}
     spec = case.interior
     spec isa HolesSpec || throw(ArgumentError(
         "holes_interior builds the composite of a case of several holes; this case's " *
@@ -1012,7 +1012,7 @@ function holes_interior(case::GHCase{T}, tracks, t; ρ_max=zero(T), forest=nothi
                                        track_center(tracks[A], tt);
                                        harmonic=holes[A].harmonic), Val(K))
         ints = ntuple(A -> fitted_interior(spec.specs[A], tracks[A], forest, G; t=tt,
-                                           n_L=n_L[A], ρ_max=ρ_max), Val(K))
+                                           n_L=n_L[A], ρ_max=ρ_max, ball=ball), Val(K))
         return HoleInteriors(ints, own)
     end
     own = ntuple(A -> tracked_interior(holes[A].interior, tracks[A], tt;
