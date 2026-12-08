@@ -8508,6 +8508,22 @@ blocks and nowhere else:
 
   So a roll-on needs the source to be off at the outer boundary, or the
   boundary far enough that the front arrives after the run.
+
+  **Step H4's roll-on rows were near that edge and not yet over it.** The box
+  `[−32, 32]³`, `σ_r = 32` about the origin (37 % at a face's middle), the holes
+  at `x = ±4`: a front from the faces reaches the holes at about `28–31 M`, and
+  the rows ended at the plunge at `30.25` and `30.5`. The whole box's `C_a`
+  grew sixteenfold from `10 M` to `30 M` under the roll-on (`8.7·10⁻⁵` to
+  `1.4·10⁻³` at `1/96`, `σ_g = 10`) and stayed flat on the pure harmonic row,
+  so the front was there. But the bands about each hole outside the horizon
+  (`[1.5, 2)`, `[2, 3)`) stayed at `2–3·10⁻⁸`, the pure harmonic row's level,
+  until the companion entered them (separation below 4, `27 M`), and reached only
+  `10⁻⁶` by the end, a thousandth of what a front carried on the ball. The 0.1 %
+  rise of `M_irr` over the last `M` is the same at `σ_g = 5` and `10` at equal
+  separation (0.50640 at 2.0), though `σ_g = 5` puts a third more `C_a` in the
+  box, and the same at `1/48` and `1/96`: it follows the holes, not the
+  boundary. A run past the plunge, for the common horizon, is not clear of it
+  in that box.
   Constraint-preserving boundary conditions would remove it and are not built
   **(open)**. A weight under `10⁻³` at the outer sphere `R` takes
   `σ_r ≤ R/2.6` **(proposed)**, not run; `σ_r = 3` at `R = 6` (2 %) was not
