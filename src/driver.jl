@@ -338,7 +338,10 @@ restart is given the same `layout`. A tracked hole runs too (added 2026-12-02):
 its finds and fits interpolate through the atlas, and its geometry is stated
 in the cube's physical spacings (`fitted_interior(…; ball)`). What is not built
 on patches yet is refused by name ([`check_ball_run`](@ref)): several holes and
-other initial data.
+other initial data. So is a run whose outer sphere reaches a hole before `t_end`
+([`check_ball_reach`](@ref), added 2026-12-08): the sphere's data are not the
+solution, and `causal_boundary = false` admits such a run only to measure the
+sphere.
 
 ## The range projection (added in step 8b)
 
@@ -515,7 +518,7 @@ function evolve!(::Type{T}, case::GHCase{T}; forest=nothing, q::Integer, ops,
                  rollon_separation=nothing, hole_find_interval=nothing,
                  initial_data=nothing, common_horizon=nothing,
                  common_find=common_horizon_row, check_unified::Bool=true,
-                 layout=nothing) where {T}
+                 layout=nothing, causal_boundary::Bool=true) where {T}
     # The job's wall clock starts here: whatever ran before the call —
     # startup, compilation, the queue — is the caller's margin to leave
     # (TreeHydro's rule for `max_walltime_seconds`).
@@ -575,6 +578,9 @@ function evolve!(::Type{T}, case::GHCase{T}; forest=nothing, q::Integer, ops,
     # cube. What is not built on patches yet is refused here, before anything is
     # filled.
     layout === nothing || check_ball_run(case; initial_data)
+    # And one whose outer sphere can reach a hole before the run ends (added
+    # 2026-12-08): the sphere's data are not the solution.
+    layout === nothing || !causal_boundary || check_ball_reach(case, layout, t_end)
     t_end, chunk, cfl = T(t_end), T(chunk), T(cfl)
     t_end ≥ 0 || throw(ArgumentError("t_end must not be negative, got $t_end."))
     # `t_end = 0` integrates nothing: it writes the run's start — the initial

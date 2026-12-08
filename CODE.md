@@ -8286,6 +8286,14 @@ blocks and nowhere else:
   the cube the error at `t = 1/2` is `1.9·10⁻³` in each inner shell, at
   `r = 2.25`, and `6.9·10⁻⁶` in the outer shells, at the sphere. The run took
   `480 s` at four threads, most of it compilation, against the brick's `34 s`.
+- **A run the outer sphere can reach is refused** (added 2026-12-08,
+  `check_ball_reach`). The sphere's data are not the solution, and the ball's
+  departure under a roll-on was their front ("A gauge source on the ball"), so
+  `evolve!` on the ball refuses a run unless `t_end + max_A(|c_A(t_end)| + 2M_A)
+  ≤ R`: each hole carried along its seed, its region `2M_A` about it, which holds
+  the horizon in either chart. `causal_boundary = false` admits a run that
+  measures the sphere (`jobs/ball-gauge.toml`'s long rows); a case without a
+  hole is not checked.
 - **The cube adapts and regrids** (added 2026-12-01), and nothing else does.
   The indicator is the brick's Löhner kernel on the cube's blocks, at their
   physical positions, and zero on the shells' (`gh_ball_tau_kernel!`): it is a

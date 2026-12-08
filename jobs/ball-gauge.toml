@@ -51,6 +51,10 @@
 #   outer boundary. A `C_a` front enters from the outer sphere, the departure
 #   moves out with it, the box of 8 departs by `11 M` and the box of 16 holds;
 #   `σ_r = 3` cuts it thirtyfold.
+#
+# Rows that run past the time the outer sphere's front reaches the hole pass
+# `causal=0` (added 2026-12-08): they measure the sphere, which `evolve!` refuses
+# otherwise (`check_ball_reach`).
 name = "ball-gauge"
 julia = "1.13"
 time = "16:00:00"
@@ -104,7 +108,7 @@ cmd = "test/octant_runs.jl case=harmonic interior=fitted gauge=dh sigma_g=1 L=8 
 
 [[run]]
 label = "harm-fitted-dh-s10"
-cmd = "test/ball_tracked_runs.jl chart=harmonic gauge=dh sigma_g=10 variant=fitted N=12 margin=6 depth=8 t_end=10 chunk=1/4"
+cmd = "test/ball_tracked_runs.jl causal=0 chart=harmonic gauge=dh sigma_g=10 variant=fitted N=12 margin=6 depth=8 t_end=10 chunk=1/4"
 
 [[run]]
 label = "brick-harm-fitted-dh-s10"
@@ -112,7 +116,7 @@ cmd = "test/octant_runs.jl case=harmonic interior=fitted gauge=dh sigma_g=10 L=8
 
 [[run]]
 label = "harm-fitted-dh-s10-c16"
-cmd = "test/ball_tracked_runs.jl chart=harmonic gauge=dh sigma_g=10 variant=fitted N=12 margin=6 depth=8 t_end=10 chunk=1/16"
+cmd = "test/ball_tracked_runs.jl causal=0 chart=harmonic gauge=dh sigma_g=10 variant=fitted N=12 margin=6 depth=8 t_end=10 chunk=1/16"
 
 [[run]]
 label = "brick-harm-fitted-dh-s10-c16"
@@ -121,17 +125,17 @@ cmd = "test/octant_runs.jl case=harmonic interior=fitted gauge=dh sigma_g=10 L=8
 [[run]]
 label = "harm-fitted-dh-s10-c16-Lc3"
 threads = 32
-cmd = "test/ball_tracked_runs.jl chart=harmonic gauge=dh sigma_g=10 variant=fitted Lc=3 Rm=6 R1=8 roots=12,1,1 N=12 margin=6 depth=8 t_end=10 chunk=1/16"
+cmd = "test/ball_tracked_runs.jl causal=0 chart=harmonic gauge=dh sigma_g=10 variant=fitted Lc=3 Rm=6 R1=8 roots=12,1,1 N=12 margin=6 depth=8 t_end=10 chunk=1/16"
 
 [[run]]
 label = "harm-fitted-dh-s10-c16-m32"
 threads = 32
-cmd = "test/ball_tracked_runs.jl chart=harmonic gauge=dh sigma_g=10 variant=fitted Lc=2 Rm=5 R1=6 roots=8,3,2 N=12 margin=6 depth=8 t_end=10 chunk=1/16"
+cmd = "test/ball_tracked_runs.jl causal=0 chart=harmonic gauge=dh sigma_g=10 variant=fitted Lc=2 Rm=5 R1=6 roots=8,3,2 N=12 margin=6 depth=8 t_end=10 chunk=1/16"
 
 [[run]]
 label = "harm-fitted-dh-s10-c16-sr3"
 threads = 32
-cmd = "test/ball_tracked_runs.jl chart=harmonic gauge=dh sigma_g=10 sigma_r=3 variant=fitted N=12 margin=6 depth=8 t_end=10 chunk=1/16"
+cmd = "test/ball_tracked_runs.jl causal=0 chart=harmonic gauge=dh sigma_g=10 sigma_r=3 variant=fitted N=12 margin=6 depth=8 t_end=10 chunk=1/16"
 
 [[run]]
 label = "brick-harm-fitted-dh-s10-c16-sr3"
@@ -141,12 +145,12 @@ cmd = "test/octant_runs.jl case=harmonic interior=fitted gauge=dh sigma_g=10 sig
 [[run]]
 label = "harm-fitted-dh-s10-c16-ob8"
 threads = 32
-cmd = "test/ball_tracked_runs.jl chart=harmonic gauge=dh sigma_g=10 variant=fitted Lc=2 Rm=4 R1=8 roots=8,1,2 N=12 margin=6 depth=8 t_end=12 chunk=1/16"
+cmd = "test/ball_tracked_runs.jl causal=0 chart=harmonic gauge=dh sigma_g=10 variant=fitted Lc=2 Rm=4 R1=8 roots=8,1,2 N=12 margin=6 depth=8 t_end=12 chunk=1/16"
 
 [[run]]
 label = "harm-fitted-dh-s10-c16-ob12"
 threads = 32
-cmd = "test/ball_tracked_runs.jl chart=harmonic gauge=dh sigma_g=10 variant=fitted Lc=2 Rm=4 R1=12 roots=8,1,4 N=12 margin=6 depth=8 t_end=14 chunk=1/16"
+cmd = "test/ball_tracked_runs.jl causal=0 chart=harmonic gauge=dh sigma_g=10 variant=fitted Lc=2 Rm=4 R1=12 roots=8,1,4 N=12 margin=6 depth=8 t_end=14 chunk=1/16"
 
 [[run]]
 label = "brick-harm-fitted-dh-s10-c16-t14"

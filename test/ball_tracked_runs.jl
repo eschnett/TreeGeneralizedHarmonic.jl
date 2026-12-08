@@ -118,8 +118,12 @@ println("chart=$chart M=$M source=$source gauge=$gauge " *
 flush(stdout)
 f(x) = x === nothing ? "—" : x isa AbstractFloat ? @sprintf("%.4e", x) : string(x)
 t0 = time()
+# `causal=0` (added 2026-12-08) runs past the time the outer sphere's front reaches
+# the hole, which `evolve!` otherwise refuses (`check_ball_reach`): the rows that
+# measure the sphere (`jobs/ball-gauge.toml`) pass it.
 common = (layout=layout, q=4, ops=ops, chunk=chunk, t_end=t_end, adapt=adapt,
-          regrid=adapt, fit_initial_depth=variant === :fitted ? depth : 0)
+          regrid=adapt, fit_initial_depth=variant === :fitted ? depth : 0,
+          causal_boundary=opt("causal", "1") == "1")
 # Every row is printed as the run reaches it, `live`, so that a run that fails
 # still shows how it got there, and the whole table again at the end.
 printrow(r; tag="") =

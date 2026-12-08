@@ -753,6 +753,48 @@ function check_ball_run(case; initial_data)
     return nothing
 end
 
+"""
+    check_ball_reach(case, layout, t_end; margin = 2)
+
+Refuses a run on the ball whose outer sphere can reach a hole before `t_end`
+(added 2026-12-08). The sphere holds data that are not the solution — the
+background at `t = 0`, or the background at `t` under a gauge the interior rolls
+into — and the mismatch travels in at the speed of light from the start
+(`CODE.md`, "The outer boundary and the wave zone": a production run's sphere is
+causally disconnected, and the ball's departure under a roll-on was this front).
+Each hole is carried along its seed, `c_A + v_A t + a_A t²/2`, and its region is
+`margin` of its masses about that, which holds the horizon in either chart
+(`2M` in Kerr-Schild's, `M` in the harmonic one): the run is admitted when
+`t_end + max_A(|c_A(t_end)| + margin M_A) ≤ R`, `R` the outer sphere's radius. A
+case without a hole (a wave on flat space) has nothing to reach.
+`evolve!(…; causal_boundary = false)` lifts it for a run that measures the
+sphere on purpose.
+"""
+function check_ball_reach(case::GHCase{T}, layout, t_end; margin=2) where {T}
+    case.interior === nothing && return nothing
+    R = T(TreeMultiPatch.outer_radius(layout))
+    t = T(t_end)
+    reach(c, v, a, M) = sqrt(sum(abs2, c + v * t + a * (t * t / 2))) + T(margin) * M
+    far, what = if case.interior isa HolesSpec
+        rs = [reach(h.center, h.velocity, h.acceleration, h.mass) for h in case.holes]
+        maximum(rs), "the farthest of its $(length(rs)) holes"
+    else
+        reach(case.center.c0, case.center.v, zero(case.center.v),
+              T(hole_mass(case.background))), "its hole"
+    end
+    t + far ≤ R || throw(ArgumentError(
+        "this run on the ball ends at t = $t_end, but its outer sphere at R = $R " *
+        "reaches $what (out to $(round(Float64(far); sigdigits=4)) from the centre, " *
+        "$margin masses about the hole on its seed's path) at t = " *
+        "$(round(Float64(R - far); sigdigits=4)): the sphere's data are not the " *
+        "solution, and what they get wrong travels in at the speed of light from " *
+        "t = 0. Put the sphere at R ≥ $(round(Float64(t + far); sigdigits=4)), " *
+        "end the run before the front arrives, or pass causal_boundary = false to " *
+        "measure the sphere on purpose (CODE.md, \"The outer boundary and the wave " *
+        "zone\")."))
+    return nothing
+end
+
 # The spacing the record reports as `h`: the brick's finest, and on the ball the
 # cube's finest physical spacing, where the hole is — the shells' are logical.
 record_spacing(p::GHProblem) = _record_spacing(p.ball, p)
