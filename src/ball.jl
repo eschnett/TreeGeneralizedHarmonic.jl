@@ -235,8 +235,11 @@ function check_interior_in_cube(g::BallGeometry, int, G::Integer; t=0)
     pats, hs = Array(g.patches), Array(g.cspacings)
     hc = minimum((hs[b] for b in eachindex(hs) if pats[b] == 1); init=typemax(T))
     r = interior_outer_radius(int) + G * hc
-    o, s = TreeMultiPatch.affine_map(g.layout, 1)
-    n = TreeMultiPatch.patch_roots(g.layout, 1)
+    # On a reduced ball the hole and its images lie in the full ball's cube, a
+    # hole on a mirror plane or across a seam included (step B4).
+    full = g.layout isa TreeMultiPatch.SymmetricBall ? g.layout.full : g.layout
+    o, s = TreeMultiPatch.affine_map(full, 1)
+    n = TreeMultiPatch.patch_roots(full, 1)
     lo = ntuple(d -> T(o[d]), Val(3))
     hi = ntuple(d -> T(o[d]) + T(s) * n[d], Val(3))
     inside = all(d -> lo[d] + r ≤ c[d] ≤ hi[d] - r, 1:3)
@@ -293,6 +296,26 @@ end
 
 interior_outer_radius(int::Interior) = int.r_1
 interior_outer_radius(int::FittedInterior) = int.r_out - int.offset
+
+# A hole's center folded into a ball reduced by a symmetry (step B4, added
+# 2026-12-08): the image under the group that lies on the reduced ball's side of
+# every mirror and every turn's cut, so that an image hole outside the reduced
+# ball is measured at its hole's spacing, which the symmetry makes the same. On
+# a brick or a full ball, the center itself.
+fold_center(ball, c) = c
+fold_center(g::BallGeometry, c) = fold_center(g.layout, c)
+function fold_center(l::TreeMultiPatch.SymmetricBall, c)
+    x = SVector{3}(ntuple(d -> l.mirrors[d] ? abs(c[d]) : c[d], Val(3)))
+    if l.turn == 2
+        x[1] < 0 && (x = SVector(-x[1], -x[2], x[3]))
+    elseif l.turn == 1
+        for _ in 1:3
+            (x[1] ≥ 0 && x[2] ≥ 0) && break
+            x = SVector(x[2], -x[1], x[3])
+        end
+    end
+    return x
+end
 
 leaf_box(::Type{T}, forest, k, g::BallGeometry) where {T} =
     leaf_box(T, forest, k, g.layout)
@@ -859,6 +882,37 @@ function check_hole_symmetry(case::GHCase{T}, mirrors, turn) where {T}
             "onto itself (CODE.md, \"The symmetric domains\")."))
     end
     return nothing
+end
+
+"""
+    hole_images(holes, layout) -> Union{Nothing,Vector}
+
+On a ball reduced by a symmetry, which holes are another hole's image (step B4,
+added 2026-12-08): entry `B` is `(A, R)` when a generator `R` of the group
+carries hole `A < B` onto hole `B`, and `nothing` for a hole tracked on its own;
+`nothing` altogether on a full ball, or when no hole is another's image. An
+image hole is not found: its track, its offset and its row are the image of
+hole `A`'s ([`image_track`](@ref), [`image_row`](@ref)), so that the reduced
+run's two holes are each other's image to the bit, as the full ball's data are
+(`CODE.md`, "The symmetric domains"). The images are the mirrors' and the half
+turn's; a quarter turn never carries one hole of a pair onto the other.
+"""
+hole_images(holes, layout) = nothing
+function hole_images(holes, layout::TreeMultiPatch.SymmetricBall)
+    T = typeof(holes[1].mass)
+    mt = (layout.mirrors, Int(layout.turn))
+    gens = symmetry_generators(T, mt...)
+    perms = holes_symmetry(holes, mt)
+    K = length(holes)
+    out = Any[nothing for _ in 1:K]
+    for B in 2:K, A in 1:(B - 1)
+        out[A] === nothing || continue
+        g = findfirst(p -> p[A] == B, perms)
+        g === nothing && continue
+        out[B] = (A, gens[g][2])
+        break
+    end
+    return any(!isnothing, out) ? out : nothing
 end
 
 """

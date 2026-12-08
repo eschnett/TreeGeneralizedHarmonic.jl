@@ -205,6 +205,94 @@ function HorizonTrack{T}(t_find, c_find, v_est, r_min, r_max, shape, lmax, hlm,
                            zero(SVector{16,T}), 0, l, l, T(t_find), zero(T))
 end
 
+# --- a hole's image under a symmetry (step B4) -------------------------------
+
+"""
+    image_shape(a, R) -> Vector{Float64}
+
+The real shape coefficients `a` ([`real_harmonic_index`](@ref)'s layout) of the
+surface `r(R n)`, for `R` a diagonal map of the axes — a mirror, or the half
+turn about `z` (added 2026-12-08). Each coefficient changes sign by its `l`, `m`
+and kind: the mirror in `z` (`θ → π − θ`) by `(−1)^{l+m}`; the half turn
+(`φ → φ + π`) by `(−1)^m`; the mirror in `y` (`φ → −φ`) the sine part (`m < 0`);
+the mirror in `x` (`φ → π − φ`) the cosine part by `(−1)^m` and the sine part by
+`(−1)^{m+1}`.
+"""
+function image_shape(a::AbstractVector{<:Real}, R)
+    d1, d2, d3 = R[1, 1], R[2, 2], R[3, 3]
+    (iszero(R[1, 2]) && iszero(R[2, 1])) || throw(ArgumentError(
+        "a hole's image is a mirror's or the half turn's; a quarter turn does not " *
+        "carry one hole of a pair onto the other"))
+    L = isqrt(length(a)) - 1
+    b = Vector{Float64}(a)
+    for l in 0:L, m in (-l):l
+        μ = abs(m)
+        flip = d3 < 0 && isodd(l + μ)
+        if d1 < 0 && d2 < 0
+            flip ⊻= isodd(μ)
+        elseif d2 < 0
+            flip ⊻= m < 0
+        elseif d1 < 0
+            flip ⊻= m ≥ 0 ? isodd(μ) : iseven(μ)
+        end
+        flip && (b[real_harmonic_index(l, m)] = -b[real_harmonic_index(l, m)])
+    end
+    return b
+end
+
+_image_line(l::TrackLine{T}, R) where {T} = TrackLine{T}(l.t0, R * l.c, R * l.v, R * l.a)
+
+function _image_history(h::SVector{16,T}, R) where {T}
+    v = Vector{T}(h)
+    for k in 0:3
+        x = R * SVector{3,T}(v[4k + 2], v[4k + 3], v[4k + 4])
+        v[4k + 2], v[4k + 3], v[4k + 4] = x
+    end
+    return SVector{16,T}(v)
+end
+
+"""
+    image_track(tr, R) -> HorizonTrack
+
+The track of the image of a hole under `R` (a mirror, or the half turn; step B4,
+added 2026-12-08): every position and velocity carried by `R` — the find, the
+prediction lines and the history of finds — and the shape by [`image_shape`](@ref).
+The finder's own coefficients (`hlm`, `grid`) are dropped: an image hole is not
+found.
+"""
+image_track(tr::HorizonTrack{T}, R) where {T} =
+    HorizonTrack{T}(tr.t_find, R * tr.c_find, R * tr.v_est, tr.r_min, tr.r_max,
+                    image_shape(tr.shape, R), tr.lmax, nothing, nothing, tr.source,
+                    tr.misses, tr.nfinds, tr.quadratic, _image_history(tr.history, R),
+                    tr.nhist, _image_line(tr.pred, R), _image_line(tr.prev, R),
+                    tr.t_blend, tr.blend)
+
+"""
+    image_row(row, R) -> NamedTuple
+
+A horizon row ([`horizon_row`](@ref)'s) of the image of a hole under `R`: the
+origin carried by `R`, the spin axis as the axial vector it is (`det R · R`), the
+scalars kept, the finder's own coefficients dropped.
+"""
+function image_row(f, R)
+    f.success === nothing && return f
+    ax = f.spin_axis === nothing ? nothing :
+         Tuple(det(R) * (R * SVector{3}(f.spin_axis...)))
+    org = f.origin === nothing ? nothing : Tuple(R * SVector{3}(f.origin...))
+    return merge(f, (origin=org, spin_axis=ax, hlm=nothing, grid=nothing))
+end
+
+# The tracks with each image hole's the image of its hole's (`hole_images`).
+function symmetrize_tracks(tracks, images)
+    images === nothing && return tracks
+    out = copy(tracks)
+    for B in eachindex(images)
+        im = images[B]
+        im === nothing || (out[B] = image_track(out[im[1]], im[2]))
+    end
+    return out
+end
+
 # The same track with the quadratic fields replaced.
 function _with_prediction(tr::HorizonTrack{T}; quadratic=tr.quadratic,
                           history=tr.history, nhist=tr.nhist, pred=tr.pred,

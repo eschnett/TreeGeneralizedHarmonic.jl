@@ -749,8 +749,15 @@ function evolve!(::Type{T}, case::GHCase{T}; forest=nothing, q::Integer, ops,
     spec = tracked ? case.interior : nothing
     # The track's type in the run state: one track, or several holes' vector.
     TrackT = binary ? Vector{HorizonTrack{T}} : HorizonTrack{T}
+    # On a ball reduced by a symmetry (step B4, added 2026-12-08): the holes that
+    # are another's image, which are never found and whose tracks, offsets and
+    # rows are their hole's carried by the group (`hole_images`), so that the two
+    # are each other's image to the bit, as the full ball's data are.
+    images = binary ? hole_images(case.holes, layout) : nothing
     tr = !tracked ? nothing :
-         saved === nothing ? (binary ? seed_tracks(case, zero(T)) : seed_track(case, zero(T))) :
+         saved === nothing ?
+         (binary ? symmetrize_tracks(seed_tracks(case, zero(T)), images) :
+          seed_track(case, zero(T))) :
          from_plain(TrackT, saved.track; path="run.track")
     n_L = !fitted ? 0 :
           spec.n_L > 0 ? spec.n_L :
@@ -1124,7 +1131,7 @@ function evolve!(::Type{T}, case::GHCase{T}; forest=nothing, q::Integer, ops,
             reseed = reseed_holes!(U, schedule, case, tr,
                                    hfit ? with_variant(geom, :damped) : geom; q=q,
                                    find=find, comm=comm, simd_width=simd_width,
-                                   layout=layout,
+                                   layout=layout, images=images,
                                    geometry=tr′ -> geometry(U.forest, zero(T), tr′))
             tr, geom, reseed_hlm = reseed.tracks, reseed.geom, reseed.hlm
             hole_offsets .= reseed.offsets
@@ -1637,6 +1644,8 @@ function evolve!(::Type{T}, case::GHCase{T}; forest=nothing, q::Integer, ops,
         lost = nothing
         preds = Any[nothing for _ in 1:npiece()]
         for A in 1:npiece()
+            # An image hole's track is its hole's carried by the group, below.
+            images === nothing || images[A] === nothing || continue
             hz = hzs[A]
             hz.success === true &&
                 (preds[A] = R(sqrt(sum(abs2, SVector{3,T}(Tuple(hz.origin)) - c_preds[A])) /
@@ -1660,6 +1669,12 @@ function evolve!(::Type{T}, case::GHCase{T}; forest=nothing, q::Integer, ops,
         for A in 1:npiece()
             (tr′[A].quadratic && hzs[A].success === true) &&
                 (tr′[A] = _with_prediction(tr′[A]; blend=span / nf))
+        end
+        if images !== nothing
+            tr′ = symmetrize_tracks(tr′, images)
+            for B in 1:npiece()
+                images[B] === nothing || (preds[B] = preds[images[B][1]])
+            end
         end
         geom′ = geom
         if lost === nothing
@@ -1738,9 +1753,18 @@ function evolve!(::Type{T}, case::GHCase{T}; forest=nothing, q::Integer, ops,
         # (`on_root`, `src/distributed.jl`). Serially this is the three calls.
         an = on_root(comm; serve=(p, u)) do
             if binary
-                founds = [horizon_row(p, u, t, hlm_seed[A], length(records); force=true,
-                                      origin=c_preds[A], center=c_preds[A], find=find)
-                          for A in 1:npiece()]
+                # An image hole is not found: its row is its hole's carried by the
+                # group (step B4).
+                founds = Any[images === nothing || images[A] === nothing ?
+                             horizon_row(p, u, t, hlm_seed[A], length(records);
+                                         force=true, origin=c_preds[A],
+                                         center=c_preds[A], find=find) : nothing
+                             for A in 1:npiece()]
+                images === nothing || for B in 1:npiece()
+                    images[B] === nothing ||
+                        (founds[B] = image_row(founds[images[B][1]], images[B][2]))
+                end
+                founds = [f for f in founds]
                 tk = holes_track!(t, founds, c_preds)
                 fs = hfit && tk.lost === nothing ? refit_holes!(p, u, t, tk.geom) : nothing
                 # The common horizon after the holes' own (step B7), on the tracks
@@ -2443,23 +2467,30 @@ function reseed_holes!(U::FieldSet{T,3}, schedule, case::GHCase{T}, tracks, geom
                        find=find_gh_horizon, comm=U.forest.comm,
                        simd_width=nothing,
                        geometry=tr -> holes_interior(case, tr, zero(T)),
-                       layout=nothing) where {T}
+                       layout=nothing, images=nothing) where {T}
     hz = case.horizon
     p = GHProblem(U, schedule, case; q=q, t=zero(T), interior=geom,
                   simd_width=simd_width, layout=layout)
     u = statevector(U)
     gather!(u, U)
     K = length(tracks)
+    # An image hole is not found (step B4): its row is its hole's image.
+    primary(A) = images === nothing || images[A] === nothing
     founds = on_root(comm; serve=(p, u)) do
-        [horizon_row(p, u, zero(T), complex_from_real(tracks[A].shape, hz.N - 1), 0;
-                     force=true, origin=track_position(tracks[A], zero(T)),
-                     center=track_position(tracks[A], zero(T)), find=find)
-         for A in 1:K]
+        rows = Any[primary(A) ?
+                   horizon_row(p, u, zero(T), complex_from_real(tracks[A].shape, hz.N - 1),
+                               0; force=true, origin=track_position(tracks[A], zero(T)),
+                               center=track_position(tracks[A], zero(T)), find=find) :
+                   nothing for A in 1:K]
+        for B in 1:K
+            primary(B) || (rows[B] = image_row(rows[images[B][1]], images[B][2]))
+        end
+        [r for r in rows]
     end
     new = map(1:K) do A
         f = founds[A]
         tr = tracks[A]
-        f.success === true || return tr
+        (primary(A) && f.success === true) || return tr
         base = HorizonTrack{T}(tr.t_find, tr.c_find, tr.v_est, T(f.origin_r_min),
                                T(f.origin_r_max), real_shape(f.hlm, f.grid, tr.lmax),
                                tr.lmax, nothing, nothing, :analytic, 0, 0)
@@ -2467,7 +2498,7 @@ function reseed_holes!(U::FieldSet{T,3}, schedule, case::GHCase{T}, tracks, geom
         return _with_prediction(base; quadratic=true, pred=tr.pred, prev=tr.prev,
                                 t_blend=tr.t_blend, blend=tr.blend)
     end
-    tracks′ = HorizonTrack{T}[x for x in new]
+    tracks′ = symmetrize_tracks(HorizonTrack{T}[x for x in new], images)
     hlm = Any[founds[A].success === true ? founds[A].hlm :
               complex_from_real(tracks[A].shape, hz.N - 1) for A in 1:K]
     offsets = SVector{3,T}[founds[A].success === true ?
