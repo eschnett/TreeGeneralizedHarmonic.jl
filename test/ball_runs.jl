@@ -15,6 +15,8 @@
 #   displaced by `SpacetimeMetrics.translate`, so that a wave off the ball's
 #   centre carries higher multipoles about it); the noise: `noise` (`1e-6`),
 #   `seed` (1);
+# - the cube's middle one level finer: `fine` (0, none; else the half-width
+#   inside which the cube's root blocks are refined once);
 # - the run: `t_end` (1), `chunk` (`1/4`, the analysis cadence), `cfl` (`1/4`),
 #   `eps_KO` (`1/2`), `gamma0` (1), `frozen` (0: the exact wave on the outer
 #   sphere at every time; 1: the data at `t = 0`, `CODE.md`'s option 1);
@@ -82,7 +84,40 @@ wave = TeukolskyWave(T; amplitude=num("a", 1e-6), width=num("width", 2))
 bg = casename == "teukolsky" ?
      (iszero(center) ? wave : translate(wave, SVector{4,T}(0, center...))) : Minkowski()
 case = ball_case(T, bg; layout=layout, ε_KO=ε_KO, γ0=γ0, γ2=zero(T))
-p = ball_problem(T, case, layout; N=N, q=q, frozen=frozen)
+# `fine=<w>` (added 2026-12-08): the cube's root blocks inside `|x|∞ < w` one
+# level finer, so that its outer ring — the face, the shells' angular spacing —
+# is coarser than its middle, as a binary's cube with its refinement is. The
+# problem is then `ball_problem`'s, built on that forest; a refined block that
+# TreeAMR's regrid would keep at its level for the glue is refused.
+fine = T(num("fine", 0))
+p = if fine > 0
+    G = TreeGeneralizedHarmonic
+    forest = TMP.layout_forest(T, layout; N=N)
+    targets = filter(forest.leaves) do k
+        patch(forest, k) == 1 || return false
+        ext = block_extent(T, forest, k)
+        corners = (TreeAMR.chart_map(layout, SVector(ext[1][i], ext[2][j], ext[3][l]), 1)
+                   for i in 1:2, j in 1:2, l in 1:2)
+        all(c -> maximum(abs, c) ≤ fine * (1 + sqrt(eps(T))), corners)
+    end
+    isempty(targets) && error("fine=$fine: no root block of the cube lies inside it")
+    refine!(forest, targets)
+    balance!(forest)
+    U = FieldSet{T}(forest, 2G.NC; G=q ÷ 2 + 1, centering=vertexcentered(3),
+                    glue=:interpolate, parity=G.state_parity(forest),
+                    rotation=G.state_rotation(forest), halfturn=G.state_halfturn(forest))
+    ops = Operators(prolongation=q + 2, restriction=q + 2, glue=q + 2)
+    schedule = GhostSchedule(U, ops; atlas=layout)
+    kept = G.glue_kept(U, schedule)
+    bad = count(b -> kept[b] && level(forest.leaves[blockrange(forest)[b]]) > 0,
+                1:nblocks(U))
+    bad == 0 || error("fine=$fine refines $bad blocks that the glue keeps at the " *
+                      "root level: TreeAMR's regrid would not, so this is not a mesh a " *
+                      "run with holes could have")
+    G.GHProblem(U, schedule, case; q=q, layout=layout, frozen=frozen)
+else
+    ball_problem(T, case, layout; N=N, q=q, frozen=frozen)
+end
 u = statevector(p.U)
 TreeGeneralizedHarmonic.initial_state!(u, p, zero(T))
 if casename == "noise"
