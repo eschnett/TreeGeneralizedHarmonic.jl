@@ -8931,14 +8931,26 @@ ringdown tone.
   the holes and their refinement allow (`a ≈ 16–20 M` at `d = 10`), its face
   and the inner shells at `M/2`, the outer shells at radial `M/2` out to
   `r_res` (`M/4` if the (4,4) mode matters). A face at `M/2` gives `n_c =
-  64–80`, twice what the angles need. A face at `M` would halve that and cut
-  the shells' cost fourfold, at the price of the wave crossing one ring of
-  cube blocks at `M` (about `5·10⁻³` for this pulse over 8 M, from the radial
-  `1 M` row's growth), which needs its own row. The shells' cost is `6 n_c²` points a radial layer, so the cube's
-  size, not the shells' radial spacing, is the lever: at `a = 40`
-  (`n_c = 160`) the shells out to `r_res` cost six times those at `a = 16`.
-  "The cube's face must carry the wave at `h_c = M/2`" above stands; "`a ≈ 40
-  M`" does not.
+  64–80`, twice what the angles need. A face at `M` halves that and cuts the
+  shells' cost fourfold, at the price of the wave crossing one ring of cube
+  blocks at `M`, which costs about three times the whole far field's error at
+  `M/2` (measured below), so the face stays at `M/2`. The shells' cost is
+  `6 n_c²` points a radial layer, so the cube's size, not the shells' radial
+  spacing, is the lever: at `a = 40` (`n_c = 160`) the shells out to `r_res`
+  cost six times those at `a = 16`. "The cube's face must carry the wave at
+  `h_c = M/2`" above stands; "`a ≈ 40 M`" does not.
+- **Measured: the cube's face at `M`** (`jobs/ball-face.toml`, Nibi job
+  29836401, 2026-12-08). The binary's proposed ball `(16, 32, 64)` at `N = 8`,
+  the shells at radial `1/2` in every row, the same 11 M pulse, centred or 5 M
+  off the centre. A face at `M` with the cube's middle `|x|∞ < 8` at `M/2` (the
+  ring outside it one block, 8 M, deep: `n_c = 32`) against the face at `M/2`
+  throughout (`n_c = 64`), relative error at `[56, 60)`: `9.1·10⁻³` against
+  `2.4·10⁻³` centred, `1.05·10⁻²` against `2.8·10⁻³` off the centre; the cube at
+  `M` throughout `1.4·10⁻²`. The ring adds about `7·10⁻³` as the pulse crosses
+  it (`[12, 24)`), as the radial rows' `1 M` predicts for 8 M, and the shells add
+  little after it. The face at `M` took a quarter of the core-seconds (2928 s at
+  24 threads against 5781 s at 48). A thinner ring — blocks of fewer points —
+  is the lever left **(open)**.
 
 **Positions, norms and refinement.**
 
