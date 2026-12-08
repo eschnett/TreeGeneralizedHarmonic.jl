@@ -231,6 +231,43 @@ end
               "outside r_1 and inside it" diffs
     end
 
+    # Guards a pair's restart on a reduced ball (step B4's part 2, added
+    # 2026-12-08): the image hole's track is rebuilt from the group on every
+    # restart and its hole's track and offsets come from the checkpoint, so a
+    # chain of one-chunk jobs is the run bit for bit — state, records and tracks
+    # — and the recipe, which records the layout with its mirrors and turn,
+    # refuses a restart on the full ball.
+    @full_tier @testset "a pair on a reduced ball restarts bit for bit" begin
+        T = Float64
+        q = 2
+        unit = TrackedSpec(T; r_0=T(3 // 5), r_1=T(7 // 5), margin=4)
+        pair = binary_case(T; holes=head_on_holes(T; d=6, masses=(1, 1), axis=3,
+                                                  interior=unit),
+                           halfwidth=12, chunk=T(1 // 40),
+                           horizon=Horizon(T; every=1, N=12, spin=false), symmetry=:octant)
+        red = TMP_B4.ThirteenPatchBall(5, 10, 12, (10, 1, 1); symmetry=:octant)
+        common = (layout=red, q=q, ops=Operators(prolongation=q + 2, restriction=q + 2,
+                                                 glue=q + 2),
+                  t_end=T(1 // 20), checkpoint_sync_to_disk=false)
+        a = evolve!(T, pair; forest=TMP_B4.layout_forest(T, red; N=8), common...)
+        pre = joinpath(mktempdir(), "pair")
+        ck = (checkpoint_path_prefix=pre, max_walltime_seconds=1e-9)
+        b = evolve!(T, pair; forest=TMP_B4.layout_forest(T, red; N=8), common..., ck...)
+        jobs = 1
+        while !b.finished
+            b = evolve!(T, pair; common..., ck..., restart_file=latest_checkpoint(pre))
+            jobs += 1
+        end
+        @test jobs == 2
+        @test isequal(a.u, b.u) && isequal(a.records, b.records)
+        # A track holds vectors, which `isequal` of the struct compares by identity.
+        @test all(A -> all(f -> isequal(getfield(a.track[A], f), getfield(b.track[A], f)),
+                           fieldnames(typeof(a.track[A]))), 1:2)
+        full = TMP_B4.ThirteenPatchBall(5, 10, 12, (10, 1, 1))
+        @test_throws ArgumentError evolve!(T, pair; common..., layout=full, ck...,
+                                           restart_file=latest_checkpoint(pre))
+    end
+
     # Guards the noise on a reduced ball (step B4's part 2, added 2026-12-08): a
     # point on a mirror plane or on the turn's cut holds itself and its image as
     # one number, so a draw there is a mode the symmetric problem does not have

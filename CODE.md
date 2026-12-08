@@ -9060,6 +9060,10 @@ the cube:
   the state outside `r_1` to `7·10⁻¹⁵` (octant) and `4.9·10⁻¹³` (half turn), and
   inside the layers to `2.2·10⁻¹⁰` and `5.0·10⁻¹⁰`, the moving targets' rate
   amplifying roundoff as on the quadrant ("Compare on uniform meshes only").
+- **A restart** of a pair on a reduced ball is the run bit for bit (full tier,
+  the octant's pair in two one-chunk jobs): the image's track is rebuilt from
+  the group, its hole's from the checkpoint, and the recipe's layout names the
+  mirrors and the turn, so a restart on another ball is refused.
 - **A binary's sphere is frozen** at its data at `t = 0` (`frozen_sphere`), as a
   brick's faces are: a superposition has nothing to say at a later time. A pair
   whose data take `Π` from `C_a = 0` (`momentum = :gauge`) is refused on the
