@@ -3345,6 +3345,14 @@ regridding and checkpoints. What was decided on the way:
   Both rows printed their last row at `10 M` and then died of a bus error
   (`SIGBUS`) in `exit`, after the results, so the job ended `FAILED`; not
   diagnosed, and not seen in the earlier studies' rows at 12 or 16 threads.
+  `ball-gauge-7` (job 29759815, Nibi, 2026-12-07) found the cause: the outer
+  boundary. With radial bins of `C_a` every ball row showed a front entering
+  from its outer sphere, whose harmonic-chart data contradict the rolled-on
+  gauge. With the face at `2`, the outer sphere at 8 and 12 moved the departure
+  to about `10 M` and past `12.5 M`. The brick in its box of 8, the control
+  the ball had been held against, departed too, by `11 M`, and the brick in
+  a box of 16 held to `14 M`, matching the ball with its outer sphere at 12.
+  `σ_r = 3` cut the first ball's departure thirtyfold.
 
 ### The symmetric domains
 

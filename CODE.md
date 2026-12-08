@@ -8442,8 +8442,8 @@ blocks and nowhere else:
   at `t = 4`, 53.80 at `t = 5`, 44.11 at `t = 5.75`), and the ball's `M_irr`
   stays `1` to `4·10⁻⁵` while `r_mean` grows to 1.20 by `t = 5.75`. In chunks
   of `M/16` both run to `10 M` (job 29370754: the ball 4.5 hours, the brick 32
-  minutes, sharing a Nibi node), and **the ball departs from the brick once its
-  horizon nears the cube's face:**
+  minutes, sharing a Nibi node), and **the ball departs from the brick after
+  `7 M`:**
 
   | `t` | err `L∞` ball / brick | `r_mean` ball / brick | `M_irr/M` ball / brick |
   |---|---|---|---|
@@ -8455,10 +8455,9 @@ blocks and nowhere else:
 
   The roll-on grows the horizon in coordinates, as on step H4's pair, and the
   brick holds its `M_irr` to `2·10⁻⁴` while it does. The ball's grows 5 % by
-  `10 M`, from the row at which its horizon is ten cells from the cube's face at
-  `r = 2`, beyond which the shells' radial spacing is four times the cube's
-  (`1/6` against `1/24`); the brick's refined region ends at `2` as well, but
-  only twice as coarse beyond. **It is not the shells' spacing** (job 29394343
+  `10 M`. Its horizon is then ten cells from the cube's face at `r = 2`, beyond
+  which the shells' radial spacing is four times the cube's (`1/6` against
+  `1/24`), which was the first suspect. **It is not the shells' spacing** (job 29394343
   on Nibi, `jobs/ball-gauge.toml`'s `-m32` row): the ball `(2, 5, 6)` of roots
   `(8, 3, 2)` — the face at `2`, shells two to four times finer (`1/12` and
   `1/24` radially) — is the first ball to three digits. The `-Lc3` row, the ball
@@ -8472,18 +8471,49 @@ blocks and nowhere else:
   | 9  | 7.00 / 6.69 / 7.00    | 1.680 / 1.702 / 1.680 | 1.0002 / 1.0119 / 1.0000 |
   | 10 | 5.37 / 4.50 / 5.40    | 1.759 / 1.859 / 1.755 | 1.0019 / 1.0488 / 1.0002 |
 
-  **Whether it is the face or the outer sphere is (open), and the timing points
-  to the outer sphere:** the `-Lc3` row's `M_irr` is the first ball's 2 M later
-  (1.0016 at `8 M` there, 1.0019 at `10 M` here; 1.0004 at `7.5 M`, 1.0006 at
-  `9.5 M`), and 2 M is how far its outer sphere moved, while its face moved 1 M.
-  The likely mechanism: the outer sphere holds the harmonic chart's data at
-  every `t`, and the rolled-on source is not zero there (`σ_r = 32` keeps 97 %
-  of it at `r = 6`), so the boundary's data contradict the gauge the interior
-  rolls into, and the mismatch travels in. `jobs/ball-gauge.toml`'s `-sr3`,
-  `-ob8` and `-ob12` rows test it, with `C_a` in radial bins. Until it is known
-  a roll-on on the ball needs its outer sphere at least as far as the brick's
-  faces (8) and its face well outside the grown horizon. The `-Lc3` ball costs
-  1.5 times the `-m32` one (16 300 s against 10 700 s at 32 threads each).
+  **It is the outer boundary, on the ball and on the brick alike** (job
+  29759815 on Nibi, `ball-gauge-7`). The outer sphere holds the harmonic
+  chart's data at every `t`, the rolled-on source is not zero there (`σ_r = 32`
+  keeps 97 % of it at `r = 6`), so the boundary's data contradict the gauge the
+  interior rolls into. Every ball row prints `C_a` in radial bins, and they show
+  a front entering from the outer sphere from `t ≈ 2` and moving inward at
+  about light speed; `M_irr` rises when it reaches the horizon. With the face
+  at `2` and the first ball's shells, the outer sphere at 8 (`-ob8`) and at 12
+  (`-ob12`):
+
+  | `t` | `C_a` `L∞` in `[3, 4)`, outer 8 / 12 | `M_irr/M` ball outer 6 / 8 / 12 | brick box 8 / 16 | `r_mean` ball outer 12 / brick box 16 |
+  |---|---|---|---|---|
+  | 4  | `2.1·10⁻⁵` / `2.1·10⁻⁵` | 1.0000 / 1.0000 / 1.0000 | 1.0000 / 1.0000 | |
+  | 8  | `1.3·10⁻³` / `6.2·10⁻⁵` | 1.0016 / 1.0001 / 1.0001 | 1.0000 / 1.0000 | 1.568 / 1.568 |
+  | 10 | `1.5·10⁻²` / `3.1·10⁻⁵` | 1.0497 / 1.0020 / 1.0002 | 1.0002 / 1.0000 | 1.755 / 1.755 |
+  | 11 | `3.3·10⁻²` / `1.1·10⁻⁴` | — / 1.0103 / 1.0002 | 1.0016 / 1.0001 | 1.807 / 1.807 |
+  | 12 | `5.5·10⁻²` / `6.6·10⁻⁴` | — / 1.0337 / 1.0003 | 1.0066 / 1.0001 | 1.845 / 1.845 |
+  | 13 | — / `2.4·10⁻³` | — / — / 1.0006 | 1.0194 / 1.0001 | 1.876 / 1.875 |
+  | 14 | | — / — / — | 1.0441 / 1.0001 | — / 1.899 |
+
+  The departure moves later with the outer sphere, with the face unchanged:
+  `M_irr` passes 1.002 at about `8 M`, `10 M` and after `12.5 M` for the outer
+  sphere at 6, 8 and 12 (the last row is to `13 M` here, still running). The
+  face is not the cause. The ball whose
+  outer sphere is at 12 is the brick in its box of 16 to three digits in
+  `r_mean` and err `L∞` (4.29 against 4.29 at `12 M`), and the brick in its box
+  of 8 departs as well, about 1.5 M after the ball with its outer sphere at 8,
+  since only its faces' middles are that close. The control the ball was first
+  held against, the brick in its box of 8, was itself about to depart. Confining
+  the source to the hole (`-sr3`, `σ_r = 3`: 70 % at the grown horizon, 2 % at
+  `r = 6`) on the first ball, with its outer sphere at 6, cuts the departure by
+  thirty (`M_irr` 1.0016 at `10 M` against 1.0497) and leaves a smaller front
+  from the 2 % (`C_a` `L∞` `2.7·10⁻²` in `[5, 6)` at `10 M`); its brick holds
+  `1.0000`, and the two agree in err `L∞` to 1 % (6.48 against 6.52).
+
+  So a roll-on needs the source to be off at the outer boundary, or the
+  boundary far enough that the front arrives after the run.
+  Constraint-preserving boundary conditions would remove it and are not built
+  **(open)**. A weight under `10⁻³` at the outer sphere `R` takes
+  `σ_r ≤ R/2.6` **(proposed)**, not run; `σ_r = 3` at `R = 6` (2 %) was not
+  enough.
+  The `-Lc3` ball costs 1.5 times the `-m32` one (16 300 s against 10 700 s at
+  32 threads each).
 - **A roll-on's step has a margin.** The speeds of a hole at rest change while
   its gauge rolls on, so `evolve!` sizes such a run's step as it sizes a moving
   hole's, with the previous chunk's growth squared and at least 1 % ("The

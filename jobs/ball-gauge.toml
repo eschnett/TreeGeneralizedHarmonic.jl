@@ -47,7 +47,10 @@
 #   `r = 6`) on the first ball, against `brick-…-sr3`; `-ob8` and `-ob12` keep the
 #   face at 2 with the outer sphere at 8 and 12 (the outer shells `1/6` radially,
 #   as the first ball's), to `12 M` and `14 M`; `brick-…-t14` and `brick-…-L16`
-#   extend the brick to `14 M` in its box of 8 and of 16.
+#   extend the brick to `14 M` in its box of 8 and of 16. Job 29759815: the
+#   outer boundary. A `C_a` front enters from the outer sphere, the departure
+#   moves out with it, the box of 8 departs by `11 M` and the box of 16 holds;
+#   `σ_r = 3` cuts it thirtyfold.
 name = "ball-gauge"
 julia = "1.13"
 time = "16:00:00"
