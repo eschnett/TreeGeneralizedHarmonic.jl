@@ -338,7 +338,10 @@ restart is given the same `layout`. A tracked hole runs too (added 2026-12-02):
 its finds and fits interpolate through the atlas, and its geometry is stated
 in the cube's physical spacings (`fitted_interior(…; ball)`). What is not built
 on patches yet is refused by name ([`check_ball_run`](@ref)): several holes and
-other initial data.
+other initial data. So is a run whose outer sphere reaches a hole before `t_end`
+([`check_ball_reach`](@ref), added 2026-12-08): the sphere's data are not the
+solution, and `causal_boundary = false` admits such a run only to measure the
+sphere.
 
 ## The range projection (added in step 8b)
 
@@ -515,7 +518,7 @@ function evolve!(::Type{T}, case::GHCase{T}; forest=nothing, q::Integer, ops,
                  rollon_separation=nothing, hole_find_interval=nothing,
                  initial_data=nothing, common_horizon=nothing,
                  common_find=common_horizon_row, check_unified::Bool=true,
-                 layout=nothing) where {T}
+                 layout=nothing, causal_boundary::Bool=true) where {T}
     # The job's wall clock starts here: whatever ran before the call —
     # startup, compilation, the queue — is the caller's margin to leave
     # (TreeHydro's rule for `max_walltime_seconds`).
@@ -574,7 +577,12 @@ function evolve!(::Type{T}, case::GHCase{T}; forest=nothing, q::Integer, ops,
     # On the ball (holes in the cube, added 2026-12-01): one hole's sphere in the
     # cube. What is not built on patches yet is refused here, before anything is
     # filled.
-    layout === nothing || check_ball_run(case; initial_data)
+    layout === nothing || check_ball_run(case; initial_data, common_horizon, handover)
+    # And one whose outer sphere can reach a hole before the run ends (added
+    # 2026-12-08): the sphere's data are not the solution.
+    layout === nothing || !causal_boundary || check_ball_reach(case, layout, t_end)
+    # And on a ball reduced by a symmetry, a case its group does not hold (step B4).
+    layout === nothing || check_ball_symmetry(case, layout)
     t_end, chunk, cfl = T(t_end), T(chunk), T(cfl)
     t_end ≥ 0 || throw(ArgumentError("t_end must not be negative, got $t_end."))
     # `t_end = 0` integrates nothing: it writes the run's start — the initial
@@ -741,8 +749,15 @@ function evolve!(::Type{T}, case::GHCase{T}; forest=nothing, q::Integer, ops,
     spec = tracked ? case.interior : nothing
     # The track's type in the run state: one track, or several holes' vector.
     TrackT = binary ? Vector{HorizonTrack{T}} : HorizonTrack{T}
+    # On a ball reduced by a symmetry (step B4, added 2026-12-08): the holes that
+    # are another's image, which are never found and whose tracks, offsets and
+    # rows are their hole's carried by the group (`hole_images`), so that the two
+    # are each other's image to the bit, as the full ball's data are.
+    images = binary ? hole_images(case.holes, layout) : nothing
     tr = !tracked ? nothing :
-         saved === nothing ? (binary ? seed_tracks(case, zero(T)) : seed_track(case, zero(T))) :
+         saved === nothing ?
+         (binary ? symmetrize_tracks(seed_tracks(case, zero(T)), images) :
+          seed_track(case, zero(T))) :
          from_plain(TrackT, saved.track; path="run.track")
     n_L = !fitted ? 0 :
           spec.n_L > 0 ? spec.n_L :
@@ -858,7 +873,7 @@ function evolve!(::Type{T}, case::GHCase{T}; forest=nothing, q::Integer, ops,
                                             ball=layout) :
                             binary && merged[] ? remnant_interior(f, t, track) :
                             binary ? holes_interior(case, track, T(t); forest=f, G=G,
-                                                    n_L=n_Ls) :
+                                                    n_L=n_Ls, ball=layout) :
                             tracked_interior(spec, track, T(t); mass=ks_mass,
                                              spin=ks_spin, harmonic=ks_harmonic)
     # On a restart, the geometry the next chunk runs on: `record!`'s
@@ -899,7 +914,8 @@ function evolve!(::Type{T}, case::GHCase{T}; forest=nothing, q::Integer, ops,
     holes_finds(tracks, hs, span) =
         max(maximum(A -> chunk_finds(tracks[A], hs[A], span), 1:npiece()),
             merged[] ? growth_finds(rem_rate[], G, hs[1], span) : 1)
-    hole_spacings(g, f, t) = [first(layer_spacing(f, g.holes[A], T(t))) for A in 1:npiece()]
+    hole_spacings(g, f, t) = [first(layer_spacing(f, g.holes[A], T(t); ball=layout))
+                              for A in 1:npiece()]
 
     # The fitted target (step 8e). Its ranges come from the seed's analytic
     # data on the offset surface unless the spec states them, and the first
@@ -1115,6 +1131,7 @@ function evolve!(::Type{T}, case::GHCase{T}; forest=nothing, q::Integer, ops,
             reseed = reseed_holes!(U, schedule, case, tr,
                                    hfit ? with_variant(geom, :damped) : geom; q=q,
                                    find=find, comm=comm, simd_width=simd_width,
+                                   layout=layout, images=images,
                                    geometry=tr′ -> geometry(U.forest, zero(T), tr′))
             tr, geom, reseed_hlm = reseed.tracks, reseed.geom, reseed.hlm
             hole_offsets .= reseed.offsets
@@ -1133,7 +1150,8 @@ function evolve!(::Type{T}, case::GHCase{T}; forest=nothing, q::Integer, ops,
             # every offset surface and the acting hole's fit inside (step H4).
             ff = fill_holes_fitted_initial!(U, dcase, geom; cont=fit_initial_cont,
                                             depth=d_init, backend=backend,
-                                            rate=rate_on, blend=fit_initial_blend)
+                                            rate=rate_on, blend=fit_initial_blend,
+                                            layout=layout)
             tbounds, fit_initial, target0 = ff.bounds, ff.fit, ff.target
             fits = ntuple(A -> (fit_initial[A], nothing), nhole)
         elseif fitmode && handover_t == 0
@@ -1620,12 +1638,14 @@ function evolve!(::Type{T}, case::GHCase{T}; forest=nothing, q::Integer, ops,
     # from. On rank 0 inside the row's analysis, as `track!`.
     function holes_track!(t, hzs, c_preds; span=chunk)
         mesh = U.forest
-        h_fine = minimum_spacing(T, mesh)
+        h_fine = physical_min_spacing(T, mesh, layout)
         hs = hole_spacings(geom, mesh, t)
         tr′ = copy(tr)
         lost = nothing
         preds = Any[nothing for _ in 1:npiece()]
         for A in 1:npiece()
+            # An image hole's track is its hole's carried by the group, below.
+            images === nothing || images[A] === nothing || continue
             hz = hzs[A]
             hz.success === true &&
                 (preds[A] = R(sqrt(sum(abs2, SVector{3,T}(Tuple(hz.origin)) - c_preds[A])) /
@@ -1650,11 +1670,17 @@ function evolve!(::Type{T}, case::GHCase{T}; forest=nothing, q::Integer, ops,
             (tr′[A].quadratic && hzs[A].success === true) &&
                 (tr′[A] = _with_prediction(tr′[A]; blend=span / nf))
         end
+        if images !== nothing
+            tr′ = symmetrize_tracks(tr′, images)
+            for B in 1:npiece()
+                images[B] === nothing || (preds[B] = preds[images[B][1]])
+            end
+        end
         geom′ = geom
         if lost === nothing
             geom′ = geometry(mesh, t, tr′)
-            check_interior_radii(mesh, geom′, case.background, G; t=T(t))
-            check_bounds_gate(mesh, geom′, case.bounds, q; t=T(t))
+            check_interior_radii(mesh, geom′, case.background, G; t=T(t), ball=layout)
+            check_bounds_gate(mesh, geom′, case.bounds, q; t=T(t), ball=layout)
         end
         rows = ntuple(npiece()) do A
             ct = track_position(tr′[A], T(t))
@@ -1727,9 +1753,18 @@ function evolve!(::Type{T}, case::GHCase{T}; forest=nothing, q::Integer, ops,
         # (`on_root`, `src/distributed.jl`). Serially this is the three calls.
         an = on_root(comm; serve=(p, u)) do
             if binary
-                founds = [horizon_row(p, u, t, hlm_seed[A], length(records); force=true,
-                                      origin=c_preds[A], center=c_preds[A], find=find)
-                          for A in 1:npiece()]
+                # An image hole is not found: its row is its hole's carried by the
+                # group (step B4).
+                founds = Any[images === nothing || images[A] === nothing ?
+                             horizon_row(p, u, t, hlm_seed[A], length(records);
+                                         force=true, origin=c_preds[A],
+                                         center=c_preds[A], find=find) : nothing
+                             for A in 1:npiece()]
+                images === nothing || for B in 1:npiece()
+                    images[B] === nothing ||
+                        (founds[B] = image_row(founds[images[B][1]], images[B][2]))
+                end
+                founds = [f for f in founds]
                 tk = holes_track!(t, founds, c_preds)
                 fs = hfit && tk.lost === nothing ? refit_holes!(p, u, t, tk.geom) : nothing
                 # The common horizon after the holes' own (step B7), on the tracks
@@ -2431,23 +2466,31 @@ and a zero offset. On rank 0, as every find is, and every rank adopts the result
 function reseed_holes!(U::FieldSet{T,3}, schedule, case::GHCase{T}, tracks, geom; q,
                        find=find_gh_horizon, comm=U.forest.comm,
                        simd_width=nothing,
-                       geometry=tr -> holes_interior(case, tr, zero(T))) where {T}
+                       geometry=tr -> holes_interior(case, tr, zero(T)),
+                       layout=nothing, images=nothing) where {T}
     hz = case.horizon
     p = GHProblem(U, schedule, case; q=q, t=zero(T), interior=geom,
-                  simd_width=simd_width)
+                  simd_width=simd_width, layout=layout)
     u = statevector(U)
     gather!(u, U)
     K = length(tracks)
+    # An image hole is not found (step B4): its row is its hole's image.
+    primary(A) = images === nothing || images[A] === nothing
     founds = on_root(comm; serve=(p, u)) do
-        [horizon_row(p, u, zero(T), complex_from_real(tracks[A].shape, hz.N - 1), 0;
-                     force=true, origin=track_position(tracks[A], zero(T)),
-                     center=track_position(tracks[A], zero(T)), find=find)
-         for A in 1:K]
+        rows = Any[primary(A) ?
+                   horizon_row(p, u, zero(T), complex_from_real(tracks[A].shape, hz.N - 1),
+                               0; force=true, origin=track_position(tracks[A], zero(T)),
+                               center=track_position(tracks[A], zero(T)), find=find) :
+                   nothing for A in 1:K]
+        for B in 1:K
+            primary(B) || (rows[B] = image_row(rows[images[B][1]], images[B][2]))
+        end
+        [r for r in rows]
     end
     new = map(1:K) do A
         f = founds[A]
         tr = tracks[A]
-        f.success === true || return tr
+        (primary(A) && f.success === true) || return tr
         base = HorizonTrack{T}(tr.t_find, tr.c_find, tr.v_est, T(f.origin_r_min),
                                T(f.origin_r_max), real_shape(f.hlm, f.grid, tr.lmax),
                                tr.lmax, nothing, nothing, :analytic, 0, 0)
@@ -2455,7 +2498,7 @@ function reseed_holes!(U::FieldSet{T,3}, schedule, case::GHCase{T}, tracks, geom
         return _with_prediction(base; quadratic=true, pred=tr.pred, prev=tr.prev,
                                 t_blend=tr.t_blend, blend=tr.blend)
     end
-    tracks′ = HorizonTrack{T}[x for x in new]
+    tracks′ = symmetrize_tracks(HorizonTrack{T}[x for x in new], images)
     hlm = Any[founds[A].success === true ? founds[A].hlm :
               complex_from_real(tracks[A].shape, hz.N - 1) for A in 1:K]
     offsets = SVector{3,T}[founds[A].success === true ?
@@ -2529,7 +2572,7 @@ are tuples, one per hole.
 function fill_holes_fitted_initial!(U::FieldSet{T,3}, case::GHCase{T},
                                     geom::HoleInteriors{K}; cont::Integer=1, depth=0,
                                     backend=get_backend(U.work), rate::Bool=false,
-                                    blend::Bool=false) where {T,K}
+                                    blend::Bool=false, layout=nothing) where {T,K}
     specs = case.interior.specs
     bounds = ntuple(A -> specs[A].target_bounds !== nothing ?
                          _bounds_in(T, specs[A].target_bounds) :
@@ -2542,8 +2585,7 @@ function fill_holes_fitted_initial!(U::FieldSet{T,3}, case::GHCase{T},
                               backend=backend)
                 end for A in 1:K)
     target = target_cache(U)
-    origins = to_backend(backend, block_corners(U.forest, T))
-    spacings = to_backend(backend, block_spacings(U.forest, T))
+    origins, spacings = state_positions(U, layout, backend)
     fill_target!(target, origins, spacings, geom, ntuple(A -> (fit[A], nothing), Val(K)),
                  zero(T); rate=rate)
     u = statevector(U)

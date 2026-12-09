@@ -1064,7 +1064,7 @@ package tests first.
 """
 function layer_spacing(forest::Forest{3}, int::Interior{T}, t;
                        ball=nothing) where {T}
-    c = center_at(int.center, t)
+    c = fold_center(ball, center_at(int.center, t))
     h = zero(T)
     n = 0
     for k in forest.leaves
@@ -2073,7 +2073,7 @@ step 8d).
 """
 function geometry_spacing(forest::Forest{3}, int::FittedInterior{T}, t;
                           ball=nothing) where {T}
-    c = center_at(int.center, t)
+    c = fold_center(ball, center_at(int.center, t))
     lo = (int.r_in - int.offset) - int.thickness
     hi = int.r_out - int.offset
     h = zero(T)

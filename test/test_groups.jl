@@ -36,8 +36,11 @@ const TEST_FILES = [testfile("precision_tests", seconds(1, 1)),
                     testfile("noise_tests", seconds(15, 21)),
                     testfile("stepping_tests", seconds(13, 63)),
                     testfile("teukolsky_tests", seconds(3, 107)),
-                    testfile("ball_tests", seconds(37, 146)),
-                    testfile("symmetric_ball_tests", seconds(2, 223)),
+                    # The quick seconds measured 2026-12-09 on the laptop; the gate's
+                    # estimated with the holes in the cube moved to it (2026-12-09),
+                    # for the next gate to measure.
+                    testfile("ball_tests", seconds(110, 550)),
+                    testfile("symmetric_ball_tests", seconds(15, 250)),
                     testfile("unified_tests", seconds(16, 103)),
                     testfile("simd_tests", seconds(29, 226)),
                     testfile("matter_tests", seconds(156, 218), :gate),

@@ -401,6 +401,40 @@ end
         @test isequal(Array(h), Array(p.spacings))
     end
 
+    # Guards the outer sphere's reach (added 2026-12-08): the sphere's data are
+    # not the solution, and what they get wrong travels in at the speed of light,
+    # so a run whose sphere can reach a hole before it ends is refused before
+    # anything is filled — a run that is not measuring the sphere and lets it in
+    # measures it anyway. The harmonic hole of mass 1 at the centre of the ball
+    # (2, 4, 6) has its horizon at 1 and its region out to 2, so the front from
+    # R = 6 reaches it at t = 4; a hole moving outward reaches it sooner, and a
+    # case without a hole has nothing to reach.
+    @testset "a run whose outer sphere reaches a hole is refused" begin
+        D = TreeGeneralizedHarmonic
+        layout = TMP_B5.ThirteenPatchBall(2, 4, 6, (8, 1, 1))
+        case = harmonic_kerr_case(T; halfwidth=6, r_0=T(1 // 4), r_1=T(3 // 4),
+                                  margin=4, chunk=T(1 // 8))
+        @test D.check_ball_reach(case, layout, 4) === nothing
+        @test_throws ArgumentError D.check_ball_reach(case, layout, T(41 // 10))
+        msg = try
+            D.check_ball_reach(case, layout, 5)
+        catch e
+            sprint(showerror, e)
+        end
+        @test occursin("causal_boundary = false", msg) && occursin("R ≥ 7", msg)
+        moving = harmonic_kerr_case(T; halfwidth=6, r_0=T(1 // 4), r_1=T(3 // 4),
+                                    margin=4, chunk=T(1 // 8), v=T(1 // 5))
+        @test_throws ArgumentError D.check_ball_reach(moving, layout, T(7 // 2))
+        @test D.check_ball_reach(moving, layout, T(3)) === nothing
+        wave = ball_case(T, TeukolskyWave(T; amplitude=1e-6, width=2); layout=layout,
+                         ε_KO=T(1 // 2), γ0=one(T), γ2=zero(T))
+        @test D.check_ball_reach(wave, layout, 100) === nothing
+        ops = Operators(prolongation=6, restriction=6, glue=6)
+        forest = TMP_B5.layout_forest(T, layout; N=8)
+        @test_throws ArgumentError evolve!(T, case; forest=forest, layout=layout, q=4,
+                                           ops=ops, t_end=5, chunk=T(1 // 8))
+    end
+
     # Guards the tracked hole in the cube end to end (added 2026-12-02): the finds
     # interpolate through the atlas, the track follows them, the fit samples the
     # state through the atlas at the cube's physical spacing, and the `:fitted`

@@ -6039,7 +6039,7 @@ module's `set_tier!("TreeGH")`). The default is `quick`, so a plain
 |------|--------------|-----------------------|
 | `quick` (default) | every claim at its cheapest instance, at `Float64` | the workstation before a pull request is opened, five minutes on three cores; GitHub on every pull request and push, three jobs of at most ten minutes |
 | `gate` | every claim at every instance, both float types | one cluster node on a pull request's head commit before it is merged (`jobs/gate.toml`), three runs of at most ten minutes; GitHub's scheduled run |
-| `full` | the gate, ten testsets and one chain that are long because they run long, and the MPI workload's pair | `jobs/full.toml`, before a milestone's pull request is merged or a release that breaks the API |
+| `full` | the gate, thirteen testsets and one chain that are long because they run long, and the MPI workload's pair | `jobs/full.toml`, before a milestone's pull request is merged or a release that breaks the API |
 
 **The runner** is TreeAMR's shared `TreeTests` (its `test/shared/TreeTests.jl`,
 which Pkg installs with TreeAMR). `test/runtests.jl` sets the tier and reads
@@ -6097,6 +6097,13 @@ takes the rest:
   - the horizon on the indicator's mesh, which the fixture's find keeps;
   - the pinned horizon libraries' analytic find;
   - refusals that need a run of their own.
+- **The holes in the ball's cube** (2026-12-09): `evolve!` on the ball (81 s in
+  the quick tier), the indicator with `regrid!` (65 s), a gauge source on the
+  ball (44 s), the moving hole's constraint orders (33 s) and the tracked
+  geometry (31 s). Each compiles the ball's own types, a third of a process's
+  share; the cube's constraints against the brick's bits keep the ball's quick
+  instance. They had put `ball_tests.jl` at 326 s and the quick tier over a
+  GitHub job's ten minutes; it is 110 s now.
 - **The matter term, `matter_tests.jl` (GH-3), whole.** Every one of its
   claims needs the star's `EinsteinTensor`, which takes 75 s to compile, a
   quarter of the local budget. **It is the one claim with no quick
@@ -6104,8 +6111,8 @@ takes the rest:
   instance on the gauge wave without matter, and its star with matter is the
   gate's.
 
-**The full tier** holds ten testsets and one chain. Each took more than
-130 s bounds-checked on the gate's node:
+**The full tier** holds thirteen testsets and one chain. Each took more than
+130 s bounds-checked on the gate's node, or (the last three) is expected to:
 
 - the handover and its restart (657 s);
 - one hole as the case it was (456 s);
@@ -6118,6 +6125,9 @@ takes the rest:
 - the masked error's convergence on the frozen hierarchy (168 s);
 - the `Float32` static hole (175 s);
 - the fit's snapshot, hand-over and mesh cycle (164 s);
+- the tracked hole in the cube with its restart chain, and the pairs on a
+  reduced ball against the full ball and their restart chain (added
+  2026-12-09; about 6.5, 4 and 2 minutes at four threads locally);
 
 and the MPI workload's pair. The gate alone would not fit its ten minutes
 with them.
@@ -6133,6 +6143,9 @@ with them.
   measured. The heaviest
   plain file is `pointwise_tests.jl`, 56 s, of which 22 s is the one
   second-derivative claim's nested dual pass.
+- **The quick tier, locally, with the holes on the ball** (2026-12-09, the B4
+  branch): 454 s, three groups of 243–261 s and the spawning files' 109 s,
+  `ball_tests.jl` the heaviest plain file at 110 s.
 - **The quick tier on GitHub** (pull request #47, Linux runners of four
   vCPUs on a budget of three cores): the two plain shares took 5m54 and 7m17
   a job, the runner's totals 235 s (groups of 227–233 s) and 279 s (groups of
@@ -8408,6 +8421,25 @@ blocks and nowhere else:
   the cube the error at `t = 1/2` is `1.9·10⁻³` in each inner shell, at
   `r = 2.25`, and `6.9·10⁻⁶` in the outer shells, at the sphere. The run took
   `480 s` at four threads, most of it compilation, against the brick's `34 s`.
+- **Several holes in the cube** (step B4, added 2026-12-08): a case of several
+  holes runs on the ball as on a brick, each hole's interior in the cube
+  (`check_interior_in_cube` per hole), its fitted geometry stated in the cube's
+  physical spacings (`holes_interior(…; ball)`), its reseed and finds through
+  the atlas, and its fitted data at the physical positions. The common horizon
+  and the handover (step B7) are still refused on the ball. Measured locally:
+  two unit Kerr-Schild holes at `d = 6` with the suite's tracked layer
+  (`r_1 = 7/5`, margin 4, `q = 2`), the cube `[−5, 5]³` at `h = 1/8`, on the ball
+  `(5, 10, 12)` of roots `(10, 1, 1)` (2200 blocks): both holes found at every
+  row to `0.2 M`, `M_irr = 0.9459` at `t = 0` (the superposition's), the
+  separation falling to 5.9968; 431 s at four threads.
+- **A run the outer sphere can reach is refused** (added 2026-12-08,
+  `check_ball_reach`). The sphere's data are not the solution, and the ball's
+  departure under a roll-on was their front ("A gauge source on the ball"), so
+  `evolve!` on the ball refuses a run unless `t_end + max_A(|c_A(t_end)| + 2M_A)
+  ≤ R`: each hole carried along its seed, its region `2M_A` about it, which holds
+  the horizon in either chart. `causal_boundary = false` admits a run that
+  measures the sphere (`jobs/ball-gauge.toml`'s long rows); a case without a
+  hole is not checked.
 - **The cube adapts and regrids** (added 2026-12-01), and nothing else does.
   The indicator is the brick's Löhner kernel on the cube's blocks, at their
   physical positions, and zero on the shells' (`gh_ball_tau_kernel!`): it is a
@@ -8912,14 +8944,26 @@ ringdown tone.
   the holes and their refinement allow (`a ≈ 16–20 M` at `d = 10`), its face
   and the inner shells at `M/2`, the outer shells at radial `M/2` out to
   `r_res` (`M/4` if the (4,4) mode matters). A face at `M/2` gives `n_c =
-  64–80`, twice what the angles need. A face at `M` would halve that and cut
-  the shells' cost fourfold, at the price of the wave crossing one ring of
-  cube blocks at `M` (about `5·10⁻³` for this pulse over 8 M, from the radial
-  `1 M` row's growth), which needs its own row. The shells' cost is `6 n_c²` points a radial layer, so the cube's
-  size, not the shells' radial spacing, is the lever: at `a = 40`
-  (`n_c = 160`) the shells out to `r_res` cost six times those at `a = 16`.
-  "The cube's face must carry the wave at `h_c = M/2`" above stands; "`a ≈ 40
-  M`" does not.
+  64–80`, twice what the angles need. A face at `M` halves that and cuts the
+  shells' cost fourfold, at the price of the wave crossing one ring of cube
+  blocks at `M`, which costs about three times the whole far field's error at
+  `M/2` (measured below), so the face stays at `M/2`. The shells' cost is
+  `6 n_c²` points a radial layer, so the cube's size, not the shells' radial
+  spacing, is the lever: at `a = 40` (`n_c = 160`) the shells out to `r_res`
+  cost six times those at `a = 16`. "The cube's face must carry the wave at
+  `h_c = M/2`" above stands; "`a ≈ 40 M`" does not.
+- **Measured: the cube's face at `M`** (`jobs/ball-face.toml`, Nibi job
+  29836401, 2026-12-08). The binary's proposed ball `(16, 32, 64)` at `N = 8`,
+  the shells at radial `1/2` in every row, the same 11 M pulse, centred or 5 M
+  off the centre. A face at `M` with the cube's middle `|x|∞ < 8` at `M/2` (the
+  ring outside it one block, 8 M, deep: `n_c = 32`) against the face at `M/2`
+  throughout (`n_c = 64`), relative error at `[56, 60)`: `9.1·10⁻³` against
+  `2.4·10⁻³` centred, `1.05·10⁻²` against `2.8·10⁻³` off the centre; the cube at
+  `M` throughout `1.4·10⁻²`. The ring adds about `7·10⁻³` as the pulse crosses
+  it (`[12, 24)`), as the radial rows' `1 M` predicts for 8 M, and the shells add
+  little after it. The face at `M` took a quarter of the core-seconds (2928 s at
+  24 threads against 5781 s at 48). A thinner ring — blocks of fewer points —
+  is the lever left **(open)**.
 
 **Positions, norms and refinement.**
 
@@ -9127,8 +9171,68 @@ mid-planes, with the full maps; the cube's roots `n` must be even.
   full ball agrees with its reduction only to the amplified roundoff of the
   target's rate, as `boosted_tests.jl` bounds it.
 
-**Holes on a reduced ball** **(proposed, step B4's part 2)**, after holes in
+**Holes on a reduced ball** (step B4's part 2, built 2026-12-08), after holes in
 the cube:
+
+- **Which pairs a reduction holds** (built 2026-12-08, `holes_symmetry`): every
+  generator of the group — each mirror, and the turn about `z` — must carry each
+  hole onto a hole of the same mass, spin, interior and chart, its center,
+  velocity and acceleration carried with it, and its spin along `z` as an axial
+  vector (`det R · R_zz`: a mirror normal to `x` or `y` turns it over, the mirror
+  in `z` and the turns keep it). `binary_case(…; symmetry)` refuses a pair its
+  reduction does not hold, naming the generator and the hole, and `evolve!`
+  checks the layout's group again (`check_ball_symmetry`), a single hole's center,
+  velocity and spin included. The head-on pair along `z` is the octant's, the mirror
+  in `z` carrying each hole onto the other; a pair in circular motion in `z = 0`
+  is the half turn's and not the octant's, whose mirror in `x` reverses one
+  hole's motion.
+- **An image hole is not found** (built 2026-12-08, `hole_images`): where a
+  generator carries hole `A` onto hole `B`, `B`'s track, horizon offset and row
+  are `A`'s carried by it (`image_track`, `image_row`): positions, velocities,
+  the prediction lines and the history by `R`, the shape's real coefficients by
+  their signs under `R` (`image_shape`: the mirror in `z` by `(−1)^{l+m}`, the half
+  turn by `(−1)^m`, the mirror in `y` the sine part, the mirror in `x` the cosine
+  part by `(−1)^m` and the sine part by `(−1)^{m+1}`), the spin axis as an axial
+  vector. So the two holes are each other's image to the bit, as the full ball's
+  data are. Hole `A`'s finds read the state through the atlas, which folds a point
+  outside the reduced ball onto its image; an image hole's layer spacing is read
+  at its center folded into the reduced ball (`fold_center`), and a hole's
+  interior is checked against the full ball's cube.
+- **Measured** (`test/symmetric_ball_tests.jl`, full tier; the ball
+  `(5, 10, 12)` of roots `(10, 1, 1)` at `N = 8`, uniform, `h = 1/8`, two unit
+  Kerr-Schild holes with the brick suite's tracked layer, `q = 2`, one chunk of
+  `M/20`): the head-on pair along `z` on the octant and a pair in circular motion
+  in `z = 0` (`v = 1/5` at `±3`) on the half turn's bitant are the full ball's
+  restriction — the hole's finds to `10⁻¹⁰` in `M_irr` and `10⁻¹²` in its track,
+  the state outside `r_1` to `7·10⁻¹⁵` (octant) and `4.9·10⁻¹³` (half turn), and
+  inside the layers to `2.2·10⁻¹⁰` and `5.0·10⁻¹⁰`, the moving targets' rate
+  amplifying roundoff as on the quadrant ("Compare on uniform meshes only").
+- **A restart** of a pair on a reduced ball is the run bit for bit (full tier,
+  the octant's pair in two one-chunk jobs): the image's track is rebuilt from
+  the group, its hole's from the checkpoint, and the recipe's layout names the
+  mirrors and the turn, so a restart on another ball is refused.
+- **A hole crosses the half turn's seam** (`test/ball_pair_runs.jl`,
+  `jobs/ball-pair.toml`, Nibi job 29842723, 2026-12-08). The ball `(5, 11, 15)`
+  of roots `(10, 3, 1)` at `N = 8`: the cube at `h = 1/8`, the inner shells at
+  radial `1/4`, the outer at `1/2`, the sphere beyond the holes' reach by `9 M`.
+  Two unit Kerr-Schild holes at `(∓1, ±3, 0)` moving at `(±1/5, 0, 0)` and
+  falling together, the source fed by the seeds: hole 1 crosses `x = 0` at
+  `t ≈ 5.1` and is found at every row through `7 M` with no refusal, its image
+  with it. The reduced run is the full ball's hole 1 to six digits in `M_irr`
+  (1.142998 against 1.142997 at `6 M`) and `10⁻⁴` in the track; the full ball's
+  own two holes part by `10⁻⁴` in `M_irr` by `4 M`, a drift the image removes.
+  The head-on pair at `z = ±3` on the octant is the full ball's likewise. All
+  four rows end near `7 M` as the pair nears merger — separation 4.4 and
+  horizons of coordinate radius 2.8, `M_irr` grown from 0.96 to 1.18 — on the
+  layer's radius check (the seam rows: the horizon's smallest radius 1.897
+  against the 1.9 that `r_1 = 7/5` and margin 4 need) or the CFL detector (the
+  head-on rows): the end of what a superposed pair without a common horizon
+  runs, not the seam's. The reduced rows took 586 s and 385 s at 32 and 24
+  threads to `7 M`, the full ones 1061 s and 957 s at 64.
+- **A binary's sphere is frozen** at its data at `t = 0` (`frozen_sphere`), as a
+  brick's faces are: a superposition has nothing to say at a later time. A pair
+  whose data take `Π` from `C_a = 0` (`momentum = :gauge`) is refused on the
+  ball until the sphere's hook for those data is built through the atlas.
 
 - **Each hole crosses the seam twice an orbit** under the half turn. The
   reduced ball holds hole 1, hole 2, or parts of both, so the kernel's tuple
@@ -9140,7 +9244,12 @@ the cube:
   (M21's fold), so a find of hole 1 at `x < 0` reads hole 2. The fit's
   sampler works the same way.
 - **The seam's and the mirrors' planes** hold each point and its image as
-  one number. `add_noise!` must leave them alone, as on the rotating octant.
+  one number. `add_noise!(…; layout)` leaves them alone, as on the rotating
+  octant (built 2026-12-08): on the ball each point draws from its physical
+  position through the atlas, `evolve!` unifies the glued copies after its
+  `perturb`, and on a reduced ball the points on a mirror plane or a turn's cut
+  keep their data. Elsewhere the reduced ball's noise is the full ball's at the
+  same position, bit for bit (`test/symmetric_ball_tests.jl`).
 
 ### Refinement for two holes
 

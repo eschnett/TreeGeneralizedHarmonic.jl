@@ -225,14 +225,21 @@ interior's kernels run on the cube's blocks and its checks read the cube's
 spacings ([`leaf_box`](@ref)); a shell holds no hole (holes in the cube, added
 2026-11-30).
 """
+# Several holes (step B4, added 2026-12-08): each hole's interior in the cube.
+check_interior_in_cube(g::BallGeometry, int::HoleInteriors{K}, G::Integer;
+                       t=0) where {K} =
+    (foreach(A -> check_interior_in_cube(g, int.holes[A], G; t=t), 1:K); nothing)
 function check_interior_in_cube(g::BallGeometry, int, G::Integer; t=0)
     T = typeof(g.hmin)
     c = center_at(int.center, T(t))
     pats, hs = Array(g.patches), Array(g.cspacings)
     hc = minimum((hs[b] for b in eachindex(hs) if pats[b] == 1); init=typemax(T))
     r = interior_outer_radius(int) + G * hc
-    o, s = TreeMultiPatch.affine_map(g.layout, 1)
-    n = TreeMultiPatch.patch_roots(g.layout, 1)
+    # On a reduced ball the hole and its images lie in the full ball's cube, a
+    # hole on a mirror plane or across a seam included (step B4).
+    full = g.layout isa TreeMultiPatch.SymmetricBall ? g.layout.full : g.layout
+    o, s = TreeMultiPatch.affine_map(full, 1)
+    n = TreeMultiPatch.patch_roots(full, 1)
     lo = ntuple(d -> T(o[d]), Val(3))
     hi = ntuple(d -> T(o[d]) + T(s) * n[d], Val(3))
     inside = all(d -> lo[d] + r ≤ c[d] ≤ hi[d] - r, 1:3)
@@ -289,6 +296,26 @@ end
 
 interior_outer_radius(int::Interior) = int.r_1
 interior_outer_radius(int::FittedInterior) = int.r_out - int.offset
+
+# A hole's center folded into a ball reduced by a symmetry (step B4, added
+# 2026-12-08): the image under the group that lies on the reduced ball's side of
+# every mirror and every turn's cut, so that an image hole outside the reduced
+# ball is measured at its hole's spacing, which the symmetry makes the same. On
+# a brick or a full ball, the center itself.
+fold_center(ball, c) = c
+fold_center(g::BallGeometry, c) = fold_center(g.layout, c)
+function fold_center(l::TreeMultiPatch.SymmetricBall, c)
+    x = SVector{3}(ntuple(d -> l.mirrors[d] ? abs(c[d]) : c[d], Val(3)))
+    if l.turn == 2
+        x[1] < 0 && (x = SVector(-x[1], -x[2], x[3]))
+    elseif l.turn == 1
+        for _ in 1:3
+            (x[1] ≥ 0 && x[2] ≥ 0) && break
+            x = SVector(x[2], -x[1], x[3])
+        end
+    end
+    return x
+end
 
 leaf_box(::Type{T}, forest, k, g::BallGeometry) where {T} =
     leaf_box(T, forest, k, g.layout)
@@ -719,37 +746,231 @@ time alone.
 ball_dirichlet(g::BallGeometry, case::GHCase, t) =
     ball_dirichlet(g.layout, case, t; frozen=g.frozen)
 
+# A case of several holes holds its sphere at its data at `t = 0` whatever the
+# problem asks (step B4, added 2026-12-08), as `dirichlet` holds a brick's faces:
+# a superposition is not a solution, and has nothing to say at a later time.
+frozen_sphere(case::GHCase) = case.interior isa HolesSpec
+
 # The same hook from the atlas alone, for a caller with no problem — `evolve!`'s
 # regrid and its initial-data cycle (added 2026-12-01).
 function ball_dirichlet(layout, case::GHCase{T}, t; frozen::Bool=false) where {T}
     bg = case.background
-    tt = frozen ? zero(T) : T(t)
+    tt = frozen || frozen_sphere(case) ? zero(T) : T(t)
     return CellBoundary(WithPatch(AllVariables((ξ, q, δ) ->
         state_tuple(bg, tt, TreeAMR.chart_map(layout, ξ, q)))); wall=:prescribed)
 end
 
 """
-    check_ball_run(case; initial_data)
+    check_ball_run(case; initial_data, common_horizon = nothing, handover = 0)
 
 Refuse what [`evolve!`](@ref) does not run on the ball yet (holes in the cube,
-added 2026-12-01): several holes and initial data other than the case's. What
-runs is one hole in the cube — the case's sphere (`:damped`, `:frozen` or
-`:pasted`) or a tracked interior (`:fitted`, or the tracked analytic target; added
-2026-12-02), whose finds and fits interpolate the state through the atlas — with
-every row of the record, adapting and regridding the cube, and checkpoints and
-restarts (`CODE.md`, "A hole in the cube").
+added 2026-12-01): initial data other than the case's, and the common horizon and
+the handover (step B7). What runs is one hole in the cube — the case's sphere
+(`:damped`, `:frozen` or `:pasted`) or a tracked interior (`:fitted`, or the
+tracked analytic target; added 2026-12-02), whose finds and fits interpolate the
+state through the atlas — or several (step B4, added 2026-12-08), each hole's
+interior in the cube and its geometry stated in the cube's physical spacings,
+with every row of the record, adapting and regridding the cube, and checkpoints
+and restarts (`CODE.md`, "A hole in the cube").
 """
-function check_ball_run(case; initial_data)
+function check_ball_run(case; initial_data, common_horizon=nothing, handover=0)
     why = String[]
-    case.interior isa HolesSpec && push!(why,
-        "several holes: their composite interior, tracks and rows are not built " *
-        "on the ball yet; run one hole")
+    case.interior isa HolesSpec && case.interior.gauge_momentum && push!(why,
+        "a pair whose data take Π from C_a = 0 (momentum = :gauge): the sphere's " *
+        "hook for those data is the brick's gauge_state_tuple, not built through " *
+        "the atlas yet; use momentum = :superposition")
     initial_data === nothing || push!(why,
         "initial_data: the ball's data are the case's own")
+    common_horizon === nothing || push!(why,
+        "common_horizon: the common find and the handover (step B7) are not built " *
+        "on the ball yet")
+    iszero(handover) || push!(why, "handover = $handover: see common_horizon")
     isempty(why) || throw(ArgumentError(
-        "evolve! on the ball (layout given) runs one hole in the cube so far, " *
-        "and refuses " * join(why, "; ") *
-        " (CODE.md, \"A hole in the cube\")."))
+        "evolve! on the ball (layout given) runs holes in the cube, and refuses " *
+        join(why, "; ") * " (CODE.md, \"A hole in the cube\")."))
+    return nothing
+end
+
+# --- the holes on a reduced ball (step B4) -----------------------------------------
+
+# The generators of a reduction's group, each a signed permutation `R` of the axes
+# acting on positions, and the sign it gives a spin along `z`, an axial vector,
+# `det(R) R_zz`: a mirror normal to `x` or `y` turns it over, the mirror in `z` and
+# the turns about `z` keep it.
+function symmetry_generators(::Type{T}, mirrors, turn) where {T}
+    o, z = one(T), zero(T)
+    gens = Tuple{String,SMatrix{3,3,T,9},Int}[]
+    for d in 1:3
+        mirrors[d] || continue
+        R = SMatrix{3,3,T}(ntuple(k -> k == 4(d - 1) + 1 ? -o : (k - 1) % 4 == 0 ? o : z,
+                                  Val(9)))
+        push!(gens, ("the mirror in $("xyz"[d])", R, d == 3 ? 1 : -1))
+    end
+    turn == 1 && push!(gens, ("the quarter turn about z",
+                              SMatrix{3,3,T}(z, o, z, -o, z, z, z, z, o), 1))
+    turn == 2 && push!(gens, ("the half turn about z",
+                              SMatrix{3,3,T}(-o, z, z, z, -o, z, z, z, o), 1))
+    return gens
+end
+
+symmetry_name(mirrors, turn) =
+    turn == 0 ? Dict((false, false, true) => :bitant, (true, true, false) => :quadrant,
+                     (true, true, true) => :octant)[Tuple(mirrors)] :
+    turn == 1 ? (mirrors[3] ? :quarter_bitant : :quarter) :
+    (mirrors[3] ? :half_bitant : :half)
+
+"""
+    holes_symmetry(holes, symmetry) -> Vector{Vector{Int}}
+
+Whether a reduction's group holds the holes (step B4, added 2026-12-08): every
+generator — each of its mirrors, and its turn about `z` — must carry each hole
+onto a hole of the same mass, spin, interior and chart, its center, velocity and
+acceleration carried with it and its spin along `z` as the axial vector it is (a
+mirror normal to `x` or `y` turns it over). Returns, per generator, the hole each
+hole is carried onto; throws an `ArgumentError` naming the generator and the hole
+it carries off the pair. `symmetry` is TreeMultiPatch's name (`:octant`,
+`:half_bitant`, …) or `(mirrors, turn)`.
+
+A reduced ball holds a part of the full ball and the rest is its image, so a
+pair the group does not hold is a pair the reduced run is not the restriction of
+(`CODE.md`, "The symmetric domains").
+"""
+holes_symmetry(holes, symmetry::Symbol) =
+    holes_symmetry(holes, TreeMultiPatch.symmetry_parts(symmetry))
+function holes_symmetry(holes, (mirrors, turn))
+    T = typeof(holes[1].mass)
+    K = length(holes)
+    name = symmetry_name(mirrors, turn)
+    return map(symmetry_generators(T, mirrors, turn)) do (what, R, sgn)
+        map(1:K) do A
+            h = holes[A]
+            c, v, a = R * h.center, R * h.velocity, R * h.acceleration
+            s = sgn * h.spin[3]
+            B = findfirst(1:K) do B
+                g = holes[B]
+                g.center == c && g.velocity == v && g.acceleration == a &&
+                    g.mass == h.mass && g.spin[3] == s && g.harmonic == h.harmonic &&
+                    isequal(g.interior, h.interior)
+            end
+            B === nothing && throw(ArgumentError(
+                "symmetry = :$name does not hold this pair: $what carries hole $A " *
+                "(mass $(h.mass), spin $(h.spin[3]) along z, at $(Tuple(h.center)), " *
+                "moving at $(Tuple(h.velocity))) to $(Tuple(c)), moving at " *
+                "$(Tuple(v)) with spin $s, and no hole of the same mass, spin, " *
+                "interior and chart is there. A reduced ball runs the restriction " *
+                "of a full ball the group maps onto itself; use a smaller group, or " *
+                "the full ball (CODE.md, \"The symmetric domains\")."))
+            B
+        end
+    end
+end
+
+# A single hole on a reduced ball: its center and velocity on every generator's
+# fixed set. Its spin, if any, is along `z`, which a mirror in `x` or `y` turns
+# over: a spinning hole on such a reduction is refused.
+function check_hole_symmetry(case::GHCase{T}, mirrors, turn) where {T}
+    name = symmetry_name(mirrors, turn)
+    c, v = case.center.c0, case.center.v
+    sp = hole_spin(case.background)
+    spin = sp === nothing ? zero(T) : T(sp isa Number ? sp : sp[3])
+    for (what, R, sgn) in symmetry_generators(T, mirrors, turn)
+        (R * c == c && R * v == v && (sgn == 1 || iszero(spin))) || throw(ArgumentError(
+            "symmetry = :$name does not hold this hole: $what moves its center " *
+            "$(Tuple(c)) or its velocity $(Tuple(v))" *
+            (sgn == 1 ? "" : ", or turns its spin $spin over") *
+            ". A reduced ball runs the restriction of a full ball the group maps " *
+            "onto itself (CODE.md, \"The symmetric domains\")."))
+    end
+    return nothing
+end
+
+"""
+    hole_images(holes, layout) -> Union{Nothing,Vector}
+
+On a ball reduced by a symmetry, which holes are another hole's image (step B4,
+added 2026-12-08): entry `B` is `(A, R)` when a generator `R` of the group
+carries hole `A < B` onto hole `B`, and `nothing` for a hole tracked on its own;
+`nothing` altogether on a full ball, or when no hole is another's image. An
+image hole is not found: its track, its offset and its row are the image of
+hole `A`'s ([`image_track`](@ref), [`image_row`](@ref)), so that the reduced
+run's two holes are each other's image to the bit, as the full ball's data are
+(`CODE.md`, "The symmetric domains"). The images are the mirrors' and the half
+turn's; a quarter turn never carries one hole of a pair onto the other.
+"""
+hole_images(holes, layout) = nothing
+function hole_images(holes, layout::TreeMultiPatch.SymmetricBall)
+    T = typeof(holes[1].mass)
+    mt = (layout.mirrors, Int(layout.turn))
+    gens = symmetry_generators(T, mt...)
+    perms = holes_symmetry(holes, mt)
+    K = length(holes)
+    out = Any[nothing for _ in 1:K]
+    for B in 2:K, A in 1:(B - 1)
+        out[A] === nothing || continue
+        g = findfirst(p -> p[A] == B, perms)
+        g === nothing && continue
+        out[B] = (A, gens[g][2])
+        break
+    end
+    return any(!isnothing, out) ? out : nothing
+end
+
+"""
+    check_ball_symmetry(case, layout)
+
+On a ball reduced by a symmetry, the case must be one its group holds
+([`holes_symmetry`](@ref), or the single hole's center, velocity and spin); on a
+full ball nothing is checked.
+"""
+check_ball_symmetry(case, layout) = nothing
+function check_ball_symmetry(case::GHCase, layout::TreeMultiPatch.SymmetricBall)
+    if case.interior isa HolesSpec
+        holes_symmetry(case.holes, (layout.mirrors, Int(layout.turn)))
+    elseif case.interior !== nothing
+        check_hole_symmetry(case, layout.mirrors, Int(layout.turn))
+    end
+    return nothing
+end
+
+"""
+    check_ball_reach(case, layout, t_end; margin = 2)
+
+Refuses a run on the ball whose outer sphere can reach a hole before `t_end`
+(added 2026-12-08). The sphere holds data that are not the solution — the
+background at `t = 0`, or the background at `t` under a gauge the interior rolls
+into — and the mismatch travels in at the speed of light from the start
+(`CODE.md`, "The outer boundary and the wave zone": a production run's sphere is
+causally disconnected, and the ball's departure under a roll-on was this front).
+Each hole is carried along its seed, `c_A + v_A t + a_A t²/2`, and its region is
+`margin` of its masses about that, which holds the horizon in either chart
+(`2M` in Kerr-Schild's, `M` in the harmonic one): the run is admitted when
+`t_end + max_A(|c_A(t_end)| + margin M_A) ≤ R`, `R` the outer sphere's radius. A
+case without a hole (a wave on flat space) has nothing to reach.
+`evolve!(…; causal_boundary = false)` lifts it for a run that measures the
+sphere on purpose.
+"""
+function check_ball_reach(case::GHCase{T}, layout, t_end; margin=2) where {T}
+    case.interior === nothing && return nothing
+    R = T(TreeMultiPatch.outer_radius(layout))
+    t = T(t_end)
+    reach(c, v, a, M) = sqrt(sum(abs2, c + v * t + a * (t * t / 2))) + T(margin) * M
+    far, what = if case.interior isa HolesSpec
+        rs = [reach(h.center, h.velocity, h.acceleration, h.mass) for h in case.holes]
+        maximum(rs), "the farthest of its $(length(rs)) holes"
+    else
+        reach(case.center.c0, case.center.v, zero(case.center.v),
+              T(hole_mass(case.background))), "its hole"
+    end
+    t + far ≤ R || throw(ArgumentError(
+        "this run on the ball ends at t = $t_end, but its outer sphere at R = $R " *
+        "reaches $what (out to $(round(Float64(far); sigdigits=4)) from the centre, " *
+        "$margin masses about the hole on its seed's path) at t = " *
+        "$(round(Float64(R - far); sigdigits=4)): the sphere's data are not the " *
+        "solution, and what they get wrong travels in at the speed of light from " *
+        "t = 0. Put the sphere at R ≥ $(round(Float64(t + far); sigdigits=4)), " *
+        "end the run before the front arrives, or pass causal_boundary = false to " *
+        "measure the sphere on purpose (CODE.md, \"The outer boundary and the wave " *
+        "zone\")."))
     return nothing
 end
 

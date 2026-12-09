@@ -511,11 +511,15 @@ function binary_case(::Type{T}=Float64; holes, halfwidth, chunk, horizon,
                      ε_KO=T(1 // 2), γ0=nothing, γ2=zero(T), refinement=nothing,
                      bounds=nothing, attenuation=nothing, companion=4,
                      hole_target::Symbol=:superposed, source_feed::Symbol=:tracks,
-                     momentum=nothing, gauge_source=:holes) where {T}
+                     momentum=nothing, gauge_source=:holes, symmetry::Symbol=:none) where {T}
     holes isa Tuple && length(holes) ≥ 2 || throw(ArgumentError(
         "binary_case takes at least two HoleSpecs; a single hole is " *
         "kerr_schild_case's (or GHCase(…; holes = (spec,)))."))
     hs = ntuple(A -> holes[A], Val(length(holes)))
+    # The reduction the pair is run on (step B4, added 2026-12-08): refused here,
+    # by name, if its group does not hold the pair; `evolve!` checks the layout's
+    # again.
+    symmetry === :none || holes_symmetry(hs, symmetry)
     harmonic = hs[1].harmonic
     src = gauge_source === :holes ? (harmonic ? nothing : holes_source(T, hs)) :
           gauge_source
@@ -1920,7 +1924,7 @@ fill_exact!(fs::FieldSet, case::GHCase, t; interior=case.interior, layout=nothin
     fill_by_coordinates!(ball_state_callback(case, layout, t; interior=interior), fs)
 
 """
-    add_noise!(U::FieldSet, rng; amplitude) -> U
+    add_noise!(U::FieldSet, rng; amplitude, exclude = nothing, layout = nothing) -> U
 
 Add independent uniform noise in `[−amplitude, amplitude]` to every
 variable at every **owned** point of `U` — the robust-stability test's
@@ -1963,10 +1967,21 @@ data the core rule fills from the sphere `r_0`: at an octant's corner that
 data is not of definite parity, and projecting it there would leave a
 non-Lorentzian metric for the monitors to read. The draws are made for every
 point regardless, so the noise elsewhere does not depend on `exclude`.
+
+**On the ball** (`layout`, step B4, added 2026-12-08) each point draws from its
+physical position through the atlas, and `exclude` is asked of it. The copies
+of a point on a glue sit at positions that differ in the last bit, so they draw
+different numbers; `evolve!` unifies the state after its `perturb`, which makes
+them one. On a ball reduced by a symmetry the points on a mirror plane and on a
+turn's cut keep their data: each holds a point and its image as one number, as
+the brick's seam planes do, and a draw there would be a mode the symmetric
+problem does not have.
 """
-function add_noise!(U::FieldSet{T,3}, rng; amplitude, exclude=nothing) where {T}
+function add_noise!(U::FieldSet{T,3}, rng; amplitude, exclude=nothing,
+                    layout=nothing) where {T}
     A = T(amplitude)
     A ≥ 0 || throw(ArgumentError("the noise amplitude must be ≥ 0, got $amplitude"))
+    layout === nothing || return _add_ball_noise!(U, rng, A, exclude, layout)
     host = hostcopy(U)
     forest = U.forest
     seam = seam_dims(forest)
@@ -1998,6 +2013,35 @@ function add_noise!(U::FieldSet{T,3}, rng; amplitude, exclude=nothing) where {T}
                     kw = selectdim(keep, d, 1)
                     wall[kw] .= zero(T)
                 end
+            end
+        end
+    end
+    host === U || copyto!(U.work, host.work)
+    return U
+end
+
+# The ball's noise (`add_noise!(…; layout)`): physical positions through the
+# atlas, and on a reduced ball the mirror planes and the turn's cuts left alone.
+function _add_ball_noise!(U::FieldSet{T,3}, rng, A, exclude, layout) where {T}
+    host = hostcopy(U)
+    forest = U.forest
+    base = rand(rng, UInt64)
+    sym = layout isa TreeMultiPatch.SymmetricBall
+    cut = sym ? TreeMultiPatch.cut_axes(layout.mirrors, Int(layout.turn)) :
+          (false, false, false)
+    tol = T(1e-10) * T(TreeMultiPatch.outer_radius(layout))
+    for b in 1:nblocks(host)
+        p = Int(patch(forest, blockkey(host, b)))
+        xs = map(I -> TreeAMR.chart_map(layout, coordinates(host, b, Tuple(I) .+ host.G), p),
+                 CartesianIndices(interiorview(host, b, 1)))
+        keep = map(xs) do x
+            (exclude === nothing || !exclude(x)) && !any(d -> cut[d] && abs(x[d]) ≤ tol, 1:3)
+        end
+        for v in 1:U.nvars
+            w = interiorview(host, b, v)
+            for I in CartesianIndices(w)
+                δ = A * T(2 * point_draw(base, xs[I], v) - 1)
+                keep[I] && (w[I] += δ)
             end
         end
     end

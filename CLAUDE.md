@@ -1100,6 +1100,10 @@ what is specific to a GR code. Each is in `CODE.md` with its reason.
   0.3 runs any brick kernel on a ball without complaint, at logical positions
   and without the chain rule: a monitor that is not built for the ball refuses
   it (`refuse_on_ball`). See `CODE.md`, "The cube and the shells".
+- **The ball refuses a run its outer sphere can reach** (`check_ball_reach`):
+  size the sphere at `R ≥ t_end + |c_A(t_end)| + 2M_A`, or pass
+  `causal_boundary = false` only to measure the sphere. See `CODE.md`, "A hole in
+  the cube".
 - **A reduced ball's mirrors and turns are not in `forest.reflecting` or
   `forest.rotating`** (TreeAMR's M21): they are the patches' own faces and
   turned glue entries. Ask `state_parity`, `state_rotation` and
