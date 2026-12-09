@@ -6039,7 +6039,7 @@ module's `set_tier!("TreeGH")`). The default is `quick`, so a plain
 |------|--------------|-----------------------|
 | `quick` (default) | every claim at its cheapest instance, at `Float64` | the workstation before a pull request is opened, five minutes on three cores; GitHub on every pull request and push, three jobs of at most ten minutes |
 | `gate` | every claim at every instance, both float types | one cluster node on a pull request's head commit before it is merged (`jobs/gate.toml`), three runs of at most ten minutes; GitHub's scheduled run |
-| `full` | the gate, ten testsets and one chain that are long because they run long, and the MPI workload's pair | `jobs/full.toml`, before a milestone's pull request is merged or a release that breaks the API |
+| `full` | the gate, thirteen testsets and one chain that are long because they run long, and the MPI workload's pair | `jobs/full.toml`, before a milestone's pull request is merged or a release that breaks the API |
 
 **The runner** is TreeAMR's shared `TreeTests` (its `test/shared/TreeTests.jl`,
 which Pkg installs with TreeAMR). `test/runtests.jl` sets the tier and reads
@@ -6112,7 +6112,7 @@ takes the rest:
   gate's.
 
 **The full tier** holds thirteen testsets and one chain. Each took more than
-130 s bounds-checked on the gate's node:
+130 s bounds-checked on the gate's node, or (the last three) is expected to:
 
 - the handover and its restart (657 s);
 - one hole as the case it was (456 s);
