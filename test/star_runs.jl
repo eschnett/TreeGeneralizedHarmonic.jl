@@ -50,7 +50,7 @@ using TreeAMR
 using TreeGeneralizedHarmonic
 using TreeGeneralizedHarmonic: ceilint
 
-include(joinpath(@__DIR__, "plummer_star.jl"))
+include(joinpath(@__DIR__, "helpers", "plummer_star.jl"))
 include(joinpath(@__DIR__, "simwatch_plots.jl"))
 
 const OPTIONS = Dict{String,String}()

@@ -91,7 +91,7 @@ end
     @test all(rows.p6.l2 .< rows.p4.l2)
 end
 
-@testset "The dissipation does not change what the interface costs" begin
+@tier :gate @testset "The dissipation does not change what the interface costs" begin
     # Guards the second half of `CODE.md`'s rule: the Kreiss–Oliger term
     # is `h^{2r−1}∂^{2r}`, which contributes `O(h^{p−1})` like a *first*
     # derivative and therefore does not tighten the interface rule. If it

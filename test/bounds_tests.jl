@@ -23,9 +23,6 @@ using LinearAlgebra: Diagonal, I, Symmetric, eigvals, normalize
 using StaticArrays: SMatrix, SVector
 import SpacetimeMetrics as SM
 
-isdefined(@__MODULE__, :gh_backgrounds) || include("pointwise_backgrounds.jl")
-isdefined(@__MODULE__, :hole_fixture) || include("evolution_cases.jl")
-
 # A synthetic state from its ADM parts: the spectrum of `γ` in a fixed,
 # generic rotation (so that no eigenvector is a coordinate axis and every
 # component of `γ` is nonzero), the lowered shift `β_i = h_ti`, `h_tt`, and
@@ -240,7 +237,7 @@ end
     # `CODE.md`: `Float32` is desirable and recorded either way. The algebra
     # is the same code at another type; what a `Float32` state can represent
     # is not, and the tolerance says so.
-    @testset "Float32: the same repairs, as bitwise idempotent" begin
+    @tier :gate @testset "Float32: the same repairs, as bitwise idempotent" begin
         S = Float32
         bs = default_bounds(S; M=1, r_gate=1)
         for (; name, state, moves) in bounds_states(S)
@@ -272,8 +269,6 @@ end
         end
     end
 end
-
-isdefined(@__MODULE__, :TEST_TIER) || include("tiers.jl")  # `@full_tier`
 
 @testset verbose = true "The range projection on a mesh" begin
     T = Float64
@@ -438,7 +433,7 @@ isdefined(@__MODULE__, :TEST_TIER) || include("tiers.jl")  # `@full_tier`
     # every run with it on a different run from the one without it by an
     # ulp per point per stage, and every later experiment that compares the
     # two would be comparing roundoff.
-    @full_tier @testset "the control: nothing fires, and the run is bit for bit the run without it" begin
+    @tier :gate @testset "the control: nothing fires, and the run is bit for bit the run without it" begin
         out0 = gh_hole_run(T, case0; N=8, q=q, t_end=T(3 // 20))
         out1 = gh_hole_run(T, case; N=8, q=q, t_end=T(3 // 20))
         @test out0.bounds === nothing

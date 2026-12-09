@@ -59,7 +59,7 @@ import SpacetimeMetrics as SM
         @test_throws "speed of light" KerrSchildSource(T; M=1, velocity=(1, 0, 0))
     end
 
-    @testset "a static hole runs on it as on the sampled source" begin
+    @tier :gate @testset "a static hole runs on it as on the sampled source" begin
         # Guards the kernel path — `Val(:algebraic)` with the source itself
         # where the `Hsrc` array was, in the right-hand side, the gauge
         # constraint and the ADM monitor — on the suite's octant fixture
@@ -494,7 +494,7 @@ end
         @test harmonic.htt > 2ε * 0.95
         @test damped.htt < 0.6 * harmonic.htt
     end
-    @testset "one tracked hole is KerrSchildSource bit for bit, and a roll-on is its source before it starts" begin
+    @tier :gate @testset "one tracked hole is KerrSchildSource bit for bit, and a roll-on is its source before it starts" begin
         # Guards the claim step B3 builds on (`CODE.md`, "The gauge"): a case on
         # the composite of one hole is the case it was. The right-hand side and
         # the gauge constraint of the moving quadrant hole (`boosted_tests.jl`'s

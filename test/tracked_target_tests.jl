@@ -20,8 +20,6 @@ using TreeAMR
 using TreeGeneralizedHarmonic
 using StaticArrays: SVector
 
-isdefined(@__MODULE__, :TEST_TIER) || include("tiers.jl")  # `@full_tier`
-
 @testset verbose = true "The tracked analytic target (step B2)" begin
     T = Float64
     q = 2
@@ -43,7 +41,7 @@ isdefined(@__MODULE__, :TEST_TIER) || include("tiers.jl")  # `@full_tier`
     # — its sphere, its target and its core — so that whatever the runs below
     # and on Symmetry measure is the track's and the target's parameters and
     # not a second spelling. Measured 2026-10-26: bit for bit.
-    @testset "the target built from the analytic seed is the analytic layer, bit for bit" begin
+    @tier :gate @testset "the target built from the analytic seed is the analytic layer, bit for bit" begin
         int0 = tracked_interior(spec, seed_track(trk, 0), zero(T); mass=1, spin=0,
                                 ρ_max=T(4))
         U = FieldSet{T}(forest, 20; G=G, centering=vertexcentered(3),
@@ -68,7 +66,7 @@ isdefined(@__MODULE__, :TEST_TIER) || include("tiers.jl")  # `@full_tier`
     # 2026-10-26 at `t = 0.3 M`, the masked error `5.534e−3` against `5.547e−3`,
     # the residual `3.04` against `2.98`, the track `3·10⁻⁴` cells off the
     # analytic center.
-    @full_tier @testset "the tracked target holds the moving hole as the analytic layer does" begin
+    @tier :gate @testset "the tracked target holds the moving hole as the analytic layer does" begin
         ra = evolve!(T, ana; forest=deepcopy(forest), q=q, ops=ops, t_end=T(3 // 10))
         rt = evolve!(T, trk; forest=deepcopy(forest), q=q, ops=ops, t_end=T(3 // 10))
         @test all(r -> r.horizon_success === true, rt.records)
@@ -92,7 +90,7 @@ isdefined(@__MODULE__, :TEST_TIER) || include("tiers.jl")  # `@full_tier`
     # Guards the recovery the track must make on its own: a seed whose velocity
     # is off predicts the first finds off by `δv Δt`, the chord of the second
     # and third finds is the hole's, and the run goes on with no refusal.
-    @full_tier @testset "a track seeded 0.05 too fast recovers within a few finds" begin
+    @tier :gate @testset "a track seeded 0.05 too fast recovers within a few finds" begin
         off = kerr_schild_case(T; kw...,
                                interior=TrackedSpec(T; radii..., max_interval=T(1 // 20),
                                                     seed_velocity_offset=(1 // 20, 0, 0)))

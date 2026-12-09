@@ -82,8 +82,11 @@ end
     # Guards the plumbing of a run on a reduced ball — the mirrored and turned
     # ghosts, the axis's projection, every field set's declarations — as step
     # B5's flat-space test does on the full ball: anything but exact zeros is a
-    # term that does not vanish.
-    @testset "Minkowski stays Minkowski on the reduced ball: $s" for s in B4_SYMMETRIES
+    # term that does not vanish. The gate tier's (2026-12-06): the quick tier
+    # keeps the claim on the full ball (`ball_tests.jl`) and the mirrors on the
+    # brick's octant (`reflection_tests.jl`, `unified_tests.jl`).
+    @tier :gate @testset "Minkowski stays Minkowski on the reduced ball: $s" for s in
+        B4_SYMMETRIES
         layout = b4_layout(s)
         case = ball_case(T, Minkowski(); layout=layout, ε_KO=T(1 // 2), γ0=one(T),
                          γ2=zero(T))
@@ -102,7 +105,7 @@ end
     # the axis's projection and the shells' ties all enter. The full ball takes
     # the tie rule its reduction keeps. Sixteen steps at `N = 8`, the amplitude
     # `10⁻³` so that a wrong sign is far above rounding.
-    @testset "the reduced ball is the full ball restricted" begin
+    @tier :gate @testset "the reduced ball is the full ball restricted" begin
         bg = TeukolskyWave(T; amplitude=1e-3, width=2)
         t0 = T(3 // 10)
         fulls = Dict(map((:mirror, :turn)) do ties

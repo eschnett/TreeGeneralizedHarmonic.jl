@@ -18,9 +18,6 @@ using StaticArrays: SVector
 using LinearAlgebra: norm
 using TreeGeneralizedHarmonic: StateBounds, fitted_interior
 
-isdefined(@__MODULE__, :TEST_TIER) || include("tiers.jl")  # `@full_tier`
-isdefined(@__MODULE__, :hole_fixture) || include("evolution_cases.jl")
-
 @testset verbose = true "The common horizon (step B7)" begin
     T = Float64
     q = 2
@@ -95,7 +92,7 @@ isdefined(@__MODULE__, :hole_fixture) || include("evolution_cases.jl")
     # = 0` the finder calls a success, and at the holes' tolerance is a failure;
     # on the suite's Kerr-Schild pair at `d = 8` the flow shrinks the sphere onto
     # a hole's layer and the footprint guard refuses it (measured 2026-11-21).
-    @testset "a pair with no common horizon records a failure" begin
+    @tier :gate @testset "a pair with no common horizon records a failure" begin
         unit = TrackedSpec(T; r_0=T(3 // 5), r_1=T(7 // 5), margin=4)
         pair = binary_case(T; holes=head_on_holes(T; d=8, masses=(1, 1), interior=unit),
                            halfwidth=8, chunk=T(1 // 10),
@@ -206,7 +203,9 @@ isdefined(@__MODULE__, :hole_fixture) || include("evolution_cases.jl")
     # across the handover — one of them from that row's own checkpoint, on the
     # pair's mesh — is the run bit for bit, the records compared without the
     # attempts' wall times.
-    @full_tier @testset "the pair is handed over to one remnant at the first accepted row, and restarts bit for bit" begin
+    # The full tier's (2026-12-06): 657 s bounds-checked on the gate's node,
+    # over the gate's ten minutes for its file (`CODE.md`, "The suite's tiers").
+    @tier :full @testset "the pair is handed over to one remnant at the first accepted row, and restarts bit for bit" begin
         unitf = FittedSpec(T; variant=:fitted, margin=4, n_L=0, fit_cont=2, lmax_fit=8)
         hc = binary_case(T; holes=head_on_holes(T; d=8, masses=(1, 1), interior=unitf,
                                                 chart=:harmonic),
@@ -310,8 +309,13 @@ isdefined(@__MODULE__, :hole_fixture) || include("evolution_cases.jl")
         @test_throws "case of two holes" evolve!(T, case; forest=deepcopy(forest), q=q,
                                                   ops=ops, t_end=T(1 // 10),
                                                   common_horizon=CommonHorizon(T))
-        # The handover is built for fitted harmonic holes: the suite's Kerr-Schild
-        # pair of tracked targets is refused before anything is built.
+    end
+
+    # The handover is built for fitted harmonic holes: the suite's Kerr-Schild
+    # pair of tracked targets is refused before anything is built. The gate
+    # tier's (2026-12-06): the refusal compiles the driver for a pair of
+    # tracked targets, which nothing else in the quick tier runs.
+    @tier :gate @testset "the handover refuses a pair that is not fitted" begin
         unit = TrackedSpec(T; r_0=T(3 // 5), r_1=T(7 // 5), margin=4)
         ks = binary_case(T; holes=head_on_holes(T; d=8, masses=(1, 1), interior=unit),
                          halfwidth=8, chunk=T(1 // 10),

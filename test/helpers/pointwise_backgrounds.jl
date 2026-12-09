@@ -49,6 +49,16 @@ function gh_backgrounds(::Type{T}) where {T}
     )
 end
 
+# The backgrounds a loop over every background evaluates in the running tier
+# (added 2026-12-06): all six from the gate tier on, and in the quick tier the
+# most general of each kind — Kerr-Schild (not harmonic, with a shift and a
+# curvature that does not vanish) and the boosted spinning harmonic Kerr
+# (harmonic and time-dependent). The other four are special cases of what those
+# two exercise, and each background is a nested dual pass of its own to
+# compile, which is what the quick tier drops (TreeAMR's TESTING.md).
+tier_backgrounds(::Type{T}) where {T} =
+    tier_runs(:gate) ? gh_backgrounds(T) : gh_backgrounds(T)[[4, 6]]
+
 # Points in a shell that contains no horizon and no ring singularity: the
 # smallest coordinate radius of the `a = 9/10` horizon in harmonic
 # coordinates is about `0.44 M` (`CLAUDE.md`), and the boost moves the
