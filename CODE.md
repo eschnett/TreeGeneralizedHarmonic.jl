@@ -5261,9 +5261,9 @@ says that TreeAMR's `[compat]` selects **0.1.1**.
 | `src/driver.jl` | `evolve!`, the analysis record per chunk, `observer`, `check_cfl`, `horizon_shell`, `forest_levels`, `default_relaxation_rate` — the layer's default `4/M`, the one place the number is written — and `discrete_gradient_momentum!` — GHSO2's `Π` post-pass, which lives here because it runs once on the initial data and is the driver's option, not the initial data's. `GHCase` is in `initialdata.jl` |
 | `src/io.jl` | the analysis time series, slice output |
 | `src/benchmark.jl` | per-phase timings in TreeWave's format |
-| `test/` | one `*_tests.jl` per section above, `prerequisite_tests.jl` (what the two pinned dependencies must still provide), `type_tests.jl`, `threading_tests.jl`, `device_tests.jl`, the standalone `thread_workload.jl`, and `evolution_cases.jl` — a *helper*, the runs the convergence and noise studies are made of, which lives in `test/` because what it wraps is the integrator loop (after TreeAMR's `test/wave.jl`). `pointwise.jl`'s tests are **two** files over a shared `pointwise_backgrounds.jl` — `pointwise_tests.jl` for the algebra as a function of the state, `pointwise_identity_tests.jl` for the two identities that need derivatives of it — because between them they compile the metric library's nested dual passes for six backgrounds at two precisions. The interface-order table has a file of its own, `interface_tests.jl`, rather than a testset in `convergence_tests.jl`: it is fifteen evolutions on a mesh where the ghost fill costs four times what it costs on a uniform one, and separating it keeps the cheap order study cheap. The hole has `interior_tests.jl` (the profiles, the core rule, the masks, the radius assertions, and one right-hand-side evaluation on a mesh), `driver_tests.jl` (the runs), the hole fixture in `evolution_cases.jl`, and the **standalone** `test/hole_runs.jl` — the `t = 50 M` runs, `q = 4`, and the two harmonic charts, which are minutes rather than seconds and are run by hand with their numbers recorded here (following `PLAN.md`'s instruction to put what cannot fit a test file in a script under `test/`). The range projection has `bounds_tests.jl` (the projection on synthetic states and on every background, its `Float32` row, planted failures on the fixture's mesh, and the bitwise control) and `hole_runs.jl`'s `bounds` section. The layer's calibration has the E3 target `CurvatureTarget` in `evolution_cases.jl`, its claims in `interior_tests.jl` and `driver_tests.jl`, and `hole_runs.jl`'s `calibration` section. The tracked geometry has `tracking_tests.jl` — the real harmonics against `AbstractSphericalHarmonics`, the seed against the charts' quartic, the depth of an oblate spheroid, the footprint guard on a non-spherical surface, the e-folds against `dispersion.jl`, the bit-identity of a fitted sphere with step 5's layer, one find of the fixture, and the tracked runs — and `evolution_cases.jl`'s shell norms are the interior's own `shell_mask`. The fitted target has `fit_tests.jl` — the fit's harmonics against `shape_series` and `ash_evaluate`, the whole ansatz recovered by `solve_fit`, the static hole's fit against its truncation and the interpolation order, the validity sweep on three holes and the `g_ab` mean control, the evaluator against the model at `Float64` and `Float32`, and the fit of the tracked run's final state; and the `:fitted` right-hand side against `:damped`'s bit for bit, the fixture's `:fitted` run to `0.15 M` and one chunk of it at `Float32` — and `fitted_fixture` is in `evolution_cases.jl` beside `tracked_fixture_run`, the one tracked run `tracking_tests.jl` and `fit_tests.jl` share; `hole_runs.jl` has a `fitted` section (the fixture's initial-data study to `1 M`, the boosted seed, harmonic `a = 9/10`); GH-3's matter term has `matter_tests.jl` — the acceptance on a static star with its `EinsteinTensor` matter, the lanes with matter, the anti-Cowling run, and a test adapter (`SampledMatter`) shaped as TreeGRRMHD's will be; the star and its fixed matter are `plummer_star.jl`'s, which the standalone damping study `star_runs.jl` (one run) and `star_study.jl` (its tables) share; GH-4's verbs have `verbs_tests.jl` — a script's integrator over two sets, and the limiters, the speed and the initial state on a segment |
+| `test/` | one `*_tests.jl` per section above, `prerequisite_tests.jl` (what the two pinned dependencies must still provide), `type_tests.jl`, `threading_tests.jl`, `device_tests.jl`, the standalone `thread_workload.jl`, the runner's `runtests.jl` and `test_groups.jl`, and `test/helpers/`, what more than one file shares: `evolution_cases.jl` — the runs the convergence and noise studies are made of, a helper because what it wraps is the integrator loop (after TreeAMR's `test/wave.jl`) — `pointwise_backgrounds.jl`, `plummer_star.jl` and `common.jl`. `pointwise.jl`'s tests are **two** files over the helper `pointwise_backgrounds.jl` — `pointwise_tests.jl` for the algebra as a function of the state, `pointwise_identity_tests.jl` for the two identities that need derivatives of it — because between them they compile the metric library's nested dual passes for six backgrounds at two precisions. The interface-order table has a file of its own, `interface_tests.jl`, rather than a testset in `convergence_tests.jl`: it is fifteen evolutions on a mesh where the ghost fill costs four times what it costs on a uniform one, and separating it keeps the cheap order study cheap. The hole has `interior_tests.jl` (the profiles, the core rule, the masks, the radius assertions, and one right-hand-side evaluation on a mesh), `driver_tests.jl` (the runs), the hole fixture in `evolution_cases.jl`, and the **standalone** `test/hole_runs.jl` — the `t = 50 M` runs, `q = 4`, and the two harmonic charts, which are minutes rather than seconds and are run by hand with their numbers recorded here (following `PLAN.md`'s instruction to put what cannot fit a test file in a script under `test/`). The range projection has `bounds_tests.jl` (the projection on synthetic states and on every background, its `Float32` row, planted failures on the fixture's mesh, and the bitwise control) and `hole_runs.jl`'s `bounds` section. The layer's calibration has the E3 target `CurvatureTarget` in `evolution_cases.jl`, its claims in `interior_tests.jl` and `driver_tests.jl`, and `hole_runs.jl`'s `calibration` section. The tracked geometry has `tracking_tests.jl` — the real harmonics against `AbstractSphericalHarmonics`, the seed against the charts' quartic, the depth of an oblate spheroid, the footprint guard on a non-spherical surface, the e-folds against `dispersion.jl`, the bit-identity of a fitted sphere with step 5's layer, one find of the fixture, and the tracked runs — and `evolution_cases.jl`'s shell norms are the interior's own `shell_mask`. The fitted target has `fit_tests.jl` — the fit's harmonics against `shape_series` and `ash_evaluate`, the whole ansatz recovered by `solve_fit`, the static hole's fit against its truncation and the interpolation order, the validity sweep on three holes and the `g_ab` mean control, the evaluator against the model at `Float64` and `Float32`, and the fit of the tracked run's final state; and the `:fitted` right-hand side against `:damped`'s bit for bit, the fixture's `:fitted` run to `0.15 M` and one chunk of it at `Float32` — and `fitted_fixture` is in `evolution_cases.jl` beside `tracked_fixture_run`, the one tracked run `tracking_tests.jl` and `fit_tests.jl` share; `hole_runs.jl` has a `fitted` section (the fixture's initial-data study to `1 M`, the boosted seed, harmonic `a = 9/10`); GH-3's matter term has `matter_tests.jl` — the acceptance on a static star with its `EinsteinTensor` matter, the lanes with matter, the anti-Cowling run, and a test adapter (`SampledMatter`) shaped as TreeGRRMHD's will be; the star and its fixed matter are `plummer_star.jl`'s, which the standalone damping study `star_runs.jl` (one run) and `star_study.jl` (its tables) share; GH-4's verbs have `verbs_tests.jl` — a script's integrator over two sets, and the limiters, the speed and the initial state on a segment |
 | `bin/` | `gh.jl` (the CLI, after GHSO2's `gh3d.jl`), viewers, `benchmark.jl`, `backend.jl`, own `Project.toml` |
-| `jobs/` | [SimLaunch](https://github.com/eschnett/SimLaunch.jl) job specs: what a cluster job runs and what it needs, per site — `full-suite.toml` (the full tier), `mpi-gpu.toml`, `mpi-steps.toml` and `mpi-breakdown.toml` (the MPI port on four H200s) and `h4-pair.toml` (step H4's pair on Trillium). SimLaunch writes the batch script, the environments and the SimWatch files; the Julia scripts they run are unchanged. `full-suite.toml` has matched `ci/full-suite-symmetry.sh`'s run (6199 of 6199 in 35 min on an EPYC 7543, against the same count in 35 min); it runs without `--check-bounds=yes`, as `Pkg.test` called from a plain `julia` does. The MPI scripts (`bench/symmetry_mpi_*.sh`) stay until a spec's first job has matched one of theirs (`CLAUDE.md`, "Commands") |
+| `jobs/` | [SimLaunch](https://github.com/eschnett/SimLaunch.jl) job specs: what a cluster job runs and what it needs, per site — `gate.toml` (the gate tier in three runs side by side on one node, which `ci/gate.sh` submits; "The suite's tiers, and where each runs"), `full.toml` (the full tier), `mpi-gpu.toml`, `mpi-steps.toml` and `mpi-breakdown.toml` (the MPI port on four H200s) and `h4-pair.toml` (step H4's pair on Trillium), among others. SimLaunch writes the batch script, the environments and the SimWatch files; the Julia scripts they run are unchanged. The MPI scripts (`bench/symmetry_mpi_*.sh`) stay until a spec's first job has matched one of theirs (`CLAUDE.md`, "Commands") |
 
 **Inconsistent:** the `test/` row says `prerequisite_tests.jl` checks what
 "the two pinned dependencies" must still provide; the dependencies
@@ -5335,7 +5335,7 @@ ranges of `α`, `γ`'s spectrum, `|β|` and `Π`'s scale, and the gate radius;
 limiter beside the paste — `BoundsAccounting`, the validity monitor
 (`validity_rows`) and `evolved_nonfinite`, which is what `max_speed(p, u, t)`
 and the record's `finite` read.
-- `test/evolution_cases.jl` has the E3 target
+- `test/helpers/evolution_cases.jl` has the E3 target
   (`CurvatureTarget`) and a `gh_outside_shell_norms(p, u, t)` method, and
   `hole_runs.jl` a `calibration` section; `hole_runs.jl` has the `generic` section,
   the matrix.
@@ -5344,7 +5344,7 @@ and the record's `finite` read.
   registered at the bound this package asks for, so its pin is a choice
   rather than a necessity.
 
-**The fixtures**: `hole_fixture` in `test/evolution_cases.jl` (Kerr-Schild
+**The fixtures**: `hole_fixture` in `test/helpers/evolution_cases.jl` (Kerr-Schild
   `a = 0`, `q = 2`, `N = 8`, `h = 5/64`, `r_0 = 2/5`, `r_1 = 23/20`,
   `m = 8`, box `5/2`, 120 leaves); `adaptive_hole_fixture` (box `5`,
   `m = 4`); `gh_outside_shell_norms` reads the `G` points outside `r_1`
@@ -5932,19 +5932,36 @@ compilation. There is no contention to relieve — the cores are idle.
 
 #### The test files
 
+Every test file runs on its own after the helper files, in any tier and in
+any process (TreeAMR's `TESTING.md`): what two files share is in
+`test/helpers/` — `common.jl` (`Test` and the two packages),
+`pointwise_backgrounds.jl`, `evolution_cases.jl` and `plummer_star.jl` — and
+no test file includes another or reads a name another defines.
+`test/test_groups.jl` lists the helpers, the files with each one's tier and
+its seconds alone, and the two files that start subprocesses. One run that
+two files share, the tracked hole of `evolution_cases.jl`'s
+`tracked_fixture_run` (`tracking_tests.jl` and `fit_tests.jl`), is **cached
+per process, not across processes**: the helper keeps it in a `Ref`, so two
+files in one process pay for it once and files in two processes each pay
+for it. In the quick tier only `fit_tests.jl` asks for it; in the gate both
+do, and the run is at most 74 s bounds-checked on the gate's node (the
+testset that asks first, which also runs step 5's sphere). That is cheaper
+than any file or lock shared between processes would be to keep correct.
+
 The suite's files include `precision_tests.jl`, `prerequisite_tests.jl`
 (the pinned TreeAMR still exports the names the design calls, a
 `SpacetimeMetrics` background compiles and runs as a kernel argument on
 `CPU()` filling a field set bit-for-bit as a host loop does, and the
 *unexported* metric wrappers `gauge.jl` dispatches on still exist), the
 pointwise pair — `pointwise_tests.jl` and `pointwise_identity_tests.jl`
-over a shared `pointwise_backgrounds.jl`, which is where the six
+over the helper `pointwise_backgrounds.jl`, which is where the six
 backgrounds of this document's table and the analytic data are built —
 `stencils_tests.jl`, which evaluates no background at all and costs
 seconds, and `gauge_tests.jl`, `initialdata_tests.jl`,
 `evolution_tests.jl` (the kernel against `gh_node_rhs_expanded`, and the
 properties nothing else can state), `convergence_tests.jl` and
-`noise_tests.jl`, over the helper `evolution_cases.jl`; and
+`noise_tests.jl`, over the helper `evolution_cases.jl` (which also holds
+`rhs_scale`, the scale a right-hand side is compared against); and
 `constraints_tests.jl` (both monitors, against `ddmetric` on analytic
 data and against the mesh), `interface_tests.jl` (the interface-order
 table on the two-level mesh), `type_tests.jl` (`Float32` end to end,
@@ -6009,85 +6026,190 @@ state are the ones there.
 ### The suite's tiers, and where each runs
 
 Evolving a black hole is what this package is for, and it is work for a
-workstation or Symmetry, not for a free GitHub runner.
-On GitHub's four-core Linux runners, with `julia-runtest`'s
-`--check-bounds=yes`, the suite had grown to **72 minutes serial** and
-**51 at four threads**, the threaded cell another 17.5 in front of that for
-the MPI workload. Two factors separate that from the development machine's
-14–24 minutes. A runner is about **1.7×** slower, and bounds checks cost
-another **1.65×**: `driver_tests.jl` and `checkpoint_tests.jl` took 8m38
-with them and 5m12 without, at one thread here. Of the 72 minutes, about
-**42 were 26 testsets that evolve a hole**: the driver's convergence and
-variants, the `:fitted` variant, the tracked runs, the checkpoint chains,
-the moving `:damped` core and layer, the moving fit's rate, the regrid
-that moves the mesh, the octant hole, the `Float32` hole and the three
-mesh evaluations of `(INTERIOR)` with their own kernel specialisations.
+workstation or a cluster node, not for a free GitHub runner. So the suite has
+the three tiers of TreeAMR's
+[`TESTING.md`](https://github.com/eschnett/TreeAMR.jl/blob/main/TESTING.md),
+the rules for every Tree* repository, chosen by `TREEGH_TEST_TIER` (the shared
+module's `set_tier!("TreeGH")`). The default is `quick`, so a plain
+`Pkg.test()` runs the quick tier:
 
-So the suite has **tiers** (`test/tiers.jl`), chosen by
-`TREEGH_TEST_TIER`:
+| Tier | What it runs | Where, and its budget |
+|------|--------------|-----------------------|
+| `quick` (default) | every claim at its cheapest instance, at `Float64` | the workstation before a pull request is opened, five minutes on three cores; GitHub on every pull request and push, three jobs of at most ten minutes |
+| `gate` | every claim at every instance, both float types | one cluster node on a pull request's head commit before it is merged (`jobs/gate.toml`), three runs of at most ten minutes; GitHub's scheduled run |
+| `full` | the gate, ten testsets and one chain that are long because they run long, and the MPI workload's pair | `jobs/full.toml`, before a milestone's pull request is merged or a release that breaks the API |
 
-| Tier | What it runs | Where |
-|------|--------------|-------|
-| `full` (default) | everything | the workstation before a pull request; Symmetry; GitHub weekly |
-| `quick` | all but the 33 `@full_tier` testsets | GitHub, every pull request and push |
-| `mpi` | `mpi_tests.jl` alone | GitHub, a job of its own |
+**The runner** is TreeAMR's shared `TreeTests` (its `test/shared/TreeTests.jl`,
+which Pkg installs with TreeAMR). `test/runtests.jl` sets the tier and reads
+`test/test_groups.jl`. That file lists the helpers, then every file with its
+tier and its seconds alone, then the two files that start subprocesses. The
+runner splits the files over processes by those weights, within the core
+budget `TREE_TEST_CORES` (three by default). A file runs whole in one
+process. A testset left to a later tier is marked `@tier :gate` or
+`@tier :full`, and a loop's instances `@tier_each <expression>`. Such a
+testset is still there in the summary, holding one skipped test, and the
+runner names it at the end, so a green tick never claims more than it ran.
+`--plain` (the files that start nothing), `--subprocesses` (the two that do)
+and `--shard=k/n` are the parts GitHub's jobs run. A file named on the command
+line runs alone (`CLAUDE.md`, "Commands").
 
-The quick tier keeps what only CI can see: x86-64 and its contractions,
-bounds checks, a clean environment, the kernels on every branch (the SIMD
-lanes on the hole fixture and the octant hole included), the thread
-invariance, and one short hole run through `evolve!` (the record's). A
-left-out testset is a testset there holding one skipped test, so the summary
-counts it as "Broken" and `runtests.jl` lists the names. Measured on the
-development machine at four threads: **5274 assertions and 34 skipped in
-12m49**, the 34th the MPI comparison, left to its own job, against the full
-suite's 16–24 ([history](HISTORY.md#the-tiers-2026-11-06)). The composite
-right-hand side against the nearer hole's kernel, the gauge sources on lanes and
-on the moving quadrant, and the host-side track stay in it. On
-GitHub the serial cell's suite went from **72 to 32 minutes** and the threaded cell's from 51
-to 24, and the MPI job took 16 on its own runner, so a pull request waits
-**34 minutes instead of 75**. What the quick tier still pays most for is
-compilation that the left-out testsets used to pay first: the octant hole
-against the box (`rotation_tests.jl`) and the moving hole on the quadrant
-against the box (`boosted_tests.jl`), 105 and 91 s serial, which stay
-because a mirror or a seam that is wrong only on x86-64 is what CI is for.
+**The two files that spawn**, `threading_tests.jl` and `mpi_tests.jl`, run in
+a process of their own. `SPAWNING_CORES = 4` are set aside for their
+children. That process runs beside the groups where the budget is at least
+twice that, and after them where it is not, as on three cores.
+`threading_tests.jl` starts its subprocess first and computes the reference
+beside it. The MPI workload has a mode per tier:
 
-The full tier's result is put on the commit, so a pull request shows it:
-`ci/full-suite.sh --post` tests a clean `git archive` of a commit and sets
-its status `full-suite/<host>`, and `ci/full-suite-symmetry.sh` does the
-same through an `amdq` job, posting its result from the workstation
-(`CLAUDE.md`, "Commands"). `jobs/full-suite.toml` is the same run as a
-SimLaunch spec, on Symmetry, Trillium or the workstation. A self-hosted GitHub runner would do this
-unasked, but on a public repository it runs any fork's pull request on the
-machine, and a runner daemon on Symmetry's login node is the
-administrators' to allow.
+- `quick`: the gauge wave's two cases at one and two ranks;
+- `gate`: every case but the pair, at one, two and three ranks;
+- `full`: the pair too.
+
+In the gate it runs once, in `jobs/gate.toml`'s own `mpi` run under the
+site's MPI; the other two runs pass `TREEGH_TEST_MPI=0`.
+
+**What the quick tier keeps, and what moved to the gate** (2026-12-06,
+[history](HISTORY.md#treeamrs-three-tiers-2026-12-06)). The 33 hole
+evolutions that the old quick tier left out are the gate's. Beyond them, the
+quick tier keeps one instance of every claim, its cheapest, and the gate
+takes the rest:
+
+- **The second float type.** `float_tier(T)` in `test/helpers/common.jl`
+  sends the `Float32` and `Float32x2` instances to the gate. That covers
+  `type_tests.jl` whole, `bounds_tests.jl`'s `Float32` repairs, and the
+  type loops of `prerequisite_tests.jl`, `fit_tests.jl`, `stencils_tests.jl`
+  and the pointwise pair.
+- **The other instances of a loop:**
+  - four of the six pointwise backgrounds; `tier_backgrounds` keeps
+    Kerr-Schild and the boosted spinning harmonic Kerr, the most general of
+    each kind;
+  - the kernel's and Minkowski's `(q, ε_KO)` rows, all but `q = 4` with
+    `ε_KO = 1/2`;
+  - the convergence orders but one;
+  - the seven reduced balls (the full ball keeps the plumbing, and the
+    brick's octant the mirrors);
+  - the SIMD cases but the cheapest.
+- **Second instances of a claim that a cheaper testset makes:**
+  - the ADM constraints on exact vacuum data, which both monitors' rate on
+    a curved background keeps;
+  - the octant's unified state;
+  - the horizon on the indicator's mesh, which the fixture's find keeps;
+  - the pinned horizon libraries' analytic find;
+  - refusals that need a run of their own.
+- **The matter term, `matter_tests.jl` (GH-3), whole.** Every one of its
+  claims needs the star's `EinsteinTensor`, which takes 75 s to compile, a
+  quarter of the local budget. **It is the one claim with no quick
+  instance.** The verbs' script (`verbs_tests.jl`, GH-4) keeps a quick
+  instance on the gauge wave without matter, and its star with matter is the
+  gate's.
+
+**The full tier** holds ten testsets and one chain. Each took more than
+130 s bounds-checked on the gate's node:
+
+- the handover and its restart (657 s);
+- one hole as the case it was (456 s);
+- the harmonic pair's roll-on and its restart (383 s);
+- the single harmonic hole's roll-on (364 s);
+- the fitted harmonic pair's chain of restarts (its testset was 572 s; the
+  pair's run and its cache stay in the gate);
+- the tracked and the moving `:fitted` chains (163 s and 132 s);
+- the spinning hole on the rotating octant (506 s);
+- the masked error's convergence on the frozen hierarchy (168 s);
+- the `Float32` static hole (175 s);
+- the fit's snapshot, hand-over and mesh cycle (164 s);
+
+and the MPI workload's pair. The gate alone would not fit its ten minutes
+with them.
+
+**Measured** (2026-12-06 and 07):
+
+- **The quick tier, locally.** `Pkg.test()` on three cores, on the
+  development machine (an Apple M-series loaded 6–7 by other work), took
+  5m31. The runner's own total was 320 s: three groups of 187, 205 and
+  211 s, then the spawning process's 106 s, of which the MPI comparison at
+  two ranks is 79 s (one compilation of `evolve!` per rank). **That is
+  over the five minutes**, at that load; a quiet machine has not been
+  measured. The heaviest
+  plain file is `pointwise_tests.jl`, 56 s, of which 22 s is the one
+  second-derivative claim's nested dual pass.
+- **The quick tier on GitHub** (pull request #47, Linux runners of four
+  vCPUs on a budget of three cores): the two plain shares took 5m54 and 7m17
+  a job, the runner's totals 235 s (groups of 227–233 s) and 279 s (groups of
+  203–276 s); the spawning files' job 5m31, its total 181 s, of which the MPI
+  comparison at two ranks is 128 s. The rest of each job, about two minutes,
+  is installing and precompiling. All three are under the ten minutes, and
+  the second share is the one to watch.
+- **The gate on one Trillium node** (EPYC 9655, 192 cores, the three runs
+  side by side, each process one file), on the commit that introduced it:
+  bounds-checked at one thread 465 s, four threads 388 s, the MPI comparison
+  373 s, 8m03 for the job. The heaviest file sets each run's time:
+  `holes_tests.jl` at one thread (457 s), `harmonic_holes_tests.jl` at four
+  (381 s).
+- **The full tier on one Trillium node**, bounds-checked at one thread and
+  at four threads side by side: 19m46 for the job. The slowest file is
+  `harmonic_holes_tests.jl`, 1169 s and 728 s, so `jobs/full.toml`'s two
+  hours have room.
+
+**The gate's result is put on the commit.** `ci/gate.sh` (TreeAMR's) does
+it: `submit` snapshots a commit and submits `jobs/gate.toml`, and
+`collect --post <sha>` sets the commit's status `gate`.
+
+**The scripts it replaced are removed:**
+
+- `ci/full-suite.sh` ran the old full suite in one process at four threads,
+  on a clean `git archive` of a commit, and set its status
+  `full-suite/<host>`;
+- `ci/full-suite-symmetry.sh` did the same as an `amdq` job on Symmetry,
+  posting from the workstation;
+- `ci/suite-summary.awk` parsed that run's one-process summary row.
+
+`jobs/full-suite.toml` became `jobs/full.toml`, the full tier at one thread
+bounds-checked and at four threads on one node.
+
+**Two things the setup leaves out:**
+
+- **No device run.** There is no `jobs/gate-gpu.toml`, since the suite has
+  no device test (step 9).
+- **No self-hosted GitHub runner.** One would run the gate unasked, but on a
+  public repository it runs any fork's pull request on the machine, and a
+  runner daemon on a cluster's login node is the administrators' to allow.
 
 #### CI's cells and coverage
 
-Code coverage
-runs on **the macOS cell only**: instrumented runs compute
-*wrong numbers* on GitHub's Linux runners (207 failures on the threaded
-Linux cell at Julia 1.13.1, which a removed gate had left instrumented),
-while the instrumented macOS cell and the instrumented suite on Symmetry
-pass. Probes of 146 GitHub runners found the trigger: `--code-coverage`
-together with `--check-bounds=yes` (what `julia-runtest` passes; either
-alone is fine) on AMD Zen 4/Zen 5 **with AVX-512 exposed** (EPYC 9V45
-always, EPYC 9V74 only on the VMs that expose it), on Julia **1.13.0 and
-1.13.1**, deterministically — a miscompilation, not a bad machine. Zen 3,
-Intel with AVX-512 and nightly (1.14.0-DEV.3386) pass. **CI runs
-in two tiers**, the same in every Tree* repository: a
-pull request runs the two Linux cells only, uninstrumented; a push to
-`main`, a weekly schedule and a manual dispatch add the macOS cell and
-its coverage; Markdown-only changes and tags run nothing. The pull-request
-cells had taken 65–90 min each, against 17–21 min for the suite on the
-laptop, and 61 of the last 80 commits on `main` touched only Markdown.
-**GitHub runs the quick tier**; `full` is the default, so `Pkg.test()` is
-unchanged, and the weekly schedule and a dispatch with `tier = full` run it
-on GitHub too. 
+GitHub runs the two runs of `TESTING.md` (`.github/workflows/CI.yml`):
 
-On Symmetry's nodes the full suite no longer fits `amddebugq`'s or
-`h200debugq`'s hour — three jobs stopped at `type_tests.jl` at 60 min, with two
-compiling against each other's pidfiles — so it is submitted to `amdq` or
-`h200q` (`CLAUDE.md`, "Commands"; [history](HISTORY.md#the-test-suite)).
+- **Every pull request and push to `main`: the quick tier**, on Linux at one
+  thread with `--check-bounds=yes`, in three jobs (`--plain --shard=1/2`,
+  `2/2`, `--subprocesses`), each with a timeout of fifteen minutes.
+- **The schedule** (05:40 UTC daily when `main` changed in the last 25
+  hours, and every Monday) and a manual dispatch: **the gate tier**, in
+  shares, since its 8000-odd bounds-checked seconds do not fit three
+  processes in an hour. The cells are:
+  - Linux at one thread, bounds checked: three jobs;
+  - Linux at four threads, bounds checked: three jobs;
+  - macOS: four jobs, without the MPI comparison;
+  - coverage on Linux: five jobs.
+
+Precompiled code is built for `x86-64-v3`, and that target is part of the
+cache key, since GitHub's runners differ in their CPUs. Markdown-only
+changes and tags run nothing.
+
+**Coverage never runs together with forced bounds checks on Linux.** The two
+together compute *wrong numbers* on some of GitHub's Linux runners: 207
+failures on the threaded Linux cell at Julia 1.13.1. Probes of 146 runners
+found the trigger: `--code-coverage` together with `--check-bounds=yes`
+(either alone is fine), on AMD Zen 4/Zen 5 **with AVX-512 exposed** (EPYC
+9V45 always, EPYC 9V74 only on the VMs that expose it), on Julia **1.13.0
+and 1.13.1**, deterministically. That is a miscompilation, not a bad
+machine; Zen 3, Intel with AVX-512, and nightly (1.14.0-DEV.3386) pass. So
+the coverage cell checks bounds only where the code asks (`auto`), and the
+bounds-checked cells are uninstrumented. Before the tiers, coverage ran on
+the macOS cell only ([history](HISTORY.md#ci)).
+
+On Symmetry's nodes the full tier does not fit `amddebugq`'s or
+`h200debugq`'s hour: three jobs of the old full suite stopped at
+`type_tests.jl` at 60 min, two of them compiling against each other's
+pidfiles. So `jobs/full.toml` asks for two hours
+([history](HISTORY.md#the-test-suite)).
 
 ### Robust stability on the octant
 

@@ -96,7 +96,16 @@ function lanes_against_scalar(::Type{T}, case, forest; q, t=zero(T)) where {T}
     return (; W=probs[2].valsimd, scalar=dus[1], lanes=dus[2], S)
 end
 
-@testset "The lanes are the scalar kernel, every point written: $label" for
+# The quick tier keeps the Float64 gauge wave, both widths of its rows, and the
+# hole fixture, whose layer and core are the hole's branches; the Float32 rows,
+# the octant's algebraic source and the moving quadrant's roll-on are the gate's.
+# Each of those sources is on lanes in the quick tier too, point by point, in the
+# two testsets after this one.
+simd_case_tier(label) =
+    occursin("Float32", label) || startswith(label, "the octant") ||
+    startswith(label, "the moving") ? :gate : :quick
+
+@tier_each simd_case_tier(label) @testset "The lanes are the scalar kernel, every point written: $label" for
     (label, T, q, make, t) in (
         ("gauge wave, N = 8", Float64, 4,
          T -> (c = gauge_wave_case(T; ε_KO=T(1 // 2), γ0=one(T), γ2=T(-1 // 2));

@@ -100,7 +100,8 @@ prereq_backgrounds(::Type{T}) where {T} =
     (KerrSchild{T}(1, 0),
      boost(Harmonic{T}(1, 9 // 10), SVector{3,T}(3 // 10, 0, 0)))
 
-@testset "A background runs as a kernel argument: T=$T" for T in (Float64, Float32)
+@tier_each float_tier(T) @testset "A background runs as a kernel argument: T=$T" for T in
+    (Float64, Float32)
     # Guards the dependency risk of "Initial data and backgrounds": a
     # `SpacetimeMetrics` background has to survive being a kernel argument,
     # because the Dirichlet hook and the interior's `u_exact` are evaluated
@@ -343,7 +344,10 @@ end
 # left there is this package's interpolation and nothing else. The
 # provider is the one from `ApparentHorizonFinder`'s own README, written
 # out here rather than reached for, because a README is not an interface.
-@testset "The pinned horizon libraries find Kerr's horizon analytically" begin
+# The gate tier's (2026-12-06): it is the gate's horizon numbers' baseline, and
+# in the quick tier the static hole's find in `horizon_tests.jl` fails if either
+# library does.
+@tier :gate @testset "The pinned horizon libraries find Kerr's horizon analytically" begin
     M, a = 1.0, 0.9
     ks = KerrSchild(M, a)
     function analytic_adm(p::SVector{3})

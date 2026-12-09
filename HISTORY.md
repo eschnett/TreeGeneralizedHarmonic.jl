@@ -165,6 +165,7 @@ The briefs of the finished steps are under
   - [The first green CI build (2026-09-21)](#the-first-green-ci-build-2026-09-21)
   - [What the suite costs, and where (measured 2026-09-19 on Symmetry)](CODE.md#what-the-suite-costs-and-where)
   - [The tiers (2026-11-06)](#the-tiers-2026-11-06)
+  - [TreeAMR's three tiers (2026-12-06)](#treeamrs-three-tiers-2026-12-06)
   - [After the SIMD lanes (2026-10-05)](#after-the-simd-lanes-2026-10-05)
   - [The test files](CODE.md#the-test-files)
   - [CI](#ci)
@@ -3985,6 +3986,67 @@ runs joined them — the tracked target's two runs and its chain, the single hol
 as a case of one hole, the pair's run and chain, and the source line's two —
 which made 33.
 
+### TreeAMR's three tiers (2026-12-06)
+
+On 2026-12-06 the suite moved to the quick, gate and full tiers and the runs of
+TreeAMR's `TESTING.md`, as TreeIOHDF5 had (eschnett/TreeIOHDF5.jl#21). The
+design is in `CODE.md`, "The suite's tiers, and where each runs".
+
+**Before**, there were two tiers and one process:
+
+- **The tiers.** `full` was the default, so `Pkg.test()` ran everything.
+  `quick` left out the 33 `@full_tier` testsets, and `mpi` was the MPI
+  comparison alone (`test/tiers.jl`).
+- **The quick tier** was 5274 assertions in 12m49 at four threads on the
+  development machine.
+- **On GitHub** its serial cell took 32 min and its threaded cell 24, with
+  the MPI job 16 on a runner of its own.
+- **The full suite** took 16–24 min on the development machine and 35 min
+  on Symmetry (job 606824). `jobs/full-suite.toml` had matched
+  `ci/full-suite-symmetry.sh`'s run there: 6199 of 6199 in 35 min on an
+  EPYC 7543, the same count in the same time, without `--check-bounds=yes`.
+
+**File independence came first.** Seven test files read names that another
+file defined or included:
+
+- `rhs_scale` lived in `evolution_tests.jl`, and `simd_tests.jl` and
+  `matter_tests.jl` measured against it;
+- `star_case` lived in `matter_tests.jl`, and `verbs_tests.jl` included that
+  whole file to get it;
+- `evolution_cases.jl`, `pointwise_backgrounds.jl` and `plummer_star.jl`
+  were included behind `isdefined(Main, …)` guards by whichever file came
+  first.
+
+All of them moved to `test/helpers/`, with `common.jl` for the packages. Every
+file then passed alone (`julia --project=test test/runtests.jl <file>`). The
+one run two files share, `tracked_fixture_run`, stays cached per process.
+
+**The quick tier, locally** (`Pkg.test()` on three cores), went down over
+five rounds of moving instances to the gate: 788, 490, 410, 370, 359 and
+316 s, on a machine loaded 4–9. What moved, and why, is `CODE.md`'s list.
+`threading_tests.jl` went from 43 s to 25 s, by starting its subprocess
+before computing the reference. The constraints file's not-vacuous check
+needed a second bump (`∂_t∂_x g_yy`): the gauge wave has no shift, so its
+momentum constraint did not see the first one. The tier's final measurement
+was 320 s for the suite and 5m31 for `Pkg.test()`, at a load of 6–7.
+
+**The gate** was tried three times on one Trillium node, each run's slowest
+file setting its time:
+
+| Trial | Bounds checked, one thread | Four threads | MPI | What changed before it |
+|---|---|---|---|---|
+| 1 | 1024 s | 780 s | 595 s | — |
+| 2 | 608 s | 442 s | 365 s | ten testsets to the full tier; the MPI comparison only in its own run, the pair in the full tier |
+| 3 | 508 s | 426 s | 397 s | the fitted harmonic pair's chain to the full tier (that testset alone was 572 s in trial 2) |
+| 90224bc | 465 s | 388 s | 373 s | the gate on the commit itself (2026-12-07, its status posted) |
+
+**GitHub's first quick-tier run** (pull request #47, 2026-12-07) took 5m54,
+7m17 and 5m31 for its three jobs, the workflow 7m21.
+
+**The cluster scripts** `ci/full-suite.sh`, `ci/full-suite-symmetry.sh` and
+`ci/suite-summary.awk` were removed: the gate replaces them (`CODE.md`
+says what each did).
+
 ### After the SIMD lanes (2026-10-05)
 
 **The suite** was 5037 assertions, green on the development machine (12m20 at four
@@ -4016,7 +4078,11 @@ every Tree* repository, and GitHub has run the quick tier since
 2026-11-06 (Erik: a free runner is not where black holes are evolved).
 With it the MPI comparison became a CI job of its own
 (`TREEGH_TEST_TIER=mpi`), no longer 17.5 minutes in front of the threaded
-cell's suite.
+cell's suite. On 2026-12-06 CI took `TESTING.md`'s two runs: the quick tier in
+three jobs on every pull request and push, and the gate tier on a daily
+schedule (when `main` changed, and every Monday) in shares, with coverage on
+Linux without forced bounds checks rather than on macOS; the MPI job went into
+the quick tier's `--subprocesses` job.
 
 ### Counts and times
 
