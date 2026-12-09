@@ -464,8 +464,8 @@ end
     out[i] = apply_stencil(w, u, i + off)
 end
 
-@testset "The stencils run as a kernel on CPU(): T=$T" for T in (Float64,
-                                                                Float32)
+@tier_each float_tier(T) @testset "The stencils run as a kernel on CPU(): T=$T" for T in
+    (Float64, Float32)
     # Guards the requirement the weights exist under: step 3's right-hand
     # side is one fused KernelAbstractions kernel per owned point, and it
     # asks for the weights *inside* it with `q` a `Val` parameter. A

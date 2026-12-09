@@ -154,7 +154,9 @@ import SpacetimeMetrics as SM
         @test bad > 1e-3
     end
 
-    @testset "a spinning Kerr-Schild hole on the rotating octant is the hole in the box" begin
+    # The full tier's (2026-12-06): 506 s bounds-checked on the gate's node,
+    # over the gate's ten minutes for its file (`CODE.md`, "The suite's tiers").
+    @tier :full @testset "a spinning Kerr-Schild hole on the rotating octant is the hole in the box" begin
         # Guards the whole chain at once — the map, the seam's two owned
         # planes evolved side by side, the axis turned into itself, the mirror
         # at z = 0, the hook at the outer faces only — together with the hole's

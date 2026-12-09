@@ -27,8 +27,6 @@ using TreeGeneralizedHarmonic: DIAG_TAU, NDIAG
 using KernelAbstractions: CPU
 using StaticArrays: SVector
 
-isdefined(@__MODULE__, :TEST_TIER) || include("tiers.jl")  # `@full_tier`
-
 @testset verbose = true "The refinement indicator" begin
     T = Float64
     q = 2
@@ -413,7 +411,7 @@ isdefined(@__MODULE__, :TEST_TIER) || include("tiers.jl")  # `@full_tier`
     # The whole loop: adapt, evolve, flag, regrid — on a static hole, where
     # the answer is that nothing moves. This is the only testset here that
     # evaluates a right-hand side.
-    @testset "an adaptive static run regrids and changes nothing" begin
+    @tier :gate @testset "an adaptive static run regrids and changes nothing" begin
         case = adaptive_hole_fixture(T)
         forest = gh_forest(T, case; N=8, roots=4)
         out = evolve!(T, case; forest=forest, q=q, ops=ops, t_end=T(3 // 20),
@@ -458,7 +456,7 @@ isdefined(@__MODULE__, :TEST_TIER) || include("tiers.jl")  # `@full_tier`
     # schedule, the problem (which re-samples the gauge source and
     # re-asserts the interior's radii on the new mesh) and the state
     # vector. G5's moving hole is this branch at every chunk.
-    @full_tier @testset "a regrid that moves the mesh rebuilds everything behind it" begin
+    @tier :gate @testset "a regrid that moves the mesh rebuilds everything behind it" begin
         case = adaptive_hole_fixture(T)
         forest = gh_forest(T, case; N=8, roots=4)
         targets = filter(forest.leaves) do k
@@ -502,7 +500,7 @@ isdefined(@__MODULE__, :TEST_TIER) || include("tiers.jl")  # `@full_tier`
     # the noise floor — which would drag every `τ` into `Float64` however
     # the field is stored. `lohner`'s `ε` is a rational converted with
     # `oftype`, and this is what says so.
-    @testset "the indicator computes in the type the case is stated in" begin
+    @tier :gate @testset "the indicator computes in the type the case is stated in" begin
         S = Float32
         case = adaptive_hole_fixture(S)
         @test case.refinement isa Refinement{S}
@@ -522,7 +520,7 @@ isdefined(@__MODULE__, :TEST_TIER) || include("tiers.jl")  # `@full_tier`
     end
 
     # The driver has one refinement mechanism, and says so.
-    @testset "the driver refuses to regrid without an indicator" begin
+    @tier :gate @testset "the driver refuses to regrid without an indicator" begin
         case = hole_fixture(T; q=q)              # no `Refinement`
         forest = hole_fixture_forest(T, case; N=8)
         @test_throws ArgumentError evolve!(T, case; forest=forest, q=q, ops=ops,

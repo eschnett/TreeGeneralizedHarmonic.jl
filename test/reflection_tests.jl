@@ -16,8 +16,6 @@ using TreeGeneralizedHarmonic
 using Random: Xoshiro
 import SpacetimeMetrics as SM
 
-isdefined(@__MODULE__, :TEST_TIER) || include("tiers.jl")  # `@full_tier`
-
 @testset verbose = true "Reflecting faces" begin
     T = Float64
     q = 4
@@ -213,7 +211,7 @@ isdefined(@__MODULE__, :TEST_TIER) || include("tiers.jl")  # `@full_tier`
         @test wall_values(wrong; parity=state_parity(f)).odd > 1e-9
     end
 
-    @testset "point-weighted norms weight every point once, and add up by level" begin
+    @tier :gate @testset "point-weighted norms weight every point once, and add up by level" begin
         # Guards the norm the robust-stability run reads: on a hierarchy a
         # volume weight is all but the coarsest level's, and `:points` must be
         # the plain mean over owned points — checked against a host loop over
@@ -260,7 +258,7 @@ isdefined(@__MODULE__, :TEST_TIER) || include("tiers.jl")  # `@full_tier`
         end
     end
 
-    @testset "a noisy octant run restarts bit for bit" begin
+    @tier :gate @testset "a noisy octant run restarts bit for bit" begin
         # Guards the parity through the checkpoint file and the perturbation
         # through the restart: the noise is the first call's initial data, and
         # a restart must take its state from the file and never perturb again.
@@ -284,7 +282,7 @@ isdefined(@__MODULE__, :TEST_TIER) || include("tiers.jl")  # `@full_tier`
         @test ref.records[end].ham_l2 > 0
     end
 
-    @full_tier @testset "a Kerr-Schild hole on the octant is the hole in the box" begin
+    @tier :gate @testset "a Kerr-Schild hole on the octant is the hole in the box" begin
         # Guards the hole's own machinery under the mirrors: the frozen core
         # and the damping layer straddling the three symmetry planes, the
         # sampled gauge source, the Gaussian `γ0` about the corner, the

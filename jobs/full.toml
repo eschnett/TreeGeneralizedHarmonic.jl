@@ -1,0 +1,62 @@
+# The full run (TreeAMR's TESTING.md, "Full, on a cluster"): every test file
+# of the full tier on one CPU node, two ways side by side — bounds-checked at
+# one thread, and at four threads — each run splitting its files over the
+# processes its `TREE_TEST_CORES` allows (`test/test_groups.jl`). Due before
+# the pull request that lands a milestone is merged, before a release that
+# breaks the API, and once in any week in which `main` changed. By hand, from
+# the commit to be tested:
+#
+#     simlaunch snapshot . --study <study> --rev <commit> --note "<what for>"
+#     simlaunch prepare <study> --site trillium --spec jobs/full.toml
+#     simlaunch submit <study> jobs/full.toml --site trillium
+#     simlaunch after <study> jobs/full.toml --site trillium
+#
+# Until 2026-12-06 this was `jobs/full-suite.toml`, the one-process suite at
+# four threads that `ci/full-suite.sh` ran on the laptop and
+# `ci/full-suite-symmetry.sh` on an `amdq` node (35 min on an EPYC 7543, job
+# 606824); the gate (`jobs/gate.toml`) is now the check before a merge, and
+# this the run of everything.
+#
+# No `pin`: under `JULIA_EXCLUSIVE=1` the threading test's subprocess
+# inherits the parent's affinity mask and aborts (CLAUDE.md, "Commands").
+name = "full"
+description = "TreeGeneralizedHarmonic's full tier: bounds-checked, and on threads"
+env = "test"
+mode = "parallel"
+
+# `mpi_tests.jl` starts MPICH_jll's `mpiexec` from inside the job: without
+# fork, Hydra starts its ranks with `srun`, which waits for a step the job
+# already holds; without the last, MPICH crashes in its first collective on
+# the AMD nodes.
+[vars]
+TREEGH_TEST_TIER = "full"
+HYDRA_BOOTSTRAP = "fork"
+HYDRA_LAUNCHER = "fork"
+MPIR_CVAR_CH4_SHM_POSIX_RELEASE_GATHER_ENABLE = "0"
+
+[site.symmetry]                     # one AMD node, 64 cores
+julia = "1.13"                      # the project's floor, on Symmetry only: an Alliance
+                                    # site's MPI recipe names its own patched Julia,
+                                    # which cannot be combined with `julia`
+time = "2:00:00"
+
+[site.trillium]                     # one node, 192 cores
+time = "2:00:00"
+
+[[run]]
+label = "bounds"
+cmd = "test/runtests.jl"
+threads = 1
+julia_args = ["--check-bounds=yes"]
+vars = { TREE_TEST_CORES = "40" }
+
+[[run]]
+label = "threads"
+cmd = "test/runtests.jl"
+threads = 4
+vars = { TREE_TEST_CORES = "60" }
+
+# One line a run: the run's last line says whether it passed and how long it
+# took.
+[after]
+cmd = "for d in $SIMLAUNCH_JOBDIRS; do echo \"full $(basename \"$(dirname \"$d\")\"): $(grep -h '^TreeGeneralizedHarmonic tests, ' \"$d\"/output.log | tail -1)\"; done"

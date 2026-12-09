@@ -35,7 +35,7 @@
 # `cuda` and `metal` need the device package in the environment (again a
 # scratch copy: neither is a dependency of this package).
 using TreeAMR, TreeGeneralizedHarmonic, KernelAbstractions, Printf, Statistics
-include(joinpath(pkgdir(TreeGeneralizedHarmonic), "test", "evolution_cases.jl"))
+include(joinpath(pkgdir(TreeGeneralizedHarmonic), "test", "helpers", "evolution_cases.jl"))
 
 const MODE = get(ENV, "BENCH_MODE", "step")
 const CASES = split(get(ENV, "BENCH_CASE", "wave"), ",")

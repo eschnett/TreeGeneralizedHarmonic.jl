@@ -88,24 +88,9 @@ function host_rhs_at(fs, prob, case, q, b, idx::NTuple{3,Int},
     return ∂ₜh + Qh, ∂ₜΠ + QΠ + Δsrc
 end
 
-# The size the comparison is measured against: the terms that build `∂ₜΠ`,
-# not the number that is left of them. Half of what is compared here
-# cancels — a static background's `∂ₜΠ` is zero while `α√γγ^{ij}∂_i∂_j h`
-# is not — so a relative difference against the result would call a
-# correct answer a failure (`pointwise_backgrounds.jl` says the same
-# thing).
-function rhs_scale(fs, b, idx, q)
-    T = eltype(fs.work)
-    h = spacing(T, fs.forest, blockkey(fs, b))
-    w2 = derivative_weights(T, Val(q), Val(2))
-    s = zero(T)
-    for v in 1:20, d in 1:3
-        line = ξ -> fs.work[Base.setindex(idx, ξ, d)..., v, b]
-        s = max(s, abs(apply_stencil(w2, line, idx[d], 1)) / h^2,
-                abs(fs.work[idx..., v, b]))
-    end
-    return max(s, one(T))
-end
+# `rhs_scale`, the size the comparison is measured against, is in
+# `helpers/evolution_cases.jl`: `simd_tests.jl` and `matter_tests.jl` measure
+# against it too.
 
 # The cases this file evaluates the kernel on: one harmonic and moving,
 # one non-harmonic and static (so the `Hsrc` path runs), one with a hole
@@ -138,7 +123,7 @@ const RHS_ROWS = ((2, 0.5, (:gaugewave,)),
                   (4, 0.5, (:gaugewave, :shifted, :kerr)),
                   (6, 0.5, (:gaugewave,)))
 
-@testset "The kernel evaluates the expanded right-hand side, q=$q, ε_KO=$ε" for
+@tier_each (q == 4 && ε == 0.5 ? :quick : :gate) @testset "The kernel evaluates the expanded right-hand side, q=$q, ε_KO=$ε" for
     (q, ε, which) in RHS_ROWS
 
     # Guards the whole of the streaming order against the one-expression
@@ -178,16 +163,20 @@ const RHS_ROWS = ((2, 0.5, (:gaugewave,)),
     end
 end
 
-@testset "Minkowski is stationary to roundoff: du is exactly zero" begin
-    # Guards the sharpest statement available about the kernel. Flat space
-    # is `h = Π = 0` at every point, so every stencil sums weights against
-    # zeros, every coefficient is exactly its flat value, and the source is
-    # built from a vanishing `∂ g`. Anything that leaked a term — a stray
-    # `+ h`, a coefficient built from `g` rather than from the offset, a
-    # dissipation weight that does not sum to zero — shows up here as a
-    # number that is not zero, at *every* resolution and order.
+# Guards the sharpest statement available about the kernel. Flat space is
+# `h = Π = 0` at every point, so every stencil sums weights against zeros,
+# every coefficient is exactly its flat value, and the source is built from a
+# vanishing `∂ g`. Anything that leaked a term — a stray `+ h`, a coefficient
+# built from `g` rather than from the offset, a dissipation weight that does
+# not sum to zero — shows up here as a number that is not zero, at *every*
+# resolution and order. Each row is a kernel of its own: the quick tier keeps
+# `q = 4` with dissipation, the kernel the expanded right-hand side above
+# compiles already, and the other five are the gate's (2026-12-06).
+@tier_each (q == 4 && ε != 0 ? :quick : :gate) @testset "Minkowski is stationary to roundoff: du is exactly zero, q=$q, ε_KO=$ε" for
+    q in (2, 4, 6), ε in (0.0, 0.5)
     T = Float64
-    for q in (2, 4, 6), ε in (zero(T), T(1 // 2))
+    ε = T(ε)
+    let
         N = q == 6 ? 10 : 8
         case = minkowski_case(T; L=one(T), ε_KO=ε, γ0=one(T), γ2=T(-1 // 2))
         forest = gh_forest(T, case; N=N, roots=2)
