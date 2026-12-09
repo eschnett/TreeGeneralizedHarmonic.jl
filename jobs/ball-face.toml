@@ -1,0 +1,60 @@
+# The cube's face at `M` against `M/2` (added 2026-12-08, `test/ball_runs.jl`),
+# all on one CPU node: a face at `M` gives the shells half the angular cells
+# (`n_c = 32` at `a = 16`) and costs them a quarter, but the outgoing wave then
+# crosses the cube's outer ring of blocks at `M`, which the radial rows of
+# `jobs/ball-far.toml` say loses about `10⁻³` a `M` of an 11 M pulse. The ball
+# (16, 32, 64) at N = 8, the binary's proposed cube (`CODE.md`, "The cube and the
+# shells", "Measured: the wave zone's spacings"); the inner and outer shells at
+# radial `1/2` in every row; the Teukolsky wave of width 11/2 (peak wavelength
+# about 11 M), centred (`c0`) or started 5 M off the centre (`c5`, a hole of a
+# `d = 10` binary).
+#
+# - `face1-*`: the cube's roots (4 a side, 8 M each) at `M`, the middle `2³`
+#   refined once (`fine=8`), so `|x|∞ < 8` is at `M/2` and the ring outside it,
+#   one block deep, at `M`: the shells' `n_c = 32`.
+# - `face05-*`: the cube at `M/2` throughout (8 roots a side): `n_c = 64`, the
+#   control.
+# - `face1u-c0`: the cube at `M` throughout, the wave crossing 16 M at `M`.
+name = "ball-face"
+julia = "1.13"
+time = "16:00:00"
+resources = { nodes = 1 }
+mode = "parallel"
+checkpoints = true
+
+[restart]
+to = "checkpoint"
+from = "restart_from"
+walltime = "walltime"
+continue_code = 3
+
+[site.symmetry]
+queue = "amdq"
+
+[site.nibi]
+
+
+[[run]]
+label = "face1-c0"
+cmd = "test/ball_runs.jl case=teukolsky Lc=16 Rm=32 R1=64 N=8 width=11/2 cfl=1/2 t_end=60 chunk=1 group=face roots=4,4,8 fine=8 center=0,0,0 out=out"
+threads = 24
+
+[[run]]
+label = "face05-c0"
+cmd = "test/ball_runs.jl case=teukolsky Lc=16 Rm=32 R1=64 N=8 width=11/2 cfl=1/2 t_end=60 chunk=1 group=face roots=8,4,8 center=0,0,0 out=out"
+threads = 48
+
+[[run]]
+label = "face1-c5"
+cmd = "test/ball_runs.jl case=teukolsky Lc=16 Rm=32 R1=64 N=8 width=11/2 cfl=1/2 t_end=60 chunk=1 group=face roots=4,4,8 fine=8 center=5,0,0 out=out"
+threads = 24
+
+[[run]]
+label = "face05-c5"
+cmd = "test/ball_runs.jl case=teukolsky Lc=16 Rm=32 R1=64 N=8 width=11/2 cfl=1/2 t_end=60 chunk=1 group=face roots=8,4,8 center=5,0,0 out=out"
+threads = 48
+
+[[run]]
+label = "face1u-c0"
+cmd = "test/ball_runs.jl case=teukolsky Lc=16 Rm=32 R1=64 N=8 width=11/2 cfl=1/2 t_end=60 chunk=1 group=face roots=4,4,8 center=0,0,0 out=out"
+threads = 16

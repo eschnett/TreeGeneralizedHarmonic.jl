@@ -601,6 +601,59 @@ end
         @test all(<(1e-4), errs[2])
     end
 
+    # Guards the gauge source on the ball (added 2026-12-02): a sampled source
+    # must be sampled where the state's data are, at every copy's physical
+    # position through the atlas, and an algebraic one evaluated from the shells'
+    # physical derivatives. On every patch the right-hand side of a Kerr-Schild
+    # hole outside the ball is then its time derivative to a truncation error of
+    # order four — zero for the hole at rest with the sampled source, the motion
+    # of the hole moving at `c/5` with the algebraic one. A source sampled at the
+    # logical positions is a wrong `H_a` on every patch, cube included, and does
+    # not converge.
+    @tier :gate @testset "a gauge source on the ball holds a Kerr-Schild hole on every patch" begin
+        D = TreeGeneralizedHarmonic
+        t = T(1 // 3)
+        layout = ball_layout_b5(T)
+        for (v, src) in ((0, nothing),
+                         (1 // 5, KerrSchildSource(T; M=1, spin=(0, 0, 1 // 2),
+                                                   velocity=(0, 0, 1 // 5))))
+            line = D.HoleCenter(T, (9, 4, -3), (0, 0, v))
+            bg = D.hole_on_line(T, 1, 1 // 2, line)
+            case = ball_case(T, bg; layout=layout, ε_KO=T(1 // 2), γ0=one(T),
+                             γ2=zero(T), gauge_source=src)
+            errs = map((8, 16)) do N
+                p = ball_problem(T, case, layout; N=N, q=4)
+                @test (p.valH === Val(true)) == (src === nothing)
+                u = statevector(p.U)
+                fill_exact!(p.U, case, t; layout=layout)
+                gather!(u, p.U)
+                du = similar(u)
+                gh_rhs!(du, u, p, t)
+                rate(ξ, q) = begin
+                    x = TreeAMR.chart_map(layout, ξ, q)
+                    _, _, _, ∂ₜh = _background_state(bg, t, x)
+                    ∂ₜΠ = ForwardDiff.derivative(t) do τ
+                        SVector(background_state(bg, τ, (x[1] + 0τ, x[2] + 0τ,
+                                                         x[3] + 0τ))[2])
+                    end
+                    (Tuple(∂ₜh)..., Tuple(∂ₜΠ)...)
+                end
+                fill_by_coordinates!(WithPatch(AllVariables(rate)), p.U)
+                ex = statevector(p.U)
+                gather!(ex, p.U)
+                worst = zeros(T, 13)
+                foreach_point((q, e) -> (worst[q] = max(worst[q], abs(e))), p, du .- ex)
+                worst
+            end
+            order = log2.(errs[1] ./ errs[2])
+            @info "a Kerr-Schild hole outside the ball, v = $v, " *
+                  "$(src === nothing ? "sampled" : "algebraic") source: ∂ₜu's error " *
+                  "by patch at N = 8, 16, and the order" errs order
+            @test all(>(3.5), order)
+            @test all(<(2e-5), errs[2])
+        end
+    end
+
     # Guards the outer sphere's frozen hook (`CODE.md`, "The outer boundary and
     # the wave zone", option 1): its plane and the ghosts beyond hold the data
     # at `t = 0` whatever the time of the fill, through the atlas, while the

@@ -1966,8 +1966,15 @@ function evolve!(::Type{T}, case::GHCase{T}; forest=nothing, q::Integer, ops,
     # after a quieter chunk 3, and the recheck stopped the run at a CFL
     # number of `0.20003` against `0.2`. A 1 % margin costs 1 % of the steps.
     # Several holes move whatever their initial velocities: a pair from rest
-    # accelerates (step B3).
-    moving = binary || sum(abs2, case.center.v) > 0
+    # accelerates (step B3). **And a gauge that rolls on (added 2026-12-03)**
+    # changes the speeds of a hole at rest: on the ball's harmonic hole at
+    # `σ_g = 10` the fastest speed sat at its `t = 0` value for 23 chunks while
+    # the gauge changed about the hole, and then rose 3.4 % in one chunk of `M/4` —
+    # a step sized without a margin fails the recheck at the first rise
+    # (`CODE.md`, "A gauge source on the ball"). A roll-on that never starts
+    # (`t_0 = Inf` on one hole) keeps the run without one, bit for bit.
+    moving = binary || sum(abs2, case.center.v) > 0 ||
+             (case.gauge isa RolledGaugeSource && isfinite(case.gauge.t_0))
     growth = saved === nothing ? one(T) : from_plain(T, saved.growth)
     # The previous chunk's integrator, whose scratch the next one takes over
     # while the mesh is unchanged (`reuse`); `nothing` before the first chunk

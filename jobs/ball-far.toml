@@ -1,0 +1,149 @@
+# The far field's radial resolution and the jump at the cube's face (added
+# 2026-12-08, `test/ball_runs.jl`), all on one CPU node: does an outgoing wave
+# at the ringdown's wavelength need `M` or `M/2` radially in the outer shells,
+# and how much does a jump in radial spacing from the cube to the inner shells
+# reflect? No hole; the exact wave on the outer sphere, so the sphere is not
+# in the measurement. Each row writes `bins.csv`: per radial bin and chunk the
+# wave's size, the error relative to it, and its parts along the wave
+# (`inphase`, amplitude) and across it (`quad`, phase).
+#
+# - `far-*`: the Teukolsky wave, centred, on the ball (4, 12, 76) of roots
+#   (2, 2, m′) at N = 16: the cube and the inner shells at `1/4`, the outer
+#   shells at radial `h_r = 64/(16 m′)`: `hr2`, `hr1`, `hr05`, `hr025` for 2, 1,
+#   1/2, 1/4. `w55`: width 11/2, whose radiated field `F⁽⁴⁾(t − r)/r` peaks at a
+#   wavelength `2πλ/√10 ≈ 11 M`, the (2,2) ringdown's at `Mω ≈ 0.55`; `w275`:
+#   width 11/4, about 5.5 M, the (4,4) mode's. `eps8` rows take `ε_KO = 1/8`
+#   instead of 1/2, to tell the dissipation from the dispersion.
+# - `jump-<k>-*`: the cube `[−4, 4]³` at `1/4` (N = 8, 4 roots a side), the
+#   inner shells to `Rm = 20` at radial `k/4` at a face's centre (k = 1, 2, 4,
+#   8: 8, 4, 2, 1 radial roots), the outer shells at `1/4` to 36. Every jump row
+#   has the same geometry, and the radial spacing is all that changes; at the
+#   cube's corners the inner shells are thinner, `(20 − 4√3)/16 = 0.82` of the
+#   face centre's span. `Rm = 2a` would make that 0.27, and the step ten times
+#   smaller than the cube's spacing asks.
+#   `w55` is the same wave; `w2` (width 2, peak wavelength 4 M) is resolved by
+#   the cube and not by the coarser shells, as junk would be. What returns into
+#   the cube after the pulse has left is the jump's reflection. `noise-<k>`:
+#   random data on flat space with the frozen sphere, the stability at the jump.
+name = "ball-far"
+julia = "1.13"
+time = "16:00:00"
+resources = { nodes = 1 }
+mode = "parallel"
+checkpoints = true
+
+[restart]
+to = "checkpoint"
+from = "restart_from"
+walltime = "walltime"
+continue_code = 3
+
+[site.symmetry]
+queue = "amdq"
+
+[site.nibi]
+
+[[run]]
+label = "far-w55-hr2"
+cmd = "test/ball_runs.jl case=teukolsky Lc=4 Rm=12 R1=76 roots=2,2,2 N=16 width=11/2 cfl=1/2 t_end=64 chunk=1 group=far out=out"
+threads = 8
+
+[[run]]
+label = "far-w55-hr1"
+cmd = "test/ball_runs.jl case=teukolsky Lc=4 Rm=12 R1=76 roots=2,2,4 N=16 width=11/2 cfl=1/2 t_end=64 chunk=1 group=far out=out"
+threads = 8
+
+[[run]]
+label = "far-w55-hr05"
+cmd = "test/ball_runs.jl case=teukolsky Lc=4 Rm=12 R1=76 roots=2,2,8 N=16 width=11/2 cfl=1/2 t_end=64 chunk=1 group=far out=out"
+threads = 16
+
+[[run]]
+label = "far-w55-hr025"
+cmd = "test/ball_runs.jl case=teukolsky Lc=4 Rm=12 R1=76 roots=2,2,16 N=16 width=11/2 cfl=1/2 t_end=64 chunk=1 group=far out=out"
+threads = 24
+
+[[run]]
+label = "far-w275-hr1"
+cmd = "test/ball_runs.jl case=teukolsky Lc=4 Rm=12 R1=76 roots=2,2,4 N=16 width=11/4 cfl=1/2 t_end=64 chunk=1 group=far out=out"
+threads = 8
+
+[[run]]
+label = "far-w275-hr05"
+cmd = "test/ball_runs.jl case=teukolsky Lc=4 Rm=12 R1=76 roots=2,2,8 N=16 width=11/4 cfl=1/2 t_end=64 chunk=1 group=far out=out"
+threads = 16
+
+[[run]]
+label = "far-w275-hr025"
+cmd = "test/ball_runs.jl case=teukolsky Lc=4 Rm=12 R1=76 roots=2,2,16 N=16 width=11/4 cfl=1/2 t_end=64 chunk=1 group=far out=out"
+threads = 24
+
+[[run]]
+label = "far-w55-hr2-eps8"
+cmd = "test/ball_runs.jl case=teukolsky Lc=4 Rm=12 R1=76 roots=2,2,2 N=16 width=11/2 eps_KO=1/8 cfl=1/2 t_end=64 chunk=1 group=far out=out"
+threads = 8
+
+[[run]]
+label = "far-w55-hr1-eps8"
+cmd = "test/ball_runs.jl case=teukolsky Lc=4 Rm=12 R1=76 roots=2,2,4 N=16 width=11/2 eps_KO=1/8 cfl=1/2 t_end=64 chunk=1 group=far out=out"
+threads = 8
+
+[[run]]
+label = "jump-1-w55"
+cmd = "test/ball_runs.jl case=teukolsky Lc=4 Rm=20 R1=36 roots=4,8,8 N=8 width=11/2 cfl=1/2 t_end=32 chunk=1/2 bins=0,2,4,6,8,12,16,20,24,28,32,36 group=jump out=out"
+threads = 4
+
+[[run]]
+label = "jump-1-w2"
+cmd = "test/ball_runs.jl case=teukolsky Lc=4 Rm=20 R1=36 roots=4,8,8 N=8 width=2 cfl=1/2 t_end=32 chunk=1/2 bins=0,2,4,6,8,12,16,20,24,28,32,36 group=jump out=out"
+threads = 4
+
+[[run]]
+label = "noise-1"
+cmd = "test/ball_runs.jl case=noise noise=1e-6 frozen=1 Lc=4 Rm=20 R1=36 roots=4,8,8 N=8 cfl=1/2 t_end=50 chunk=2 bins=0,2,4,6,8,12,16,20,24,28,32,36 group=jump out=out"
+threads = 4
+
+[[run]]
+label = "jump-2-w55"
+cmd = "test/ball_runs.jl case=teukolsky Lc=4 Rm=20 R1=36 roots=4,4,8 N=8 width=11/2 cfl=1/2 t_end=32 chunk=1/2 bins=0,2,4,6,8,12,16,20,24,28,32,36 group=jump out=out"
+threads = 4
+
+[[run]]
+label = "jump-2-w2"
+cmd = "test/ball_runs.jl case=teukolsky Lc=4 Rm=20 R1=36 roots=4,4,8 N=8 width=2 cfl=1/2 t_end=32 chunk=1/2 bins=0,2,4,6,8,12,16,20,24,28,32,36 group=jump out=out"
+threads = 4
+
+[[run]]
+label = "noise-2"
+cmd = "test/ball_runs.jl case=noise noise=1e-6 frozen=1 Lc=4 Rm=20 R1=36 roots=4,4,8 N=8 cfl=1/2 t_end=50 chunk=2 bins=0,2,4,6,8,12,16,20,24,28,32,36 group=jump out=out"
+threads = 4
+
+[[run]]
+label = "jump-4-w55"
+cmd = "test/ball_runs.jl case=teukolsky Lc=4 Rm=20 R1=36 roots=4,2,8 N=8 width=11/2 cfl=1/2 t_end=32 chunk=1/2 bins=0,2,4,6,8,12,16,20,24,28,32,36 group=jump out=out"
+threads = 4
+
+[[run]]
+label = "jump-4-w2"
+cmd = "test/ball_runs.jl case=teukolsky Lc=4 Rm=20 R1=36 roots=4,2,8 N=8 width=2 cfl=1/2 t_end=32 chunk=1/2 bins=0,2,4,6,8,12,16,20,24,28,32,36 group=jump out=out"
+threads = 4
+
+[[run]]
+label = "noise-4"
+cmd = "test/ball_runs.jl case=noise noise=1e-6 frozen=1 Lc=4 Rm=20 R1=36 roots=4,2,8 N=8 cfl=1/2 t_end=50 chunk=2 bins=0,2,4,6,8,12,16,20,24,28,32,36 group=jump out=out"
+threads = 4
+
+[[run]]
+label = "jump-8-w55"
+cmd = "test/ball_runs.jl case=teukolsky Lc=4 Rm=20 R1=36 roots=4,1,8 N=8 width=11/2 cfl=1/2 t_end=32 chunk=1/2 bins=0,2,4,6,8,12,16,20,24,28,32,36 group=jump out=out"
+threads = 4
+
+[[run]]
+label = "jump-8-w2"
+cmd = "test/ball_runs.jl case=teukolsky Lc=4 Rm=20 R1=36 roots=4,1,8 N=8 width=2 cfl=1/2 t_end=32 chunk=1/2 bins=0,2,4,6,8,12,16,20,24,28,32,36 group=jump out=out"
+threads = 4
+
+[[run]]
+label = "noise-8"
+cmd = "test/ball_runs.jl case=noise noise=1e-6 frozen=1 Lc=4 Rm=20 R1=36 roots=4,1,8 N=8 cfl=1/2 t_end=50 chunk=2 bins=0,2,4,6,8,12,16,20,24,28,32,36 group=jump out=out"
+threads = 4

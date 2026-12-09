@@ -1072,7 +1072,9 @@ boosted `a = 0` hole the speed grew `0.27 %` in chunk 4 after a quieter
 chunk 3 — the recheck stopped the run at `0.75 M` with a CFL number of
 `0.20003` against the requested `0.2`. The margin costs
 1 % of the steps of a moving run and nothing on a static one, whose step is
-unchanged bit for bit; the recheck stays **(proposed)**.
+unchanged bit for bit; the recheck stays **(proposed)**. A gauge that rolls
+on is sized the same way, since it changes the speeds of a hole at rest; one
+that never starts is not ("A gauge source on the ball").
 
 `driver.jl` sizes a moving hole's step from `λ` times the
 square of the previous chunk's growth `λ_end/λ` (a static hole's step is
@@ -8515,9 +8517,156 @@ blocks and nowhere else:
   `:fitted` run starts as `:damped` does. The `1/32` row is no convergence
   check — its layer is a quarter thinner in `M` — and the wall clocks are of rows
   sharing a node four at a time.
-- **Not yet:** a sampled or algebraic gauge source on the ball, several holes,
-  a hole that moves across the cube, and a convergence study on the ball at a
-  fixed geometry in `M`.
+- **A gauge source on the ball** (added 2026-12-02): every gauge source runs on
+  the ball. The shells' kernels already hand `gauge_source` the physical
+  position and the physical `∂h`, so an algebraic source — Kerr-Schild's own,
+  a roll-on — needs nothing. The sampled source is sampled at each point's
+  physical position through the atlas (`sample_gauge_source!(…; layout)`,
+  through `WithPatch` and `chart_map`) and glued by interpolation, as the state
+  is. `test/ball_tests.jl` holds both kinds' right-hand sides to order above
+  3.5 on all thirteen patches (static Kerr-Schild sampled, boosted Kerr-Schild
+  algebraic).
+- **Measured** (`test/ball_tracked_runs.jl`, `jobs/ball-gauge.toml`; Nibi jobs
+  29352298, 29354145, 29356968, 29364446 and 29370754, one node each). The cube is the
+  one above: `h = 1/24`, `m = 6`, `n_L = 8`, `:fitted` with
+  `fit_initial_depth = n_L h`, a find every chunk. The Kerr-Schild hole has
+  `M = 1/2`, which puts its horizon at `r = 1`, as the harmonic hole's is:
+
+  | row | source | `t` | err `L2` | err `L∞` | `C_a` `L∞` | `r_mean` | `M_irr/M` | wall clock |
+  |---|---|---|---|---|---|---|---|---|
+  | sphere | sampled | `1/2` | `3.1·10⁻⁵` | `3.4·10⁻³` | `2.4·10⁻³` | 1 | 1 | 623 s |
+  | sphere | algebraic | `1/2` | `4.0·10⁻⁵` | `5.1·10⁻³` | `2.5·10⁻³` | 1 | 1 | 627 s |
+  | tracked `:damped` | algebraic | `1/2` | `4.0·10⁻⁵` | `4.4·10⁻³` | `2.1·10⁻³` | 1 | 1 | 606 s |
+  | `:fitted` | sampled | `1/2` | `9.0·10⁻⁴` | `0.10` | `6.0·10⁻²` | 1 | 1 | 639 s |
+  | `:fitted` | algebraic | `1/2` | `1.2·10⁻³` | `0.13` | `5.6·10⁻²` | 1 | 1 | 600 s |
+  | `:fitted` | roll-on from its own, `σ_g = 1` | `2` | `0.13` | `2.4` | `0.16` | `0.953` | `1.0001` | 2012 s |
+
+  The two sources differ as on the brick, the algebraic one's error about
+  30 % the larger (`CODE.md`, "The algebraic Kerr-Schild source"); the tracked
+  `:damped` layer is the sphere to three digits in `L2`, as the harmonic
+  hole's is. The `:fitted` error is 30 times the sphere's in `L2`, where the
+  harmonic hole's was 1.6 times in `L∞` — recorded, not diagnosed; the
+  Kerr-Schild hole at `M = 1/2` has half the harmonic hole's cells per `M`.
+  The roll-on from Kerr-Schild's source holds `M_irr` to `10⁻⁴` to `t = 2`
+  while the gauge moves the horizon inward in coordinates (`r_mean` 0.953),
+  and a chain of three one-chunk jobs across a roll-on at `σ_g = 1/4` is the
+  run bit for bit. Its `C_a` was not located; on a brick most of a roll-on's
+  `C_a` is the faces' Kerr-Schild data ("What step B1 built and measured").
+
+  **A roll-on from zero on the harmonic hole is the brick's.** At `σ_g = 1`
+  it fails on the ball at `t ≈ 0.85` (chunks of `1/16`; at `t = 1` in chunks
+  of `1/4`, where the fastest speed rose from 1.3 to 2.3 inside a chunk), and
+  on a brick at the same `h` about the hole (`test/octant_runs.jl`) at
+  `t = 0.88`: on both `C_a` doubles about every `M/10` from the start, and on
+  both the CFL detector ends it. **At step H4's `σ_g = 10` the ball is the
+  brick:** the two rows' error `L∞` — the gauge's departure from the harmonic
+  chart, all of it about the hole — agrees to four digits at every row (35.24
+  at `t = 4`, 53.80 at `t = 5`, 44.11 at `t = 5.75`), and the ball's `M_irr`
+  stays `1` to `4·10⁻⁵` while `r_mean` grows to 1.20 by `t = 5.75`. In chunks
+  of `M/16` both run to `10 M` (job 29370754: the ball 4.5 hours, the brick 32
+  minutes, sharing a Nibi node), and **the ball departs from the brick after
+  `7 M`:**
+
+  | `t` | err `L∞` ball / brick | `r_mean` ball / brick | `M_irr/M` ball / brick |
+  |---|---|---|---|
+  | 5  | 48.15 / 48.15 | 1.106 / 1.106 | 1.0000 / 1.0000 |
+  | 7  | 17.35 / 17.35 | 1.416 / 1.416 | 1.0001 / 1.0000 |
+  | 8  | 10.26 / 10.32 | 1.571 / 1.568 | 1.0016 / 1.0000 |
+  | 9  | 6.66 / 7.00   | 1.703 / 1.680 | 1.0123 / 1.0000 |
+  | 10 | 4.48 / 5.40   | 1.861 / 1.755 | 1.0497 / 1.0002 |
+
+  The roll-on grows the horizon in coordinates, as on step H4's pair, and the
+  brick holds its `M_irr` to `2·10⁻⁴` while it does. The ball's grows 5 % by
+  `10 M`. Its horizon is then ten cells from the cube's face at `r = 2`, beyond
+  which the shells' radial spacing is four times the cube's (`1/6` against
+  `1/24`), which was the first suspect. **It is not the shells' spacing** (job 29394343
+  on Nibi, `jobs/ball-gauge.toml`'s `-m32` row): the ball `(2, 5, 6)` of roots
+  `(8, 3, 2)` — the face at `2`, shells two to four times finer (`1/12` and
+  `1/24` radially) — is the first ball to three digits. The `-Lc3` row, the ball
+  `(3, 6, 8)` of roots `(12, 1, 1)`, moved two things: the face to `r = 3` at the
+  same `h = 1/24`, and the outer sphere from 6 to 8. It is the brick to three
+  digits through `9 M`:
+
+  | `t` | err `L∞` face 3, outer 8 / face 2, fine shells / brick | `r_mean` | `M_irr/M` |
+  |---|---|---|---|
+  | 8  | 10.32 / 10.26 / 10.32 | 1.568 / 1.571 / 1.568 | 1.0000 / 1.0014 / 1.0000 |
+  | 9  | 7.00 / 6.69 / 7.00    | 1.680 / 1.702 / 1.680 | 1.0002 / 1.0119 / 1.0000 |
+  | 10 | 5.37 / 4.50 / 5.40    | 1.759 / 1.859 / 1.755 | 1.0019 / 1.0488 / 1.0002 |
+
+  **It is the outer boundary, on the ball and on the brick alike** (job
+  29759815 on Nibi, `ball-gauge-7`). The outer sphere holds the harmonic
+  chart's data at every `t`, the rolled-on source is not zero there (`σ_r = 32`
+  keeps 97 % of it at `r = 6`), so the boundary's data contradict the gauge the
+  interior rolls into. Every ball row prints `C_a` in radial bins, and they show
+  a front entering from the outer sphere from `t ≈ 2` and moving inward at
+  about light speed; `M_irr` rises when it reaches the horizon. With the face
+  at `2` and the first ball's shells, the outer sphere at 8 (`-ob8`) and at 12
+  (`-ob12`):
+
+  | `t` | `C_a` `L∞` in `[3, 4)`, outer 8 / 12 | `M_irr/M` ball outer 6 / 8 / 12 | brick box 8 / 16 | `r_mean` ball outer 12 / brick box 16 |
+  |---|---|---|---|---|
+  | 4  | `2.1·10⁻⁵` / `2.1·10⁻⁵` | 1.0000 / 1.0000 / 1.0000 | 1.0000 / 1.0000 | |
+  | 8  | `1.3·10⁻³` / `6.2·10⁻⁵` | 1.0016 / 1.0001 / 1.0001 | 1.0000 / 1.0000 | 1.568 / 1.568 |
+  | 10 | `1.5·10⁻²` / `3.1·10⁻⁵` | 1.0497 / 1.0020 / 1.0002 | 1.0002 / 1.0000 | 1.755 / 1.755 |
+  | 11 | `3.3·10⁻²` / `1.1·10⁻⁴` | — / 1.0103 / 1.0002 | 1.0016 / 1.0001 | 1.807 / 1.807 |
+  | 12 | `5.5·10⁻²` / `6.6·10⁻⁴` | — / 1.0337 / 1.0003 | 1.0066 / 1.0001 | 1.845 / 1.845 |
+  | 13 | — / `2.4·10⁻³` | — / — / 1.0006 | 1.0194 / 1.0001 | 1.876 / 1.875 |
+  | 14 | | — / — / — | 1.0441 / 1.0001 | — / 1.899 |
+
+  The departure moves later with the outer sphere, with the face unchanged:
+  `M_irr` passes 1.002 at about `8 M`, `10 M` and after `12.5 M` for the outer
+  sphere at 6, 8 and 12 (the last row is to `13 M` here, still running). The
+  face is not the cause. The ball whose
+  outer sphere is at 12 is the brick in its box of 16 to three digits in
+  `r_mean` and err `L∞` (4.29 against 4.29 at `12 M`), and the brick in its box
+  of 8 departs as well, about 1.5 M after the ball with its outer sphere at 8,
+  since only its faces' middles are that close. The control the ball was first
+  held against, the brick in its box of 8, was itself about to depart. Confining
+  the source to the hole (`-sr3`, `σ_r = 3`: 70 % at the grown horizon, 2 % at
+  `r = 6`) on the first ball, with its outer sphere at 6, cuts the departure by
+  thirty (`M_irr` 1.0016 at `10 M` against 1.0497) and leaves a smaller front
+  from the 2 % (`C_a` `L∞` `2.7·10⁻²` in `[5, 6)` at `10 M`); its brick holds
+  `1.0000`, and the two agree in err `L∞` to 1 % (6.48 against 6.52).
+
+  So a roll-on needs the source to be off at the outer boundary, or the
+  boundary far enough that the front arrives after the run.
+
+  **Step H4's roll-on rows were near that edge and not yet over it.** The box
+  `[−32, 32]³`, `σ_r = 32` about the origin (37 % at a face's middle), the holes
+  at `x = ±4`: a front from the faces reaches the holes at about `28–31 M`, and
+  the rows ended at the plunge at `30.25` and `30.5`. The whole box's `C_a`
+  grew sixteenfold from `10 M` to `30 M` under the roll-on (`8.7·10⁻⁵` to
+  `1.4·10⁻³` at `1/96`, `σ_g = 10`) and stayed flat on the pure harmonic row,
+  so the front was there. But the bands about each hole outside the horizon
+  (`[1.5, 2)`, `[2, 3)`) stayed at `2–3·10⁻⁸`, the pure harmonic row's level,
+  until the companion entered them (separation below 4, `27 M`), and reached only
+  `10⁻⁶` by the end, a thousandth of what a front carried on the ball. The 0.1 %
+  rise of `M_irr` over the last `M` is the same at `σ_g = 5` and `10` at equal
+  separation (0.50640 at 2.0), though `σ_g = 5` puts a third more `C_a` in the
+  box, and the same at `1/48` and `1/96`: it follows the holes, not the
+  boundary. A run past the plunge, for the common horizon, is not clear of it
+  in that box.
+  Constraint-preserving boundary conditions would remove it and are not built
+  **(open)**. A weight under `10⁻³` at the outer sphere `R` takes
+  `σ_r ≤ R/2.6` **(proposed)**, not run; `σ_r = 3` at `R = 6` (2 %) was not
+  enough.
+  The `-Lc3` ball costs 1.5 times the `-m32` one (16 300 s against 10 700 s at
+  32 threads each).
+- **A roll-on's step has a margin.** The speeds of a hole at rest change while
+  its gauge rolls on, so `evolve!` sizes such a run's step as it sizes a moving
+  hole's, with the previous chunk's growth squared and at least 1 % ("The
+  time step"); one that never starts (`t_0 = Inf` on one hole) keeps its step,
+  bit for bit. **The margin is necessary and not sufficient:** the chunk must
+  also be short enough that the speed grows less than the margin in one. The
+  ball's `σ_g = 10` row ran 23 chunks of `M/4` with its fastest speed at its
+  `t = 0` value to five digits while the gauge changed about the hole, and
+  then rose 3.4 % in one, which failed the recheck at `t = 5.75` with the
+  margin as without it (jobs 29356968 and 29364446: the margin was lost to the
+  rounding of a chunk into whole steps, and the two runs are the same bits);
+  the brick's rose 2.3 % in its chunk 26 and failed at `t = 6.25`. In chunks
+  of `M/16` both ran to `10 M`.
+- **Not yet:** several holes, a hole that moves across the cube, and a
+  convergence study on the ball at a fixed geometry in `M`.
 
 **The state stays in Cartesian components** on every patch. A glue then
 interpolates each component as a scalar — TreeAMR's glue has no variable
@@ -8689,6 +8838,89 @@ stable.
   [What it costs](#what-it-costs-predicted) leaves as thin as 2:1 balance
   allows from `R_ext` on.
 
+**Measured: the wave zone's spacings** (added 2026-12-08;
+`test/ball_runs.jl`'s radial bins, `jobs/ball-far.toml` and
+`jobs/ball-angular.toml`, Nibi jobs 29817810 and 29817880; no hole, the exact
+wave on the outer sphere). The wave is the Teukolsky pulse of width `11/2`,
+whose radiated field `F⁽⁴⁾(t − r)/r` peaks at a wavelength of `11 M`, the
+(2,2) ringdown's; width `11/4` peaks at `5.5 M`, about the (4,4) mode's. Each
+row splits the error in a radial bin, at the time the pulse's own size peaks
+there, into its part along the exact wave (amplitude) and across it (to first
+order, phase). This pulse is broadband, so it is harder on a grid than a
+ringdown tone.
+
+- **The outer shells' radial spacing: `M/2` for the (2,2) mode, `M/4` for
+  (4,4).** The relative error after about 50 M in the outer shells, in the bin
+  `[60, 64)`, against the prediction from the scheme's one-dimensional
+  dispersion and dissipation over the pulse's spectrum (in parentheses):
+
+  | radial spacing | 11 M pulse | amplitude / phase | 5.5 M pulse |
+  |---|---|---|---|
+  | 2   | 0.43 (0.54)                  | 0.42 / 0.10                 | — |
+  | 1   | `4.9·10⁻²` (`6.5·10⁻²`)      | `4.3·10⁻²` / `2.4·10⁻²`     | 0.66 (0.75) |
+  | 1/2 | `2.9·10⁻³` (`3.7·10⁻³`)      | `2.1·10⁻³` / `2.0·10⁻³`     | 0.12 (0.14) |
+  | 1/4 | `1.9·10⁻⁴` (`2.6·10⁻⁴`)      | `1.0·10⁻⁴` / `1.6·10⁻⁴`     | `8.4·10⁻³` (`1.0·10⁻²`) |
+
+  The prediction holds to about 25 %, and the error falls fifteenfold from
+  `1/2` to `1/4`. At `1 M` the dissipation and the dispersion are about equal:
+  `ε_KO = 1/8` there halves the amplitude part and raises the phase part
+  (`4.4·10⁻²` in all), so a weaker dissipation does not rescue `1 M`.
+- **The angular spacing is set where the source is, and it is cheap.** The
+  shells' angular spacing is the cube face's, `n_c = 2a/h_c` cells a side. The
+  same pulse, centred (only `ℓ = 2` about the ball's centre) or started 5 and
+  10 M off it along `x` (a source on an orbit), on the ball `(4, 12, 40)` with
+  the outer shells at radial `1/2` (relative error in `[28, 32)`; the centred
+  rows carry the radial floor of about `9·10⁻⁴`):
+
+  | `n_c` | centred | 5 M off | 10 M off |
+  |---|---|---|---|
+  | 16 | `1.2·10⁻³` | `4.0·10⁻³` | `2.2·10⁻²` |
+  | 32 | `9.2·10⁻⁴` | `9.8·10⁻⁴` | `1.6·10⁻³` |
+  | 64 | `8.5·10⁻⁴` | `8.5·10⁻⁴` | `7.0·10⁻⁴` |
+
+  What matters is the tangential spacing `(π/2) D/n_c` at the source's offset
+  `D`, by the radial rule above: `1 M` at `n_c = 16`, `D = 10` gives the radial
+  `1 M` row's error. So `n_c = 32` carries an `11 M` wave from a source 10 M
+  off the centre with an added error of about `10⁻³`. A binary's inspiral wave
+  is about `100 M` long and its ringdown is centred, so this is harder than
+  either.
+- **The jump in radial spacing at the cube's face reflects at the coarse
+  side's own error, whatever the ratio.** The cube `[−4, 4]³` at `1/4`, the
+  inner shells to 20 at radial `1/4, 1/2, 1, 2` at a face's centre (ratios 1,
+  2, 4, 8), the outer shells at `1/4`. What the cube still holds after the
+  pulse has left, as a fraction of the pulse's peak in the cube:
+
+  | ratio | 11 M pulse, `t = 20–24` | 4 M pulse (junk-like), `t = 20–24` |
+  |---|---|---|
+  | 1 | `5·10⁻⁷` | `3·10⁻⁷`–`10⁻⁶` |
+  | 2 | `3·10⁻⁶` | `2·10⁻⁵` (`2·10⁻³` while it leaves) |
+  | 4 | `4·10⁻⁴` | `9·10⁻³` |
+  | 8 | `2·10⁻²` | `6·10⁻²` |
+
+  This is what one expects from the two grids' different phase speeds,
+  `R ≈ (k h_coarse)⁴/360` for a fourth-order scheme: `2·10⁻⁵`, `3·10⁻⁴` and
+  `5·10⁻³` for the 11 M pulse at the three coarse spacings. The transmitted
+  wave carries only the coarse shell's propagation error: at ratios 2, 4, 8 it
+  is `4·10⁻⁴`, `1.2·10⁻²` and 0.27 in `[28, 32)`, against `9·10⁻⁴`,
+  `1.6·10⁻²` and 0.24 in the radial rows at the same spacings after a similar
+  distance, and the jump adds nothing measurable. Random data at all four ratios decay fivefold by `t = 50`: the
+  jump is stable. So the rule is not a ratio but the coarse side: the spacing
+  beyond the face must resolve what crosses it. The fine side was held at
+  `1/4`; that the reflection does not depend on it is the model's, not
+  measured.
+- **What this means for a binary's ball** **(proposed)**: the cube as small as
+  the holes and their refinement allow (`a ≈ 16–20 M` at `d = 10`), its face
+  and the inner shells at `M/2`, the outer shells at radial `M/2` out to
+  `r_res` (`M/4` if the (4,4) mode matters). A face at `M/2` gives `n_c =
+  64–80`, twice what the angles need. A face at `M` would halve that and cut
+  the shells' cost fourfold, at the price of the wave crossing one ring of
+  cube blocks at `M` (about `5·10⁻³` for this pulse over 8 M, from the radial
+  `1 M` row's growth), which needs its own row. The shells' cost is `6 n_c²` points a radial layer, so the cube's
+  size, not the shells' radial spacing, is the lever: at `a = 40`
+  (`n_c = 160`) the shells out to `r_res` cost six times those at `a = 16`.
+  "The cube's face must carry the wave at `h_c = M/2`" above stands; "`a ≈ 40
+  M`" does not.
+
 **Positions, norms and refinement.**
 
 - **Every position goes through `chart_map`**: the backgrounds, the hook,
@@ -8699,10 +8931,11 @@ stable.
   shells' kernel, the hook (`ball_dirichlet`), the initial data
   (`fill_exact!(…; layout)`, `ball_state_callback`) and the error kernel map
   every point through `chart_map`; the cube's kernel reads its physical
-  origins. **A `GHProblem`'s `origins` and `spacings` stay TreeAMR's, logical
-  on a ball**; the cube's physical ones are `p.ball.corigins` and
-  `p.ball.cspacings`. A ball takes no interior and no gauge source yet
-  (`GHProblem` refuses both, saying why): a hole there needs M19.
+  origins. TreeAMR's own origins and spacings stay logical on a ball; the
+  cube's physical ones are `p.ball.corigins` and `p.ball.cspacings`, and a
+  problem's `origins` are `BallCorners`, physical on every patch ("A hole in
+  the cube"). A ball takes one hole in its cube and every gauge source, the
+  sampled one sampled through the atlas.
 - **Norms are weighted by `volume_element`.** As built, `ball_norms` is a
   fold over `diag` (built with `glue = :interpolate` on a ball, so that its
   primary mask is the state's) whose weight is `√g h³` from the fold point's

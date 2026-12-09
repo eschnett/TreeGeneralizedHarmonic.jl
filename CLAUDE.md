@@ -477,6 +477,24 @@ saved states:
 julia --project=. --threads=16 test/ball_tracked_runs.jl variant=fitted N=12 margin=6 depth=8 t_end=1/2 chunk=1/8
 ```
 
+The same script runs the gauge sources on the ball: `chart=ks` is Kerr-Schild
+at `M = 1/2` (horizon at `r = 1`, as the harmonic hole's) with its source,
+`source=algebraic|sampled`, and `gauge=dh` rolls the damped harmonic gauge on
+(`sigma_g`, `t0`, `sigma_r`) from that source or from zero on the harmonic hole.
+It prints every row as it goes, with the fastest speed. The rows are
+`jobs/ball-gauge.toml`, whose `brick-*` rows are `test/octant_runs.jl`'s
+controls on a brick at the same `h` — where `gauge=dh` on `case=harmonic` also
+rolls on from zero. A roll-on grows the fastest speed, so it runs in chunks of
+`M/16` (`CODE.md`, "A gauge source on the ball"). The grown horizon must stay
+well inside the cube's face, or the ball departs from the brick: `Lc`, `Rm`,
+`R1` and `roots` set the ball (default `2, 4, 6` and `8,1,1`), and the roll-on
+at `σ_g = 10` to `10 M` on the cube out to `3` is four and a half hours on a
+Nibi node at 32 threads:
+
+```bash
+julia --project=. --threads=32 test/ball_tracked_runs.jl chart=harmonic gauge=dh sigma_g=10 variant=fitted Lc=3 Rm=6 R1=8 roots=12,1,1 N=12 margin=6 depth=8 t_end=10 chunk=1/16
+```
+
 The star-damping study is `test/star_runs.jl`. Each call is one Plummer star
 with its matter held fixed, run to `500 M` at a given `γ0 M` and `γ2`; the
 options are listed in its header. A run continues from `out/ck.jls` and refuses

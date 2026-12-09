@@ -148,6 +148,8 @@
 #                                   gauge, or the damped harmonic gauge rolled on
 #                                   from it, H = f H_KS + (1 − f) H_DH with
 #                                   f = exp(−((t − t0)/sigma_g)⁴) after t0:
+#                                   (harmonic, added 2026-12-02: from zero,
+#                                   the control of the ball's roll-on)
 #   sigma_g=10 t0=0                 the roll-on, in M
 #   sigma_r=32 A_L1=1 A_L2=0 A_S=1  the damped harmonic gauge (SpECTRE's form):
 #   e=2 (or e_L1= e_L2= e_S=)       the Gaussian about the origin and the
@@ -525,7 +527,7 @@ case = if hole
     # with the roll-on, which `GHCase` checks at `t = 0`, where it is the
     # hole's own source.
     if gauge_kind == "dh"
-        c.gauge === nothing &&
+        !harmonic && c.gauge === nothing &&
             error("gauge=dh rolls on from the hole's algebraic source; source=sampled has none")
         e_all = parse(Int, opt("e", "2"))
         dh = DampedHarmonicSource(T; σ_r=T(rat(opt("sigma_r", "32"))),
@@ -535,7 +537,7 @@ case = if hole
                                   e_L1=parse(Int, opt("e_L1", string(e_all))),
                                   e_L2=parse(Int, opt("e_L2", string(e_all))),
                                   e_S=parse(Int, opt("e_S", string(e_all))))
-        c = build_case(RolledGaugeSource(c.gauge, dh; σ_g=T(rat(opt("sigma_g", "10"))),
+        c = build_case(RolledGaugeSource(harmonic ? ZeroGaugeSource(T) : c.gauge, dh; σ_g=T(rat(opt("sigma_g", "10"))),
                                          t_0=T(rat(opt("t0", "0")))))
     end
     c

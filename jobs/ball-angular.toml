@@ -1,0 +1,74 @@
+# The far field's angular resolution (added 2026-12-08, `test/ball_runs.jl`),
+# all on one CPU node: the shells' angular spacing is the cube face's, `n_c =
+# 2a/h_c` cells a side, so how coarse may the cube's face be? The Teukolsky
+# wave of width 11/2 (peak wavelength about 11 M) on the ball (4, 12, 40) at
+# N = 8, centred (`c0`, only `ℓ = 2` about the ball's centre: the control) and
+# displaced along `x` by 5 and 10 (`c5`, `c10`, a source on an orbit, which
+# carries higher multipoles about the centre). `ang-<n_c>`: the cube at `8/n_c`
+# with the inner shells at the same radial spacing (8, 4, 2 radial roots for
+# n_c = 64, 32, 16, roots 8, 4, 2 a side), the outer shells at radial `1/2`
+# (7 roots) in every row, so that only the angular spacing and the cube's own
+# spacing change, and the control says how much of a row's error is the cube's.
+# The exact wave on the outer sphere; `bins.csv` as in `jobs/ball-far.toml`.
+name = "ball-angular"
+julia = "1.13"
+time = "16:00:00"
+resources = { nodes = 1 }
+mode = "parallel"
+checkpoints = true
+
+[restart]
+to = "checkpoint"
+from = "restart_from"
+walltime = "walltime"
+continue_code = 3
+
+[site.symmetry]
+queue = "amdq"
+
+[site.nibi]
+
+[[run]]
+label = "ang-16-c0"
+cmd = "test/ball_runs.jl case=teukolsky Lc=4 Rm=12 R1=40 roots=2,2,7 N=8 width=11/2 center=0,0,0 cfl=1/2 t_end=36 chunk=1 group=angular out=out"
+threads = 8
+
+[[run]]
+label = "ang-16-c5"
+cmd = "test/ball_runs.jl case=teukolsky Lc=4 Rm=12 R1=40 roots=2,2,7 N=8 width=11/2 center=5,0,0 cfl=1/2 t_end=36 chunk=1 group=angular out=out"
+threads = 8
+
+[[run]]
+label = "ang-16-c10"
+cmd = "test/ball_runs.jl case=teukolsky Lc=4 Rm=12 R1=40 roots=2,2,7 N=8 width=11/2 center=10,0,0 cfl=1/2 t_end=36 chunk=1 group=angular out=out"
+threads = 8
+
+[[run]]
+label = "ang-32-c0"
+cmd = "test/ball_runs.jl case=teukolsky Lc=4 Rm=12 R1=40 roots=4,4,7 N=8 width=11/2 center=0,0,0 cfl=1/2 t_end=36 chunk=1 group=angular out=out"
+threads = 16
+
+[[run]]
+label = "ang-32-c5"
+cmd = "test/ball_runs.jl case=teukolsky Lc=4 Rm=12 R1=40 roots=4,4,7 N=8 width=11/2 center=5,0,0 cfl=1/2 t_end=36 chunk=1 group=angular out=out"
+threads = 16
+
+[[run]]
+label = "ang-32-c10"
+cmd = "test/ball_runs.jl case=teukolsky Lc=4 Rm=12 R1=40 roots=4,4,7 N=8 width=11/2 center=10,0,0 cfl=1/2 t_end=36 chunk=1 group=angular out=out"
+threads = 16
+
+[[run]]
+label = "ang-64-c0"
+cmd = "test/ball_runs.jl case=teukolsky Lc=4 Rm=12 R1=40 roots=8,8,7 N=8 width=11/2 center=0,0,0 cfl=1/2 t_end=36 chunk=1 group=angular out=out"
+threads = 32
+
+[[run]]
+label = "ang-64-c5"
+cmd = "test/ball_runs.jl case=teukolsky Lc=4 Rm=12 R1=40 roots=8,8,7 N=8 width=11/2 center=5,0,0 cfl=1/2 t_end=36 chunk=1 group=angular out=out"
+threads = 32
+
+[[run]]
+label = "ang-64-c10"
+cmd = "test/ball_runs.jl case=teukolsky Lc=4 Rm=12 R1=40 roots=8,8,7 N=8 width=11/2 center=10,0,0 cfl=1/2 t_end=36 chunk=1 group=angular out=out"
+threads = 32
