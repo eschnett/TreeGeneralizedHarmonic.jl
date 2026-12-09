@@ -52,20 +52,26 @@ end
 # A pair on a reduced ball against the same pair on the full ball (step B4's
 # part 2): the ball `(5, 10, 12)` of roots `(10, 1, 1)` at `N = 8`, uniform, the
 # cube at `h = 1/8` — the brick suite's pair resolution at `q = 2` — two unit
-# Kerr-Schild holes with that suite's tracked layer, one chunk of `M/20`. Returns
+# Kerr-Schild holes with that suite's tracked layer, one chunk of `2M/15`, which is
+# sixteen steps at the ball's `dt = M/120` (`PLAN.md`, step B4). One chunk, because
+# a find between chunks would feed the full ball's own asymmetry into its tracks:
+# its interpolation stencils are not mirror-symmetric on the grid, so it finds its
+# second hole `8·10⁻⁵` off the first one's image in `M_irr` at `t = 0` already, and
+# the next chunk's layers sit that far off, where the reduced ball's are exact
+# images (measured 2026-12-09). Returns
 # both runs, the largest difference of the reduced state from the full ball's
 # restriction at every point of the reduced ball outside `r_1` of both holes and
 # inside it, and the image map.
 function b4_pair_against_full(symmetry, holes)
     T = Float64
     q = 2
-    pair = binary_case(T; holes=holes, halfwidth=12, chunk=T(1 // 20),
+    pair = binary_case(T; holes=holes, halfwidth=12, chunk=T(2 // 15),
                        horizon=Horizon(T; every=1, N=12, spin=false), symmetry=symmetry)
     ops = Operators(prolongation=q + 2, restriction=q + 2, glue=q + 2)
     full = TMP_B4.ThirteenPatchBall(5, 10, 12, (10, 1, 1))
     red = TMP_B4.ThirteenPatchBall(5, 10, 12, (10, 1, 1); symmetry=symmetry)
     run(lay) = evolve!(T, pair; forest=TMP_B4.layout_forest(T, lay; N=8), layout=lay,
-                       q=q, ops=ops, t_end=T(1 // 20))
+                       q=q, ops=ops, t_end=T(2 // 15))
     rr, rf = run(red), run(full)
     mk(l) = ball_problem(T, ball_case(T, Minkowski(); layout=l, ε_KO=T(1 // 2),
                                       γ0=one(T), γ2=zero(T)), l; N=8, q=q)
@@ -195,10 +201,10 @@ end
     # quadrant's against the box in `boosted_tests.jl`). An image track built
     # from its own find, a shape imaged with the wrong signs, or a layer
     # measured at the wrong hole would each show here as a difference at the
-    # truncation error's size. Measured 2026-12-08: the octant `7·10⁻¹⁵` outside
-    # `r_1` and `2.2·10⁻¹⁰` inside; the half turn's orbiting pair `4.9·10⁻¹³` and
-    # `5.0·10⁻¹⁰`, the layers' difference leaking out a stencil a stage while
-    # both holes move.
+    # truncation error's size. Measured 2026-12-09 over sixteen steps: the octant
+    # `6.4·10⁻¹⁵` outside `r_1` and `2.8·10⁻¹⁰` inside; the half turn's orbiting
+    # pair `1.3·10⁻¹²` and `9.3·10⁻¹⁰`, the layers' difference leaking out a
+    # stencil a stage while both holes move.
     @tier :full @testset "holes on a reduced ball are the full ball's restriction" begin
         T = Float64
         unit = TrackedSpec(T; r_0=T(3 // 5), r_1=T(7 // 5), margin=4)
@@ -215,6 +221,7 @@ end
             @test res.images !== nothing && res.images[1] === nothing
             B, (A, R) = 2, res.images[2]
             @test A == 1
+            @test res.rr.nsteps == res.rf.nsteps ≥ 16
             for (x, y) in zip(res.rr.records, res.rf.records)
                 @test x.finite && all(h -> h.success === true, x.holes)
                 # The image's track is the hole's carried by the group, bit for bit.

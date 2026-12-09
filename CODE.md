@@ -9200,17 +9200,30 @@ the cube:
   interior is checked against the full ball's cube.
 - **Measured** (`test/symmetric_ball_tests.jl`, full tier; the ball
   `(5, 10, 12)` of roots `(10, 1, 1)` at `N = 8`, uniform, `h = 1/8`, two unit
-  Kerr-Schild holes with the brick suite's tracked layer, `q = 2`, one chunk of
-  `M/20`): the head-on pair along `z` on the octant and a pair in circular motion
-  in `z = 0` (`v = 1/5` at `±3`) on the half turn's bitant are the full ball's
-  restriction — the hole's finds to `10⁻¹⁰` in `M_irr` and `10⁻¹²` in its track,
-  the state outside `r_1` to `7·10⁻¹⁵` (octant) and `4.9·10⁻¹³` (half turn), and
-  inside the layers to `2.2·10⁻¹⁰` and `5.0·10⁻¹⁰`, the moving targets' rate
-  amplifying roundoff as on the quadrant ("Compare on uniform meshes only").
+  Kerr-Schild holes with the brick suite's tracked layer, `q = 2`, sixteen steps
+  in one chunk of `2M/15`): the head-on pair along `z` on the octant and a pair in
+  circular motion in `z = 0` (`v = 1/5` at `±3`) on the half turn's bitant are
+  the full ball's restriction — the hole's finds to `10⁻¹⁰` in `M_irr` and
+  `10⁻¹²` in its track, the state outside `r_1` to `6.4·10⁻¹⁵` (octant) and
+  `1.3·10⁻¹²` (half turn), and inside the layers to `2.8·10⁻¹⁰` and
+  `9.3·10⁻¹⁰`, the moving targets' rate amplifying roundoff as on the quadrant
+  ("Compare on uniform meshes only").
+- **The full ball's own finds are not symmetric.** Its interpolation stencils
+  are not mirror-symmetric on the grid, so it finds the image hole off its
+  hole's image at the interpolation's truncation error: `8·10⁻⁵` in `M_irr` at
+  `h = 1/8` at `t = 0`, and `2·10⁻⁴ M` in the track's center a chunk later. Across
+  chunks its layers carry that, and the reduced ball's, exact images, differ from
+  them by up to `9·10⁻³` (the source fed by the seeds) and `5·10⁻²` (fed by the
+  tracks) after two chunks of `M/15`. So a comparison of a reduced ball with the
+  full ball holds to roundoff within a chunk, and across a find to the full
+  ball's own asymmetry; the reduced ball is the symmetric one.
 - **A restart** of a pair on a reduced ball is the run bit for bit (full tier,
   the octant's pair in two one-chunk jobs): the image's track is rebuilt from
   the group, its hole's from the checkpoint, and the recipe's layout names the
   mirrors and the turn, so a restart on another ball is refused.
+- **What `evolve!` refuses on the ball** is tested by name
+  (`test/ball_tests.jl`): the common horizon and the handover, data with
+  `momentum = :gauge`, and initial data other than the case's.
 - **A hole crosses the half turn's seam** (`test/ball_pair_runs.jl`,
   `jobs/ball-pair.toml`, Nibi job 29842723, 2026-12-08). The ball `(5, 11, 15)`
   of roots `(10, 3, 1)` at `N = 8`: the cube at `h = 1/8`, the inner shells at
