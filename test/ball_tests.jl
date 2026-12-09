@@ -161,7 +161,7 @@ end
     # record's norms are `ball_norms`' (each point weighted by `√g h³`); and a
     # mask that cuts the inner shells zeroes exactly the points it excludes.
     # A missing Hessian term leaves an `ℋ` that does not converge.
-    @testset "the constraints of a moving hole converge at order 4 on every patch" begin
+    @tier :gate @testset "the constraints of a moving hole converge at order 4 on every patch" begin
         D = TreeGeneralizedHarmonic
         t = T(1 // 3)
         errs = map((8, 16)) do N
@@ -253,7 +253,7 @@ end
     # constraints on every patch, `h` the cube's physical spacing. A brick's
     # schedule, a field set copied across its glues, or a step from the forest's
     # logical spacings would each be another run; a checkpoint is refused.
-    @testset "evolve! on the ball is gh_solve's run, with the ball's record" begin
+    @tier :gate @testset "evolve! on the ball is gh_solve's run, with the ball's record" begin
         D = TreeGeneralizedHarmonic
         layout = ball_layout_b5(T)
         line = D.HoleCenter(T, (9, 4, -3), (0, 0, 1 // 5))
@@ -454,7 +454,7 @@ end
     # keeps (whose flag it would drop silently, as it did when the marks kept a
     # fixed ring of blocks and the glue stencils read one more), and `regrid!`
     # refines exactly what they ask for.
-    @testset "the indicator on a ball is the brick's in the cube, and regrid! takes its marks" begin
+    @tier :gate @testset "the indicator on a ball is the brick's in the cube, and regrid! takes its marks" begin
         D = TreeGeneralizedHarmonic
         # The cube `[−1, 1]³` of eight roots a side: at `N = 8` its two outer
         # rings of blocks are on a glued face or read by the glue's stencils, and
