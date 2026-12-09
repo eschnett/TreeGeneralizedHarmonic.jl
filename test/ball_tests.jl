@@ -374,7 +374,7 @@ end
     # the forest's logical one — which is half of it here and would build a layer
     # half as deep as asked, or refuse one that fits. And the writers that run
     # before a problem exists place the points where a problem does.
-    @testset "a tracked geometry on the ball is measured in the cube's physical cells" begin
+    @tier :gate @testset "a tracked geometry on the ball is measured in the cube's physical cells" begin
         D = TreeGeneralizedHarmonic
         layout = TMP_B5.ThirteenPatchBall(2, 4, 6, (8, 1, 1))
         forest = TMP_B5.layout_forest(T, layout; N=8)
@@ -410,7 +410,7 @@ end
     # jobs is the run bit for bit. Harmonic Kerr at rest at `h = 1/24` in the
     # cube (margin 6, the smallest the finder's footprint allows there), two
     # chunks of three steps; `jobs/ball-tracked.toml` runs it to `M/2`.
-    @tier :gate @testset "a tracked hole in the cube is found and fitted through the atlas" begin
+    @tier :full @testset "a tracked hole in the cube is found and fitted through the atlas" begin
         D = TreeGeneralizedHarmonic
         layout = TMP_B5.ThirteenPatchBall(2, 4, 6, (8, 1, 1))
         forest = TMP_B5.layout_forest(T, layout; N=12)
