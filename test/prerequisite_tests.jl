@@ -214,6 +214,10 @@ const TREEAMR_NAMES = (
     # ODE coupling
     :statevector, :statearray, :scatter!, :gather!, :map_blocks!,
     :block_mapreduce, :mesh_mapreduce, :volume_weighted_norm,
+    # Every state is unified (M22; `isunified` and `unified_deviation` from
+    # TreeAMR 0.3.3, added 2026-12-02): `unify_state!`, `state_unified` and
+    # `state_deviation`
+    :unify!, :isunified, :unified_deviation,
     # Folds over points (M15, TreeAMR 0.2.6; added 2026-10-23): every norm of
     # the analysis record, one sweep and one collective a region set
     :mesh_fold, :block_fold, :Sum, :Max, :Min, :addto,
@@ -257,17 +261,21 @@ const TREEIOHDF5_NAMES = (:save_checkpoint, :load_checkpoint)
 # 2026-11-30, the two queries of a ball reduced by a symmetry (TreeAMR's M21)
 # that decide which maps the state declares: `hasreflecting` (a mirror face on
 # any patch, which `forest.reflecting` does not show) and `patch_turn` (the
-# turned glue's plane and whether it is a half turn).
+# turned glue's plane and whether it is a half turn). And, from 2026-12-01,
+# `glue_read_leaves`, the leaves a glue's stencils read, which `regrid!` keeps
+# at their level and `glue_kept` asks for so that no mark asks to move them.
 const TREEAMR_INTERNAL = (:threadchunks, :inside, :stencil_hits, :stencil_position,
                           :commrank, :commsize, :allgather, :allgatherv, :bcast,
-                          :RegridMark, :combine, :hasreflecting, :patch_turn)
+                          :RegridMark, :combine, :hasreflecting, :patch_turn,
+                          :ispatched, :glue_read_leaves)
 
 # The TreeMultiPatch names `src/ball.jl` reaches for beyond its exports (added
 # 2026-11-30): a reduced ball's patch count and the full ball's patch each of its
 # patches is cut from, which `ball_norms` selects by.
 const TREEMULTIPATCH_INTERNAL = (:npatches, :full_patch, :check_layout,
                                  :affine_patch, :affine_map, :logical_speed,
-                                 :volume_element, :outer_radius, :radial_dimension)
+                                 :volume_element, :outer_radius, :radial_dimension,
+                                 :patch_roots)
 
 # The backgrounds of `CODE.md`'s "Initial data and backgrounds" table, the
 # two derivative passes the pointwise algebra is tested against, the ADM

@@ -141,6 +141,7 @@ The briefs of the finished steps are under
   - [The cube and the shells on TreeAMR's M20 (2026-11-25)](#the-cube-and-the-shells-on-treeamrs-m20-2026-11-25)
   - [Step B5 as built (2026-11-25)](#step-b5-as-built-2026-11-25)
   - [Step B5 on TreeAMR 0.3 (2026-11-29)](#step-b5-on-treeamr-03-2026-11-29)
+  - [A hole in the cube (2026-11-30 and 2026-12-01)](#a-hole-in-the-cube-2026-11-30-and-2026-12-01)
   - [The symmetric domains](#the-symmetric-domains)
 - [Possible extensions](CODE.md#possible-extensions)
   - [Extensions since built](#extensions-since-built)
@@ -3239,6 +3240,57 @@ removes the rise over the first `2 M` that 611479 showed: that rise was
 presumably the disagreeing copies relaxing, which no longer exist. Each run took
 about as long as before (`conv-24` 29 min, `refl-R8` 69, `live-R8` 60, `noise`
 62).
+
+### A hole in the cube (2026-11-30 and 2026-12-01)
+
+Erik asked on 2026-11-30 to start "the single hole in the cube", the step on
+the way to an orbiting pair on the ball, then for the constraint monitors, then
+the error monitor and `evolve!`, and on 2026-12-01, after TreeAMR 0.3.2, for
+regridding and checkpoints. What was decided on the way:
+
+- **`ball_error!` measured the cube in the wrong place** for a day: the first
+  commit of the hole in the cube made the problem's corners physical
+  (`BallCorners`) and left `ball_error!` mapping them through the cube's map a
+  second time. The error monitor's test, which checks positions against
+  TreeAMR's logical corners mapped once, found it; `main` and step B5's rows
+  never had it.
+- **Each chunk ended settled on the ball**, a glued point's copies made their
+  mean, so that `evolve!` was `gh_solve`'s run chunk by chunk (2026-12-01,
+  morning). Erik's decision the same day to keep every state unified by
+  construction (pull request #44) made the settle a no-op, and it was removed
+  when the branch was rebased onto it.
+- **The indicator measures the cube alone.** Its Löhner ratio is unchanged by
+  the cube's affine map, and every shell block is glue-frozen, so a logical
+  indicator on the shells would have flagged blocks that may not move; the
+  shells report zero instead, and `τ_max` is the cube's.
+- **TreeAMR 0.3.2 (M23) is not taken yet**: TreeIOHDF5 0.2.1 admits TreeAMR
+  `=0.3.0, =0.3.1` only, and regridding and checkpoints need nothing of M23.
+- **The first runs on the ball refined nothing** (job 622687, 2026-12-01): the
+  marks kept `glue_frozen`'s fixed ring of two blocks, TreeAMR's `regrid!`
+  keeps the blocks the glue reads as well — a ring deeper on these balls — and
+  drops their flags without a word. The marks now keep exactly TreeAMR's set
+  (`glue_kept`). The rerun (job 622708) refined the wave and not the hole,
+  whose `τ_max` was below the default tolerance at every `N`; two rows below
+  it (job 622740) refined about the horizon.
+- **The branch's full suite failed in four places beside the cube** (job
+  622710): the ball's wall-rate kernel, written on `main` (#44) before the
+  corners were physical, mapped its positions a second time — the same mistake
+  as `ball_error!`'s; the slot norms called `_slot_point` with an old
+  signature; the several-holes methods lacked the `ball` keyword; and an error
+  norm differed from its reference by an ulp. All were fixed, and job 622734
+  passed (8589 tests; the one broken is `unified_tests.jl`'s record of
+  TreeAMR 0.3.1's mirror bug on the reduced ball, from `main`).
+- **TreeAMR 0.3.3 and TreeIOHDF5 0.2.2** (2026-12-02, Erik: "incorporate the new
+  unification rules"). TreeAMR took the same rule as this package's #44 (its
+  #58, `docs/src/unified.md`): `isunified` and `unified_deviation`, a fill at the
+  end of `adapt_to_initial_data!`, a regrid recipe that fills with the hook
+  before the gather, and the stage P fix at an interpolated glue's mirror plane.
+  This package already unified `du`, every writer and the regrid's transfer, so
+  what changed is the check — `state_unified` is `isunified`, with no second
+  state vector, and `state_deviation` reports the size of a failure — and the
+  mirror test, which passes and is no longer marked broken. TreeIOHDF5 0.2.2
+  admits TreeAMR 0.3.3, which lifted the 0.3.1 floor that had kept M23 out.
+  The full suite passed on Symmetry (job 623514: 8593 tests, none broken, 44 min).
 
 ### The symmetric domains
 

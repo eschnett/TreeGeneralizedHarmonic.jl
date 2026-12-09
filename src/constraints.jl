@@ -213,22 +213,34 @@ the one ported function written against `dmetric`.
                                        ::Val{G}, ::Val{q},
                                        ::Val{HASH}) where {G,q,HASH}
     I = @index(Global, NTuple)
+    gh_constraint_point!(diag, work, Hwork, origins, spacings, mask, t, I, Val(G),
+                         Val(q), Val(HASH))
+end
+
+# [`gh_constraint_kernel!`](@ref) at one point `I = (i1, i2, i3, block)` of a
+# block whose spacing is physical: the brick's, and the ball's cube (holes in
+# the cube, added 2026-11-30), whose blocks get their physical corners and
+# spacings and so the brick's bits.
+@inline function gh_constraint_point!(diag, work, Hwork, origins, spacings, mask, t,
+                                      I, ::Val{G}, ::Val{q},
+                                      ::Val{HASH}) where {G,q,HASH}
     b = I[4]
-    inner = ntuple(d -> I[d], Val(3))
+    inner = (I[1], I[2], I[3])
     T = eltype(diag)
+    x = point_position(origins, spacings, b, I)
 
     # A masked point writes zeros and reads nothing (amended with the port to
     # TreeAMR 0.3): the frozen core's data need not be a metric, and since
     # closed blocks TreeAMR projects a reflecting wall plane onto each
     # variable's parity at every fill, which in the core at an octant's
     # corner leaves `g^{tt}` positive — `metric_quantities`' `sqrt` would
-    # throw rather than give the `NaN` the branch below was written for.
-    if !is_evolved(mask, point_position(origins, spacings, b, I))
-        ntuple(Val(4)) do a
-            diag[inner..., DIAG_CGH + a - 1, b] = zero(T)
-            nothing
-        end
-        diag[inner..., DIAG_MASK, b] = zero(T)
+    # throw rather than give the `NaN` a multiplication by a zero `keep`
+    # would. **A branch, not a multiplication by zero (fixed in step 5)**:
+    # `0 · NaN = NaN`, `CLAUDE.md`'s trap, met here rather than in the
+    # right-hand side; every masked slot in this file is written through a
+    # branch for that reason.
+    if !is_evolved(mask, x)
+        _gauge_masked!(diag, inner, b, T)
     else
         inv_h = inv(spacings[b])
         w1 = derivative_weights(T, Val(q), Val(1))
@@ -246,28 +258,37 @@ the one ported function written against `dmetric`.
                 axis_stencil(w1, work, var + (v - 1) * sv, st[d])
             end)
         end
-
-        g4, gu4, α, β, _, sqrtγ = metric_quantities(_sym4(hv))
-        ∂ₜh = β[1]*∂h[1] + β[2]*∂h[2] + β[3]*∂h[3] + (α / sqrtγ) * Πv
-        # At the point's position and time, for a source that reads them (step B1).
-        Hl, _ = gauge_source(T, Hwork, inner, b, Val(HASH),
-                             point_position(origins, spacings, b, I), t, hv, ∂ₜh, ∂h)
-        Cl = g4 * gauge_constraint_at_node(g4, _dg4_last(∂ₜh, ∂h), gu4 * Hl)
-
-        # **A branch, not a multiplication by zero (fixed in step 5).** Step 4
-        # wrote `keep * Cl[a]`, which is the same number for every mask that
-        # exists when nothing is masked. It is not the same number once the
-        # interior is: the frozen core holds stale data on which `C_a` may be
-        # `NaN`, and `0 · NaN = NaN` — `CLAUDE.md`'s trap, met here rather than
-        # in the right-hand side. Every masked slot in this file is written
-        # through a branch for that reason.
-        keep = is_evolved(mask, point_position(origins, spacings, b, I))
-        ntuple(Val(4)) do a
-            diag[inner..., DIAG_CGH + a - 1, b] = keep ? Cl[a] : zero(T)
-            nothing
-        end
-        diag[inner..., DIAG_MASK, b] = keep ? one(T) : zero(T)
+        _gauge_constraint_store!(diag, Hwork, inner, b, T, x, t, hv, Πv, ∂h,
+                                 Val(HASH))
     end
+    return nothing
+end
+
+@inline function _gauge_masked!(diag, inner, b, ::Type{T}) where {T}
+    ntuple(Val(4)) do a
+        diag[inner..., DIAG_CGH + a - 1, b] = zero(T)
+        nothing
+    end
+    diag[inner..., DIAG_MASK, b] = zero(T)
+    return nothing
+end
+
+# `C_a` at an evolved point from the state and its physical first derivatives,
+# however they were formed — the brick's stencils, or a shell's through the
+# chain rule — at the point's physical position `x`.
+@inline function _gauge_constraint_store!(diag, Hwork, inner, b, ::Type{T}, x, t,
+                                          hv, Πv, ∂h, ::Val{HASH}) where {T,HASH}
+    g4, gu4, α, β, _, sqrtγ = metric_quantities(_sym4(hv))
+    ∂ₜh = β[1]*∂h[1] + β[2]*∂h[2] + β[3]*∂h[3] + (α / sqrtγ) * Πv
+    # At the point's position and time, for a source that reads them (step B1).
+    Hl, _ = gauge_source(T, Hwork, inner, b, Val(HASH), x, t, hv, ∂ₜh, ∂h)
+    Cl = g4 * gauge_constraint_at_node(g4, _dg4_last(∂ₜh, ∂h), gu4 * Hl)
+    ntuple(Val(4)) do a
+        diag[inner..., DIAG_CGH + a - 1, b] = Cl[a]
+        nothing
+    end
+    diag[inner..., DIAG_MASK, b] = one(T)
+    return nothing
 end
 
 """
@@ -435,22 +456,27 @@ matter's, `ℋ − 16πρ` and `ℳ_i − 8πS_i`. Without it the kernel is the 
                                         ::Val{q}, ::Val{HASH}, mat,
                                         ::Val{HASMATTER}) where {G,q,HASH,HASMATTER}
     I = @index(Global, NTuple)
+    adm_constraint_point!(diag, work, Hwork, origins, spacings, damping, γ2, mask, t,
+                          I, Val(G), Val(q), Val(HASH), mat, Val(HASMATTER))
+end
+
+# [`adm_constraint_kernel!`](@ref) at one point of a block whose spacing is
+# physical, the brick's or the ball's cube's, as [`gh_constraint_point!`](@ref).
+@inline function adm_constraint_point!(diag, work, Hwork, origins, spacings, damping,
+                                       γ2, mask, t, I, ::Val{G}, ::Val{q},
+                                       ::Val{HASH}, mat,
+                                       ::Val{HASMATTER}) where {G,q,HASH,HASMATTER}
     b = I[4]
-    inner = ntuple(d -> I[d], Val(3))
+    inner = (I[1], I[2], I[3])
     T = eltype(diag)
     x = point_position(origins, spacings, b, I)
-    γ0 = damping_rate(damping, t, x)
 
     # A masked point writes zeros and reads nothing, as in
-    # `gh_constraint_kernel!` (amended with the port to TreeAMR 0.3).
+    # `gh_constraint_point!` (amended with the port to TreeAMR 0.3).
     if !is_evolved(mask, x)
-        diag[inner..., DIAG_HAM, b] = zero(T)
-        ntuple(Val(3)) do i
-            diag[inner..., DIAG_MOM + i - 1, b] = zero(T)
-            nothing
-        end
-        diag[inner..., DIAG_MASK, b] = zero(T)
+        _adm_masked!(diag, inner, b, T)
     else
+        γ0 = damping_rate(damping, t, x)
         inv_h = inv(spacings[b])
         inv_h² = inv_h * inv_h
         w1 = derivative_weights(T, Val(q), Val(1))
@@ -484,47 +510,251 @@ matter's, `ℋ − 16πρ` and `ℳ_i − 8πS_i`. Without it the kernel is the 
             end)
         end
 
-        g4, gu4, α, β, γu, sqrtγ = metric_quantities(_sym4(hv))
-        # The algebraic source's gradient needs `∂_t g`, which the first
-        # evolution equation gives without the source (added 2026-10-02).
-        ∂ₜh₀ = β[1]*∂h[1] + β[2]*∂h[2] + β[3]*∂h[3] + (α / sqrtγ) * Πv
-        Hl, dHl = gauge_source(T, Hwork, inner, b, Val(HASH), x, t, hv, ∂ₜh₀, ∂h)
-        ∂ₜh, ∂ₜΠ₀ = gh_node_rhs_expanded(hv, Πv, ∂h, ∂Π, ∂∂h, Hl, dHl, γ0, γ2)
-        # The matter at the point, and its term in `∂ₜΠ` (GH-3; each name assigned
-        # once, since the closures below capture some of them).
-        m = _monitor_matter(mat, inner, b, Val(HASMATTER))
-        ∂ₜΠ = _with_matter_source(∂ₜΠ₀, m, g4, α, β, γu, sqrtγ)
+        _adm_constraint_store!(diag, Hwork, inner, b, T, x, t, γ0, γ2, hv, Πv, ∂h, ∂Π,
+                               ∂∂h, mat, Val(HASH), Val(HASMATTER))
+    end
+    return nothing
+end
 
-        φ = α / sqrtγ
-        # ∂_i∂_t g: the first evolution equation differentiated along x^i.
-        ∂ᵢ∂ₜh = ntuple(Val(3)) do i
-            dα, dβ, dsqrtγ, _ = metric_derivatives_along(gu4, α, β, γu, sqrtγ, ∂h[i])
-            dφ = (dα - φ * dsqrtγ) / sqrtγ
-            acc = dφ * Πv + φ * ∂Π[i]
-            acc + (dβ[1] * ∂h[1] + dβ[2] * ∂h[2] + dβ[3] * ∂h[3]) +
-            (β[1] * ∂∂h[_pairindex3(i, 1)] + β[2] * ∂∂h[_pairindex3(i, 2)] +
-             β[3] * ∂∂h[_pairindex3(i, 3)])
+@inline function _adm_masked!(diag, inner, b, ::Type{T}) where {T}
+    diag[inner..., DIAG_HAM, b] = zero(T)
+    ntuple(Val(3)) do i
+        diag[inner..., DIAG_MOM + i - 1, b] = zero(T)
+        nothing
+    end
+    diag[inner..., DIAG_MASK, b] = zero(T)
+    return nothing
+end
+
+# `ℋ` and `ℳ_i` at an evolved point from the state and its physical first and
+# second derivatives, however they were formed, at the point's physical position.
+@inline function _adm_constraint_store!(diag, Hwork, inner, b, ::Type{T}, x, t, γ0, γ2,
+                                        hv, Πv, ∂h, ∂Π, ∂∂h, mat, ::Val{HASH},
+                                        ::Val{HASMATTER}) where {T,HASH,HASMATTER}
+    g4, gu4, α, β, γu, sqrtγ = metric_quantities(_sym4(hv))
+    # The algebraic source's gradient needs `∂_t g`, which the first
+    # evolution equation gives without the source (added 2026-10-02).
+    ∂ₜh₀ = β[1]*∂h[1] + β[2]*∂h[2] + β[3]*∂h[3] + (α / sqrtγ) * Πv
+    Hl, dHl = gauge_source(T, Hwork, inner, b, Val(HASH), x, t, hv, ∂ₜh₀, ∂h)
+    ∂ₜh, ∂ₜΠ₀ = gh_node_rhs_expanded(hv, Πv, ∂h, ∂Π, ∂∂h, Hl, dHl, γ0, γ2)
+    # The matter at the point, and its term in `∂ₜΠ` (GH-3; each name assigned
+    # once, since the closures below capture some of them).
+    m = _monitor_matter(mat, inner, b, Val(HASMATTER))
+    ∂ₜΠ = _with_matter_source(∂ₜΠ₀, m, g4, α, β, γu, sqrtγ)
+
+    φ = α / sqrtγ
+    # ∂_i∂_t g: the first evolution equation differentiated along x^i.
+    ∂ᵢ∂ₜh = ntuple(Val(3)) do i
+        dα, dβ, dsqrtγ, _ = metric_derivatives_along(gu4, α, β, γu, sqrtγ, ∂h[i])
+        dφ = (dα - φ * dsqrtγ) / sqrtγ
+        acc = dφ * Πv + φ * ∂Π[i]
+        acc + (dβ[1] * ∂h[1] + dβ[2] * ∂h[2] + dβ[3] * ∂h[3]) +
+        (β[1] * ∂∂h[_pairindex3(i, 1)] + β[2] * ∂∂h[_pairindex3(i, 2)] +
+         β[3] * ∂∂h[_pairindex3(i, 3)])
+    end
+    # ∂_t∂_t g: the same equation differentiated along t, with ∂_tΠ from
+    # the reduced equation.
+    dαt, dβt, dsqrtγt, _ = metric_derivatives_along(gu4, α, β, γu, sqrtγ, ∂ₜh)
+    dφt = (dαt - φ * dsqrtγt) / sqrtγ
+    ∂ₜ∂ₜh = dφt * Πv + φ * ∂ₜΠ +
+            (dβt[1] * ∂h[1] + dβt[2] * ∂h[2] + dβt[3] * ∂h[3]) +
+            (β[1] * ∂ᵢ∂ₜh[1] + β[2] * ∂ᵢ∂ₜh[2] + β[3] * ∂ᵢ∂ₜh[3])
+
+    dd = (∂ₜ∂ₜh, ∂ᵢ∂ₜh[1], ∂ᵢ∂ₜh[2], ∂ᵢ∂ₜh[3],
+          ∂∂h[1], ∂∂h[2], ∂∂h[3], ∂∂h[4], ∂∂h[5], ∂∂h[6])
+    ℋ₀, ℳ₀ = adm_constraints_at_node(g4, gu4, α, β, _dg4(∂ₜh, ∂h), _ddg4(dd))
+    ℋ, ℳ = _with_matter_constraints(ℋ₀, ℳ₀, m)
+
+    diag[inner..., DIAG_HAM, b] = ℋ
+    ntuple(Val(3)) do i
+        diag[inner..., DIAG_MOM + i - 1, b] = ℳ[i]
+        nothing
+    end
+    diag[inner..., DIAG_MASK, b] = one(T)
+    return nothing
+end
+
+# --- on the ball ---------------------------------------------------------------------
+#
+# The two monitors on TreeMultiPatch's ball (holes in the cube, added 2026-11-30):
+# the cube's blocks run the brick's point functions with their physical corners
+# and spacings, so that they are the brick kernels' bits; a shell's block takes
+# the same stencils along its logical axes and turns them into physical
+# derivatives through the map, as the right-hand side's shells do
+# (`gh_shell_head`):
+#
+#     ∂_i f    = K^a_i D_a f ,
+#     ∂_i∂_j f = K^a_i K^b_j (D_a D_b f − K^c_k H^k_ab D_c f) ,
+#
+# with `K^a_i = ∂ξ^a/∂x^i` and `H^k_ab = ∂²x^k/∂ξ^a∂ξ^b` ([`shell_geometry`](@ref)).
+# From there on the algebra is the brick's, at the point's physical position.
+
+# The pair `(d1, d2)` of slot `n` of `(xx, xy, xz, yy, yz, zz)`.
+@inline _pair3(n) = n == 1 ? (1, 1) : n == 2 ? (1, 2) : n == 3 ? (1, 3) :
+                    n == 4 ? (2, 2) : n == 5 ? (2, 3) : (3, 3)
+
+# The logical gradient of the ten components starting at `base`.
+@inline function _logical_gradient(::Type{T}, w1, work, base, st, sv,
+                                   inv_h) where {T}
+    return ntuple(Val(3)) do a
+        inv_h * SVector{NC,T}(ntuple(Val(NC)) do v
+            axis_stencil(w1, work, base + (v - 1) * sv, st[a])
+        end)
+    end
+end
+
+# `∂_i f = K^a_i D_a f`.
+@inline _physical_gradient(K, D) =
+    ntuple(i -> (K[1][i] * D[1] + K[2][i] * D[2]) + K[3][i] * D[3], Val(3))
+
+# `K^a_i K^b_j E_ab` summed over `b`, for one `a`.
+@inline _kke(K, E, i, j, a) =
+    K[a][i] * ((K[1][j] * E[_pairindex3(a, 1)] + K[2][j] * E[_pairindex3(a, 2)]) +
+               K[3][j] * E[_pairindex3(a, 3)])
+
+# The six physical second derivatives from the logical ones `DD` (packed as
+# `_pair3`) and the logical gradient `D`.
+@inline function _physical_hessian(K, H, D, DD)
+    E = ntuple(Val(6)) do n
+        a, b = _pair3(n)
+        L1 = (K[1][1] * H[1][a][b] + K[1][2] * H[2][a][b]) + K[1][3] * H[3][a][b]
+        L2 = (K[2][1] * H[1][a][b] + K[2][2] * H[2][a][b]) + K[2][3] * H[3][a][b]
+        L3 = (K[3][1] * H[1][a][b] + K[3][2] * H[2][a][b]) + K[3][3] * H[3][a][b]
+        DD[n] - ((L1 * D[1] + L2 * D[2]) + L3 * D[3])
+    end
+    return ntuple(Val(6)) do m
+        i, j = _pair3(m)
+        (_kke(K, E, i, j, 1) + _kke(K, E, i, j, 2)) + _kke(K, E, i, j, 3)
+    end
+end
+
+# A shell's point: its linear index into the working array, its logical and
+# physical positions, and its patch.
+@inline function _shell_point(work, origins, spacings, patches, layout, I, ::Val{G}) where {G}
+    b = I[4]
+    st, sv, sb = work_strides(work)
+    var = 1 + (b - 1) * sb +
+          (I[1] + G[1] - 1) * st[1] + (I[2] + G[2] - 1) * st[2] +
+          (I[3] + G[3] - 1) * st[3]
+    ξ = point_position(origins, spacings, b, I)
+    p = Int(patches[b])
+    return var, st, sv, ξ, p, TreeAMR.chart_map(layout, ξ, p)
+end
+
+# `C_a` at one point of a shell's block.
+@inline function gh_shell_constraint_point!(diag, work, Hwork, origins, spacings,
+                                            patches, layout, mask, t, I, ::Val{G},
+                                            ::Val{q}, ::Val{HASH}) where {G,q,HASH}
+    b = I[4]
+    inner = (I[1], I[2], I[3])
+    T = eltype(diag)
+    var, st, sv, ξ, p, x = _shell_point(work, origins, spacings, patches, layout, I,
+                                        Val(G))
+    if !is_evolved(mask, x)
+        _gauge_masked!(diag, inner, b, T)
+    else
+        inv_h = inv(spacings[b])
+        w1 = derivative_weights(T, Val(q), Val(1))
+        K = _inv3(TreeAMR.chart_jacobian(layout, ξ, p))
+        hv = SVector{NC,T}(ntuple(v -> (@inbounds work[var + (v - 1) * sv]), Val(NC)))
+        Πv = SVector{NC,T}(ntuple(v -> (@inbounds work[var + (NC + v - 1) * sv]),
+                                  Val(NC)))
+        ∂h = _physical_gradient(K, _logical_gradient(T, w1, work, var, st, sv, inv_h))
+        _gauge_constraint_store!(diag, Hwork, inner, b, T, x, t, hv, Πv, ∂h,
+                                 Val(HASH))
+    end
+    return nothing
+end
+
+# `ℋ` and `ℳ_i` at one point of a shell's block.
+@inline function adm_shell_constraint_point!(diag, work, Hwork, origins, spacings,
+                                             patches, layout, damping, γ2, mask, t, I,
+                                             ::Val{G}, ::Val{q}, ::Val{HASH}, mat,
+                                             ::Val{HASMATTER}) where {G,q,HASH,
+                                                                     HASMATTER}
+    b = I[4]
+    inner = (I[1], I[2], I[3])
+    T = eltype(diag)
+    var, st, sv, ξ, p, x = _shell_point(work, origins, spacings, patches, layout, I,
+                                        Val(G))
+    if !is_evolved(mask, x)
+        _adm_masked!(diag, inner, b, T)
+    else
+        γ0 = damping_rate(damping, t, x)
+        inv_h = inv(spacings[b])
+        inv_h² = inv_h * inv_h
+        w1 = derivative_weights(T, Val(q), Val(1))
+        w2 = derivative_weights(T, Val(q), Val(2))
+        K, H = shell_geometry(layout, ξ, p)
+        hv = SVector{NC,T}(ntuple(v -> (@inbounds work[var + (v - 1) * sv]), Val(NC)))
+        Πv = SVector{NC,T}(ntuple(v -> (@inbounds work[var + (NC + v - 1) * sv]),
+                                  Val(NC)))
+        Dh = _logical_gradient(T, w1, work, var, st, sv, inv_h)
+        DΠ = _logical_gradient(T, w1, work, var + NC * sv, st, sv, inv_h)
+        DDh = ntuple(Val(6)) do n
+            d1, d2 = _pair3(n)
+            inv_h² * SVector{NC,T}(ntuple(Val(NC)) do v
+                d1 == d2 ? axis_stencil(w2, work, var + (v - 1) * sv, st[d1]) :
+                mixed_stencil(w1, work, var + (v - 1) * sv, st[d1], st[d2])
+            end)
         end
-        # ∂_t∂_t g: the same equation differentiated along t, with ∂_tΠ from
-        # the reduced equation.
-        dαt, dβt, dsqrtγt, _ = metric_derivatives_along(gu4, α, β, γu, sqrtγ, ∂ₜh)
-        dφt = (dαt - φ * dsqrtγt) / sqrtγ
-        ∂ₜ∂ₜh = dφt * Πv + φ * ∂ₜΠ +
-                (dβt[1] * ∂h[1] + dβt[2] * ∂h[2] + dβt[3] * ∂h[3]) +
-                (β[1] * ∂ᵢ∂ₜh[1] + β[2] * ∂ᵢ∂ₜh[2] + β[3] * ∂ᵢ∂ₜh[3])
+        _adm_constraint_store!(diag, Hwork, inner, b, T, x, t, γ0, γ2, hv, Πv,
+                               _physical_gradient(K, Dh), _physical_gradient(K, DΠ),
+                               _physical_hessian(K, H, Dh, DDh), mat, Val(HASH),
+                               Val(HASMATTER))
+    end
+    return nothing
+end
 
-        dd = (∂ₜ∂ₜh, ∂ᵢ∂ₜh[1], ∂ᵢ∂ₜh[2], ∂ᵢ∂ₜh[3],
-              ∂∂h[1], ∂∂h[2], ∂∂h[3], ∂∂h[4], ∂∂h[5], ∂∂h[6])
-        ℋ₀, ℳ₀ = adm_constraints_at_node(g4, gu4, α, β, _dg4(∂ₜh, ∂h), _ddg4(dd))
-        ℋ, ℳ = _with_matter_constraints(ℋ₀, ℳ₀, m)
+"""
+    gh_ball_constraint_kernel!(diag, work, Hwork, corigins, cspacings, patches, layout,
+                               mask, t, ::Val{G}, ::Val{q}, ::Val{HASH})
 
-        keep = is_evolved(mask, x)
-        diag[inner..., DIAG_HAM, b] = keep ? ℋ : zero(T)
-        ntuple(Val(3)) do i
-            diag[inner..., DIAG_MOM + i - 1, b] = keep ? ℳ[i] : zero(T)
-            nothing
-        end
-        diag[inner..., DIAG_MASK, b] = keep ? one(T) : zero(T)
+[`gh_constraint_kernel!`](@ref) on the ball, the branch per block on its patch as
+in [`gh_ball_rhs_kernel!`](@ref): the cube's blocks run the brick's point function
+with their physical corners and spacings, a shell's block its own with the chain
+rule. `corigins` and `cspacings` are [`BallGeometry`](@ref)'s, the cube's entries
+physical and the shells' logical.
+"""
+@kernel function gh_ball_constraint_kernel!(diag, @Const(work), Hwork,
+                                            @Const(corigins), @Const(cspacings),
+                                            @Const(patches), layout, mask, t,
+                                            ::Val{G}, ::Val{q},
+                                            ::Val{HASH}) where {G,q,HASH}
+    I = @index(Global, NTuple)
+    if patches[I[4]] == 1
+        gh_constraint_point!(diag, work, Hwork, corigins, cspacings, mask, t, I,
+                             Val(G), Val(q), Val(HASH))
+    else
+        gh_shell_constraint_point!(diag, work, Hwork, corigins, cspacings, patches,
+                                   layout, mask, t, I, Val(G), Val(q), Val(HASH))
+    end
+end
+
+"""
+    adm_ball_constraint_kernel!(diag, work, Hwork, corigins, cspacings, patches,
+                                layout, damping, γ2, mask, t, ::Val{G}, ::Val{q},
+                                ::Val{HASH}, mat, ::Val{HASMATTER})
+
+[`adm_constraint_kernel!`](@ref) on the ball, as
+[`gh_ball_constraint_kernel!`](@ref) is the gauge constraint's.
+"""
+@kernel function adm_ball_constraint_kernel!(diag, @Const(work), Hwork,
+                                             @Const(corigins), @Const(cspacings),
+                                             @Const(patches), layout, damping, γ2,
+                                             mask, t, ::Val{G}, ::Val{q},
+                                             ::Val{HASH}, mat,
+                                             ::Val{HASMATTER}) where {G,q,HASH,
+                                                                     HASMATTER}
+    I = @index(Global, NTuple)
+    if patches[I[4]] == 1
+        adm_constraint_point!(diag, work, Hwork, corigins, cspacings, damping, γ2,
+                              mask, t, I, Val(G), Val(q), Val(HASH), mat,
+                              Val(HASMATTER))
+    else
+        adm_shell_constraint_point!(diag, work, Hwork, corigins, cspacings, patches,
+                                    layout, damping, γ2, mask, t, I, Val(G), Val(q),
+                                    Val(HASH), mat, Val(HASMATTER))
     end
 end
 
@@ -555,14 +785,24 @@ a monitor run on unfilled ghosts measures whatever was left there.
 
 [`constraint_norms`](@ref) is what turns the field into the numbers the
 record holds.
+
+On the ball (holes in the cube, added 2026-11-30) it launches
+[`gh_ball_constraint_kernel!`](@ref): the cube's blocks are the brick's, and a
+shell's takes its derivatives through the map's chain rule.
 """
 function gh_constraint!(p::GHProblem{T}, u, t;
                         mask=interior_mask(p.interior, T(t))) where {T}
-    refuse_on_ball(p, "gh_constraint!")
     _prepare_monitor!(p, u, t)
-    map_blocks!(gh_constraint_kernel!, p.U, p.diag.work, p.U.work,
-                gauge_work(p.Hsrc, t), p.origins, p.spacings, mask,
-                eltype(p.U.work)(t), p.valG, p.valq, p.valH)
+    g = p.ball
+    if g === nothing
+        map_blocks!(gh_constraint_kernel!, p.U, p.diag.work, p.U.work,
+                    gauge_work(p.Hsrc, t), p.origins, p.spacings, mask,
+                    eltype(p.U.work)(t), p.valG, p.valq, p.valH)
+    else
+        map_blocks!(gh_ball_constraint_kernel!, p.U, p.diag.work, p.U.work,
+                    gauge_work(p.Hsrc, t), g.corigins, g.cspacings, g.patches,
+                    g.layout, mask, eltype(p.U.work)(t), p.valG, p.valq, p.valH)
+    end
     return p
 end
 
@@ -581,17 +821,27 @@ where the gauge constraint runs at every one.
 or a matter adapter, with which the constraints written are `ℋ − 16πρ` and
 `ℳ_i − 8πS_i` and `∂ₜΠ` carries the matter's term. It needs the matter at the
 point only, so the owned vertices the adapter answers for suffice.
+
+On the ball (holes in the cube, added 2026-11-30) it launches
+[`adm_ball_constraint_kernel!`](@ref), as [`gh_constraint!`](@ref) does.
 """
 function adm_constraint!(p::GHProblem{T}, u, t;
                          mask=interior_mask(p.interior, T(t)),
                          matter=nothing) where {T}
-    refuse_on_ball(p, "adm_constraint!")
     _prepare_monitor!(p, u, t)
     at = bind_matter(matter, p.U)
-    map_blocks!(adm_constraint_kernel!, p.U, p.diag.work, p.U.work,
-                gauge_work(p.Hsrc, t), p.origins, p.spacings, p.case.γ0,
-                p.case.γ2, mask, eltype(p.U.work)(t), p.valG, p.valq, p.valH,
-                at, has_matter(at))
+    g = p.ball
+    if g === nothing
+        map_blocks!(adm_constraint_kernel!, p.U, p.diag.work, p.U.work,
+                    gauge_work(p.Hsrc, t), p.origins, p.spacings, p.case.γ0,
+                    p.case.γ2, mask, eltype(p.U.work)(t), p.valG, p.valq, p.valH,
+                    at, has_matter(at))
+    else
+        map_blocks!(adm_ball_constraint_kernel!, p.U, p.diag.work, p.U.work,
+                    gauge_work(p.Hsrc, t), g.corigins, g.cspacings, g.patches,
+                    g.layout, p.case.γ0, p.case.γ2, mask, eltype(p.U.work)(t),
+                    p.valG, p.valq, p.valH, at, has_matter(at))
+    end
     return p
 end
 
@@ -627,10 +877,15 @@ The mask defaults to the problem's own interior at this `t`, which is
 `CODE.md`'s rule that the modified region is never reported as a numerical
 solution; [`AllPoints`](@ref) is how a test asks for the unmasked number
 and sees how much larger it is.
+
+**On the ball** (holes in the cube, added 2026-12-01) the same kernel runs on
+every patch: it reads the point and no stencil, and the problem's positions
+are physical there ([`BallCorners`](@ref)), so the mask, the layer and the
+drift's shell are the brick's. [`ball_error!`](@ref) is the unmasked error of
+step B5, every point and no interior.
 """
 function gh_error!(p::GHProblem{T}, u, t; mask=interior_mask(p.interior, T(t)),
                    shell=(zero(T), -one(T))) where {T}
-    refuse_on_ball(p, "gh_error! (on a ball, ball_error!)")
     scatter!(p.U, u)
     map_blocks!(gh_error_kernel!, p.U, p.diag.work, p.U.work, p.origins,
                 p.spacings, p.case.background, p.interior, mask, T(t),
@@ -721,14 +976,26 @@ struct SlotNorms{NV,VOL,M}
 end
 
 @inline (f::SlotNorms{NV,VOL,M})(acc, p) where {NV,VOL,M} =
-    TreeAMR.combine(acc, _slot_point(Val(NV), Val(VOL), Val(M),
-                                     f.level < 0 || p.level == f.level, p))
+    TreeAMR.combine(acc, _slot_point(Val(NV), Val(M), f.level < 0 || p.level == f.level,
+                                     p, VOL ? p.h^3 : one(p.h)))
 
-# One point's contribution; zeros where `keep` is false.
-@inline function _slot_point(::Val{NV}, ::Val{VOL}, ::Val{M}, keep::Bool,
-                             p) where {NV,VOL,M}
+# The same fold on the ball (holes in the cube, added 2026-11-30): the weight is
+# the point's physical cell volume `√g h³`, with `p.x` logical and `p.tag` the
+# patch, as [`ball_norms`](@ref) weighs it.
+struct BallSlotNorms{NV,VOL,M,L}
+    level::Int
+    layout::L
+end
+
+@inline (f::BallSlotNorms{NV,VOL,M})(acc, p) where {NV,VOL,M} =
+    TreeAMR.combine(acc, _slot_point(Val(NV), Val(M), f.level < 0 || p.level == f.level,
+                                     p, VOL ? TreeMultiPatch.volume_element(
+                                         f.layout, p.x, Int(p.tag)) * p.h^3 :
+                                            one(p.h)))
+
+# One point's contribution with weight `w`; zeros where `keep` is false.
+@inline function _slot_point(::Val{NV}, ::Val{M}, keep::Bool, p, w) where {NV,M}
     z = zero(p.h)
-    w = VOL ? p.h^3 : one(p.h)
     m = p.u[M]
     return (n=Sum(keep ? m : z), vol=Sum(keep ? m * w : z),
             s2=ntuple(i -> Sum(keep ? p.u[i] * p.u[i] * w : z), Val(NV)),
@@ -760,6 +1027,10 @@ last wrote, and since the monitors write disjoint slots — `C_a`, then `ℋ`
 and `ℳ_i`, then the error, the residual and the drift — one fold after all
 of them is what [`record_norms`](@ref) is. `at_level = ℓ` keeps the points
 of refinement level `ℓ` alone, the `L∞` included.
+
+On the ball (holes in the cube, added 2026-11-30) the volume weight is the
+point's physical one, `√g h³` ([`ball_norms`](@ref)'s), so the norms and the
+evolved volume are physical on every patch.
 """
 function diag_norms(p::GHProblem{T}, slots::UnitRange{Int}; weighting::Symbol=:volume,
                     at_level=nothing) where {T}
@@ -772,8 +1043,17 @@ end
 
 function _diag_norms(p::GHProblem{T}, ::Val{NV}, ::Val{VOL}, ::Val{M}, lo::Int,
                      level::Int) where {T,NV,VOL,M}
-    r = mesh_fold(SlotNorms{NV,VOL,M}(level), TreeAMR.combine, _slot_init(T, Val(NV)),
+    g = p.ball
+    r = if g === nothing
+        mesh_fold(SlotNorms{NV,VOL,M}(level), TreeAMR.combine, _slot_init(T, Val(NV)),
                   p.diag; vars=lo:(lo + NV - 1), primaries=true)
+    else
+        forest = p.diag.forest
+        mesh_fold(BallSlotNorms{NV,VOL,M,typeof(g.layout)}(level, g.layout),
+                  TreeAMR.combine, _slot_init(T, Val(NV)), p.diag;
+                  vars=lo:(lo + NV - 1), tag=k -> Int32(patch(forest, k)),
+                  primaries=true)
+    end
     return (first=lo, points=r.n.value, volume=r.vol.value,
             s2=SVector{NV,T}(map(s -> s.value, r.s2)),
             mx=SVector{NV,T}(map(m -> m.value, r.mx)))
@@ -913,7 +1193,8 @@ struct LevelSlotNorms{NV,VOL,M,L}
 end
 
 @inline (f::LevelSlotNorms{NV,VOL,M,L})(acc, p) where {NV,VOL,M,L} =
-    addto(acc, p.level - f.lmin + 1, _slot_point(Val(NV), Val(VOL), Val(M), true, p))
+    addto(acc, p.level - f.lmin + 1,
+          _slot_point(Val(NV), Val(M), true, p, VOL ? p.h^3 : one(p.h)))
 
 function _level_norms(p::GHProblem{T}, ::Val{NV}, ::Val{VOL}, lmin::Int,
                       ::Val{L}) where {T,NV,VOL,L}

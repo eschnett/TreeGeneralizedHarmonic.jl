@@ -110,20 +110,183 @@ end
         @test all(iszero, worst)
     end
 
-    # Guards the monitors that are not built on a ball: their kernels form
-    # positions from TreeAMR's logical origins and take derivatives without the
-    # chain rule. TreeAMR 0.2.12 refused their launch for a missing keyword;
-    # TreeAMR 0.3 would run them, so they refuse a ball themselves.
-    @testset "the brick's monitors refuse a ball" begin
+    # The constraint monitors on the ball (holes in the cube): a spinning harmonic
+    # hole of mass one, boosted at `1/5` and centred at `(9, 4, −3)`, outside the
+    # ball of radius 4 — an exact vacuum solution in harmonic coordinates, so
+    # `C_a`, `ℋ` and `ℳ_i` vanish and what the monitors report is their
+    # truncation error; smooth on every patch, and no symmetry of it lines up
+    # with the ball's.
+    hole_outside_b4(N) = begin
         layout = ball_layout_b5(T)
-        case = ball_case(T, Minkowski(); layout=layout, ε_KO=T(1 // 2), γ0=one(T),
-                         γ2=zero(T))
-        p = ball_problem(T, case, layout; N=8, q=4)
+        line = TreeGeneralizedHarmonic.HoleCenter(T, (9, 4, -3), (0, 0, 1 // 5))
+        bg = TreeGeneralizedHarmonic.hole_on_line(T, 1, 1 // 2, line; harmonic=true)
+        case = ball_case(T, bg; layout=layout, ε_KO=T(1 // 2), γ0=one(T), γ2=zero(T))
+        p = ball_problem(T, case, layout; N=N, q=4)
         u = statevector(p.U)
-        TreeGeneralizedHarmonic.initial_state!(u, p, zero(T))
-        @test_throws ArgumentError TreeGeneralizedHarmonic.gh_constraint!(p, u, zero(T))
-        @test_throws ArgumentError TreeGeneralizedHarmonic.adm_constraint!(p, u, zero(T))
-        @test_throws ArgumentError TreeGeneralizedHarmonic.gh_error!(p, u, zero(T))
+        fill_exact!(p.U, case, T(1 // 3); layout=layout)
+        gather!(u, p.U)
+        (; p, u, layout)
+    end
+
+    # Guards the per-block branch of the monitors' ball kernels: the cube's blocks
+    # must be the brick kernels' bits — `gh_constraint_kernel!` and
+    # `adm_constraint_kernel!` launched on the same working array with the cube's
+    # physical corners and spacings.
+    @testset "the cube's constraints are the brick kernels' bits" begin
+        (; p, u) = hole_outside_b4(8)
+        t = T(1 // 3)
+        cube = findall(==(1), block_patches(p.U.forest))
+        D = TreeGeneralizedHarmonic
+        dk = similar(p.diag.work)
+        gh_constraint!(p, u, t)
+        dk .= NaN
+        map_blocks!(D.gh_constraint_kernel!, p.U, dk, p.U.work, D.gauge_work(p.Hsrc, t),
+                    p.ball.corigins, p.ball.cspacings, AllPoints(), t, p.valG, p.valq,
+                    p.valH)
+        s = [D.DIAG_CGH:(D.DIAG_CGH + 3); D.DIAG_MASK]
+        @test isequal(p.diag.work[:, :, :, s, cube], dk[:, :, :, s, cube])
+        adm_constraint!(p, u, t)
+        dk .= NaN
+        map_blocks!(D.adm_constraint_kernel!, p.U, dk, p.U.work, D.gauge_work(p.Hsrc, t),
+                    p.ball.corigins, p.ball.cspacings, p.case.γ0, p.case.γ2, AllPoints(),
+                    t, p.valG, p.valq, p.valH, nothing, Val(false))
+        s = [D.DIAG_HAM; D.DIAG_MOM:(D.DIAG_MOM + 2); D.DIAG_MASK]
+        @test isequal(p.diag.work[:, :, :, s, cube], dk[:, :, :, s, cube])
+    end
+
+    # Guards the shells' chain rule in the monitors — the inverse Jacobian in
+    # every first derivative, and the Hessian's term in every second one — and
+    # the masked fold on the ball: on every patch `C_a`, `ℋ` and `ℳ_i` of an exact
+    # solution fall at order four, every copy of a glued point included; the
+    # record's norms are `ball_norms`' (each point weighted by `√g h³`); and a
+    # mask that cuts the inner shells zeroes exactly the points it excludes.
+    # A missing Hessian term leaves an `ℋ` that does not converge.
+    @tier :gate @testset "the constraints of a moving hole converge at order 4 on every patch" begin
+        D = TreeGeneralizedHarmonic
+        t = T(1 // 3)
+        errs = map((8, 16)) do N
+            (; p, u) = hole_outside_b4(N)
+            gh_constraint!(p, u, t)
+            ca = [maximum(a -> ball_norms(p, D.DIAG_CGH + a - 1; patches=q:q).linf, 1:4)
+                  for q in 1:13]
+            adm_constraint!(p, u, t)
+            ham = [ball_norms(p, D.DIAG_HAM; patches=q:q).linf for q in 1:13]
+            mom = [maximum(i -> ball_norms(p, D.DIAG_MOM + i - 1; patches=q:q).linf, 1:3)
+                   for q in 1:13]
+            @test constraint_norms(p).ham_l2 ≈ ball_norms(p, D.DIAG_HAM).l2 rtol = 1e-14
+            # The mask: the sphere `r < 2` about the origin, the cube and half the
+            # inner shells.
+            m = D.InteriorMask{T}(SVector{3,T}(0, 0, 0), T(2))
+            adm_constraint!(p, u, t; mask=m)
+            wrong = 0
+            for b in 1:nblocks(p.U), I in CartesianIndices((N + 1, N + 1, N + 1))
+                x = D.point_position(p.origins, p.spacings, b, (Tuple(I)..., b))
+                kept = sqrt(sum(abs2, x)) ≥ 2
+                d = p.diag.work[Tuple(I)..., :, b]
+                ok = d[D.DIAG_MASK] == kept &&
+                     (kept || all(iszero, d[[D.DIAG_HAM; D.DIAG_MOM:(D.DIAG_MOM + 2)]]))
+                wrong += !ok
+            end
+            @test wrong == 0
+            @test isapprox(evolved_volume(p), 4 * T(π) * (4^3 - 2^3) / 3;
+                           rtol=N == 8 ? 0.15 : 0.08)
+            (; ca, ham, mom)
+        end
+        for k in (:ca, :ham, :mom)
+            order = log2.(errs[1][k] ./ errs[2][k])
+            @info "constraint $k on the ball: L∞ by patch at N = 16, and the order" errs[2][k] order
+            @test all(>(3.5), order)
+            @test all(<(1e-5), errs[2][k])
+        end
+    end
+
+    # Guards the error monitor on the ball (holes in the cube): the brick's
+    # pointwise kernel at the problem's physical positions on every patch. Without
+    # a mask it is step B5's `ball_error!`, and both are the error at TreeAMR's
+    # logical position mapped once through the atlas — a cube corner that is
+    # already physical, mapped again, is off by the cube's origin; with a mask it
+    # zeroes exactly the points the mask excludes, as on a brick; and the
+    # indicator, which takes second differences with no chain rule, still refuses
+    # a ball.
+    @testset "the error monitor on a ball is ball_error!'s, masked as on a brick" begin
+        D = TreeGeneralizedHarmonic
+        (; p, u, layout) = hole_outside_b4(8)
+        # The state is the solution at `t = 1/3`, measured at `t = 0`: an error at
+        # every point.
+        ball_error!(p, u, zero(T))
+        e0 = copy(p.diag.work[:, :, :, D.DIAG_ERR, :])
+        gh_error!(p, u, zero(T); mask=AllPoints())
+        @test p.diag.work[:, :, :, D.DIAG_ERR, :] ≈ e0 rtol = 1e-14
+        @test all(>(0), e0)
+        corners = D.block_corners(p.U.forest, T)
+        hs = D.block_spacings(p.U.forest, T)
+        pats = block_patches(p.U.forest)
+        a = statearray(u, p.U)
+        worst = zero(T)
+        for b in 1:nblocks(p.U), I in ((1, 1, 1), (5, 3, 9), (9, 9, 9))
+            ξ = D.point_position(corners, hs, b, (I..., b))
+            ex = D.state_tuple(p.case.background, zero(T),
+                               TreeAMR.chart_map(layout, ξ, Int(pats[b])))
+            e = sqrt(sum(v -> (a[I..., v, b] - ex[v])^2, 1:20))
+            worst = max(worst, abs(e - e0[I..., b]) / e)
+        end
+        @test worst < 1e-12
+        @test error_norms(p).err_l2 ≈ ball_norms(p, D.DIAG_ERR).l2 rtol = 1e-14
+        e1 = copy(p.diag.work[:, :, :, D.DIAG_ERR, :])
+        m = D.InteriorMask{T}(SVector{3,T}(0, 0, 0), T(2))
+        gh_error!(p, u, zero(T); mask=m)
+        wrong = 0
+        for b in 1:nblocks(p.U), I in CartesianIndices((9, 9, 9))
+            x = D.point_position(p.origins, p.spacings, b, (Tuple(I)..., b))
+            kept = sqrt(sum(abs2, x)) ≥ 2
+            d = p.diag.work[Tuple(I)..., :, b]
+            wrong += !(d[D.DIAG_MASK] == kept &&
+                       d[D.DIAG_ERR] == (kept ? e1[Tuple(I)..., b] : 0))
+        end
+        @test wrong == 0
+        @test_throws ArgumentError D.gh_indicator!(p, u, zero(T))
+    end
+
+    # Guards `evolve!` on the ball (holes in the cube): the run is the
+    # integrator's on the ball's schedule, chunk by chunk, at the step the ball's
+    # spacing gives, and its record is the ball's monitors — the error and the
+    # constraints on every patch, `h` the cube's physical spacing. A brick's
+    # schedule, a field set copied across its glues, or a step from the forest's
+    # logical spacings would each be another run; a checkpoint is refused.
+    @tier :gate @testset "evolve! on the ball is gh_solve's run, with the ball's record" begin
+        D = TreeGeneralizedHarmonic
+        layout = ball_layout_b5(T)
+        line = D.HoleCenter(T, (9, 4, -3), (0, 0, 1 // 5))
+        bg = D.hole_on_line(T, 1, 1 // 2, line; harmonic=true)
+        case = ball_case(T, bg; layout=layout, ε_KO=T(1 // 2), γ0=one(T), γ2=zero(T))
+        ops = Operators(prolongation=6, restriction=6, glue=6)
+        forest = TMP_B5.layout_forest(T, layout; N=8)
+        res = evolve!(T, case; forest=forest, layout=layout, q=4, ops=ops,
+                      t_end=T(1 // 4), chunk=T(1 // 8))
+        @test length(res.records) == 3
+        @test all(r -> r.finite, res.records)
+        p = ball_problem(T, case, layout; N=8, q=4)
+        @test res.records[end].h == minimum(Array(p.ball.cspacings)[findall(
+            ==(1), Array(p.ball.patches))])
+        u = statevector(p.U)
+        fill_exact!(p.U, case, zero(T); layout=layout)
+        gather!(u, p.U)
+        @test res.records[1].err_linf == 0
+        t = zero(T)
+        for r in res.records[2:end]
+            @test r.dt ≤ T(1 // 4) * D.dt_spacing(p) / r.λ
+            u = gh_solve(p, u, (t, T(r.t)); dt=T(r.dt))
+            t = T(r.t)
+        end
+        @test isequal(res.u, u)
+        gh_error!(p, u, t)
+        @test res.records[end].err_l2 ≈ error_norms(p).err_l2 rtol = 1e-14
+        @test 0 < res.records[end].err_linf < 1e-4
+        gh_constraint!(p, u, t)
+        @test res.records[end].gauge_linf == maximum(constraint_norms(p).gauge_linf)
+        @test_throws ArgumentError evolve!(T, case; forest=forest, layout=layout, q=4,
+                                           ops=ops, t_end=T(1 // 4), chunk=T(1 // 8),
+                                           checkpoint_path_prefix=tempname())
     end
 
     # Guards the norms on the ball: each point counted once, at the lowest
@@ -166,6 +329,105 @@ end
         brick = Forest{T}((2, 2, 2); N=8)
         bflags = fill(Refine, nleaves(brick))
         @test TreeGeneralizedHarmonic.freeze_glue_flags(brick, bflags) === bflags
+    end
+
+    # Guards the level bounds on the ball: a cube block is measured at its
+    # physical extent and its floor's level at the cube's physical root spacing
+    # (the logical one, twice it here, would ask for a level more), the outer
+    # boundary caps no cube block, and a shell's block keeps its level.
+    @testset "the level bounds on a ball are the cube's, at its physical extents" begin
+        D = TreeGeneralizedHarmonic
+        layout = TMP_B5.ThirteenPatchBall(2, 4, 6, (8, 1, 1))
+        forest = TMP_B5.layout_forest(T, layout; N=8)
+        case = with_refinement(harmonic_kerr_case(T; halfwidth=6, r_0=T(1 // 4),
+                                                  r_1=T(3 // 4), margin=8,
+                                                  chunk=T(1 // 4)),
+                               Refinement(T; refine_tol=T(2 // 5),
+                                          coarsen_tol=T(1 // 10), maxlevel_cap=2,
+                                          floor_margin=T(1 // 4), ceiling_cells=1))
+        lb = level_bounds(case, forest, zero(T), 3; layout=layout)
+        # h ≤ (r_h − r_1)/m = 1/32 against the cube's root spacing 1/16.
+        @test lb.floor_level == 1
+        @test D.level_bounds(case, forest, zero(T), 3).floor_level == 2
+        o, s = TMP_B5.affine_map(layout, 1)
+        nfloor = 0
+        for k in forest.leaves
+            flo, cap = block_level_bounds(lb, k)
+            if patch(forest, k) != 1
+                @test (flo, cap) == (level(k), level(k))
+                continue
+            end
+            @test cap == 2
+            ξ = block_extent(T, forest, k)
+            ext = ntuple(d -> (o[d] + s * ξ[d][1], o[d] + s * ξ[d][2]), 3)
+            near = sqrt(sum(d -> max(ext[d][1], zero(T), -ext[d][2])^2, 1:3))
+            far = sqrt(sum(d -> max(abs(ext[d][1]), abs(ext[d][2]))^2, 1:3))
+            meets = near ≤ 1 + T(1 // 4) && far ≥ T(3 // 4)
+            @test flo == (meets ? 1 : 0)
+            nfloor += meets
+        end
+        @test nfloor > 0
+    end
+
+    # Guards the indicator on the ball: on the cube's blocks it is the brick's
+    # kernel at the cube's physical positions, bit for bit, and on the shells'
+    # it is zero, so that `τ_max`, the marks and the centroid are the cube's. And
+    # the marks are TreeAMR's own: a mark never asks to move a block `regrid!`
+    # keeps (whose flag it would drop silently, as it did when the marks kept a
+    # fixed ring of blocks and the glue stencils read one more), and `regrid!`
+    # refines exactly what they ask for.
+    @tier :gate @testset "the indicator on a ball is the brick's in the cube, and regrid! takes its marks" begin
+        D = TreeGeneralizedHarmonic
+        # The cube `[−1, 1]³` of eight roots a side: at `N = 8` its two outer
+        # rings of blocks are on a glued face or read by the glue's stencils, and
+        # the middle `4³` may refine. With the middle sphere at `3` rather than
+        # `2` the inner shells' radial spacing is twice as wide, their stencils
+        # reach twice as deep into the cube, and no block of it may refine.
+        layout = TMP_B5.ThirteenPatchBall{T}(1, 2, 4, (8, 1, 1))
+        bg = TeukolskyWave(T; amplitude=T(1 // 100), width=T(1 // 4))
+        case = with_refinement(ball_case(T, bg; layout=layout, ε_KO=T(1 // 2),
+                                         γ0=one(T), γ2=zero(T)),
+                               Refinement(T; refine_tol=T(2 // 5),
+                                          coarsen_tol=T(1 // 10), maxlevel_cap=1,
+                                          floor_margin=zero(T), ceiling_cells=1))
+        p = ball_problem(T, case, layout; N=8, q=4)
+        u = statevector(p.U)
+        fill_exact!(p.U, case, zero(T); layout=layout)
+        gather!(u, p.U)
+        ind = D.gh_indicator!(p, u, zero(T); buffer=1)
+        τ = Array(p.diag.work)[:, :, :, D.DIAG_TAU, :]
+        pats = block_patches(p.U.forest)
+        @test all(iszero, τ[:, :, :, pats .!= 1])
+        @test ind.τ_max == maximum(τ) > case.refinement.refine_tol
+        τfs = FieldSet{T}(p.U.forest, D.NDIAG; G=0, centering=p.U.centering,
+                          parity=D.even_parity(p.U.forest, D.NDIAG),
+                          rotation=D.identity_rotation(p.U.forest, D.NDIAG),
+                          halfturn=D.identity_halfturn(p.U.forest, D.NDIAG))
+        D.gh_tau!(τfs, p.U, p.ball.corigins, p.ball.cspacings, AllPoints();
+                  scale=ind.scale, ε=case.refinement.ε)
+        τb = Array(τfs.work)[:, :, :, D.DIAG_TAU, :]
+        @test isequal(τ[:, :, :, pats .== 1], τb[:, :, :, pats .== 1])
+        # The reference amplitude is the cube's alone, every point of its closed
+        # boxes (no mask without an interior).
+        a = statearray(u, p.U)
+        @test ind.scale == maximum(abs, a[:, :, :, 1:10, pats .== 1])
+        # The centroid is physical: the wave is centred on the cube's middle.
+        @test ind.centroid !== nothing && maximum(abs, ind.centroid) < T(1 // 8)
+        forest = p.U.forest
+        kept = D.glue_kept(p.U, p.schedule)
+        read = Set(TreeAMR.glue_read_leaves(forest, (p.U => p.schedule,)))
+        @test all(kept[collect(read)])
+        @test count(.!kept) == 64
+        @test all(==(Keep), ind.flags[kept])
+        asked = findall(==(Refine), ind.flags)
+        @test !isempty(asked)
+        old = copy(forest.leaves)
+        U2 = FieldSet{T}(forest, 1; G=3, centering=vertexcentered(3), glue=:interpolate)
+        sch = GhostSchedule(U2, Operators(prolongation=6, restriction=6, glue=6);
+                            atlas=layout)
+        @test regrid!(forest, U2 => sch; flags=ind.flags, buffer=0)
+        refined = Set(parentkey(k) for k in forest.leaves if level(k) == 1)
+        @test refined == Set(old[asked])
     end
 
     # The Teukolsky wave on the ball at `t = 3/10`, amplitude `10⁻⁶` (so that its

@@ -249,7 +249,8 @@ function serve_requests(p, u, comm)
         elseif kind === :interp
             _, q, derivs, vars, mask = req
             try
-                interpolate_state(p.U, SVector{3,T}[], q, mask, derivs; vars=vars)
+                interpolate_state(p.U, SVector{3,T}[], q, mask, derivs; vars=vars,
+                                  atlas=ball_layout(p.ball))
             catch e
                 e isa ArgumentError || rethrow()
             end

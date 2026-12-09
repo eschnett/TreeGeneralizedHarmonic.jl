@@ -375,27 +375,36 @@ off by `O(h^q)` — the order of the curvature an interpolated second
 derivative would have. **When TreeAMR interpolates second derivatives, use
 them instead**: that is mesh machinery, and it belongs there.
 """
-struct StateSampler{F,T}
+struct StateSampler{F,T,A}
     fs::F
     q::Int
     t::T
     order::Int
+    # The atlas on the ball (holes in the cube, added 2026-11-30), and the
+    # step of the curvature's difference, `h_min/8` in physical units.
+    atlas::A
+    δ::T
 end
 
 fit_turns(s::StateSampler) = s.fs.forest.rotating[1] == 0 ? 1 : 4
 
-function state_sampler(fs::FieldSet{T,3}, q::Integer; t, order::Integer=1) where {T}
+function state_sampler(fs::FieldSet{T,3}, q::Integer; t, order::Integer=1,
+                       atlas=nothing, h_min=nothing) where {T}
     fs.nvars == NFIT || throw(ArgumentError(
         "the fit samples the packed state (h, Π), $NFIT variables, but this " *
         "field set holds $(fs.nvars)."))
     order in (1, 2) || throw(ArgumentError(
         "the state sampler returns one or two radial derivatives, got order = $order."))
-    return StateSampler{typeof(fs),T}(fs, Int(q), T(t), Int(order))
+    # On the ball the forest's spacings are logical; the caller passes the
+    # cube's physical `h_min` (`BallGeometry.hmin` bounds it from below).
+    hm = h_min === nothing ? minimum_spacing(T, fs.forest) : T(h_min)
+    return StateSampler{typeof(fs),T,typeof(atlas)}(fs, Int(q), T(t), Int(order), atlas,
+                                                    hm / 8)
 end
 
 function (s::StateSampler{F,T})(xs::AbstractVector, ns::AbstractVector) where {F,T}
     s.order == 2 && return _sample_hessian(s, xs, ns)
-    vals, grads = gh_interpolate_grad(s.fs, xs; q=s.q, mask=AllPoints())
+    vals, grads = gh_interpolate_grad(s.fs, xs; q=s.q, mask=AllPoints(), atlas=s.atlas)
     u = [SVector{NFIT,T}(vals[i]) for i in eachindex(xs)]
     u1 = map(eachindex(xs)) do i
         n = ns[i]
@@ -408,11 +417,11 @@ end
 # `(u, ∂_r u, ∂_r² u)`: the curvature by differencing the interpolated radial
 # gradient at `x + kδ n̂`, `k = −2 … 2`, all five sets in one launch.
 function _sample_hessian(s::StateSampler{F,T}, xs, ns) where {F,T}
-    δ = minimum_spacing(T, s.fs.forest) / 8
+    δ = s.δ
     np = length(xs)
     pts = [SVector{3,T}(T(xs[j][d]) + k * δ * T(ns[j][d]) for d in 1:3)
            for k in -2:2 for j in 1:np]
-    vals, grads = gh_interpolate_grad(s.fs, pts; q=s.q, mask=AllPoints())
+    vals, grads = gh_interpolate_grad(s.fs, pts; q=s.q, mask=AllPoints(), atlas=s.atlas)
     radial(i, j) = (n = ns[j]; g = grads[i];
                     SVector{NFIT,T}(T(n[1]) * g[1] + T(n[2]) * g[2] + T(n[3]) * g[3]))
     at(k, j) = (k + 2) * np + j                       # the index of x_j + kδ n̂_j

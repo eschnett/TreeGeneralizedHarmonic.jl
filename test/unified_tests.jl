@@ -41,11 +41,17 @@ unified_hole_outside(::Type{T}) where {T} =
         u = statevector(p.U)
         D.initial_state!(u, p, zero(T))
         @test D.state_unified(p, u)
+        @test D.state_deviation(p, u) == 0
         # The cube's corner point `(1, 1, 1)` of local block 1 is on the cube's
         # faces, so it has copies on other blocks.
         a = statearray(u, p.U)
-        a[1, 1, 1, 1, 1] = nextfloat(a[1, 1, 1, 1, 1])
+        x = a[1, 1, 1, 1, 1]
+        a[1, 1, 1, 1, 1] = nextfloat(x)
+        u′ = copy(u)
         @test !D.state_unified(p, u)
+        # The check unifies in place and restores: it leaves `u` bit for bit.
+        @test isequal(u, u′)
+        @test 0 < D.state_deviation(p, u) <= 2 * eps(abs(x))
     end
 
     # Guards the coarse-fine faces and the evolved Dirichlet walls of a brick:

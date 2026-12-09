@@ -516,19 +516,25 @@ directly does.
   restriction of fine values, which rounds differently after a step (TreeAMR
   measured 0.4–0.7 ulp over 40 steps); this package has no such set.
 
-**How it is checked.** Exactly: `state_unified(p, u)` unifies a copy and
-compares bit for bit. `evolve!` checks at every row and stops with an internal
-error where it fails (`check_unified = false` skips it, for a run whose device
-memory has no room for the second state vector), and `test/unified_tests.jl`
-checks after every step on a refined brick with evolved Dirichlet walls, an
-octant's mirrors, the ball with a frozen and a live sphere, and the reduced
-ball's turns. TreeAMR 0.3.1's `unify!` is not idempotent where a reduced ball's
-mirror meets a glue — an odd variable there is halved by every call instead of
-zeroed, the fill's too — so on `:bitant` and `:half_bitant` the check fails at
-rounding's size; the fix is on TreeAMR's `eschnett-claude/unified-state` branch
-and in no release yet **(open)**, and the test records it as broken. That release
-also has a check that needs no second state vector (`isunified`,
-`unified_deviation`), which `state_unified` will call **(proposed)**.
+**How it is checked.** Exactly: `state_unified(p, u)` is TreeAMR's
+`isunified` (0.3.3), which saves the face planes `unify!` writes, unifies `u`
+in place, compares bit for bit and restores the planes — no second state
+vector, and `u` comes back unchanged. `state_deviation(p, u)` is
+`unified_deviation`, the largest difference, which the failure reports.
+`evolve!` checks at every row and stops with an internal error where it fails
+(`check_unified = false` skips it), and `test/unified_tests.jl` checks after
+every step on a refined brick with evolved Dirichlet walls, an octant's
+mirrors, the ball with a frozen and a live sphere, and the reduced ball's turns
+and mirror. The mirror needs TreeAMR 0.3.3: before it, `unify!` was not
+idempotent where a reduced ball's mirror meets a glue — stage P projected an
+odd variable only at the lowest patch's copy, and every fill and `unify!`
+halved it there instead of zeroing it.
+
+TreeAMR's own entry points keep the same rule (its `docs/src/unified.md`):
+`adapt_to_initial_data!` ends with a fill of the final mesh with the hook, and
+`regrid!` leaves the unifying to its recipe — rebuild the schedule, fill with
+the hook, gather — which is what `evolve!`'s rebuild after a regrid does
+(`settle!`).
 
 **What it costs** (four threads, `unify!(du)` against one ghost fill plus the
 right-hand-side kernel): the ball at `N = 8` `1.2 ms` against `68 ms` (1.8 %),
@@ -5238,7 +5244,7 @@ says that TreeAMR's `[compat]` selects **0.1.1**.
 | `src/stencils.jl` | rational finite-difference and Kreiss–Oliger weights at order `q`: `derivative_weights`, `dissipation_weights`, both `@generated` over `(T, Val(q), Val(m))` and returning `SVector`s of `T` for unit spacing; `lagrange_derivative_weights` and the two `rational_*` constructors behind them, exposed unexported so that the exactness claims can be asserted in `Rational` rather than through a tolerance; `dissipation_rank(Val(q)) = Val(q/2 + 1)`, one spelling of `2r = q + 2`; the host-side `apply_stencil` and `apply_mixed_stencil`, which are the reference contractions the tests measure with and the definitions the streaming kernel has to agree with |
 | `src/evolution.jl` | the fused RHS kernel in streaming order, the linear-index stencil contractions it evaluates, `GHProblem` with the **six** `Val`s (the SIMD width the sixth) and the per-chunk geometry, `gh_rhs!` (whose `matter` adds the kernel's seventh, `HASMATTER`, GH-3) and its two halves `prepare!` and `rhs!` (GH-4), the speed kernel, `max_speed` with its checked method `max_speed(p, u, t)`, `gh_dt`, and `convergence_rate` — TreeWave's, in the file TreeWave keeps it in. The streaming body is split out of the kernel into `gh_rhs_at_point`, an `@inline` plain function, because `F` must not be evaluated in the frozen core and **KernelAbstractions refuses a `return` statement anywhere in a kernel body** — so the core branch cannot be an early exit and has to be an `if` around the whole computation; and the file has `gh_paste_kernel!` with `gh_step_limiter!` and `paste_interior!`, the `:pasted` variant's one write to the state |
 | `src/teukolsky.jl` | step B5's wave: `TeukolskyWave`, the linearised `ℓ = 2`, `m = 0` quadrupole, regular at the origin, with the series in `r²` near it ([The Teukolsky wave](#the-teukolsky-wave)) |
-| `src/ball.jl` | the cube and the shells (step B5): `BallGeometry` and `ball_geometry`, `ball_case` and `ball_problem`, the shells' chain rule (`shell_geometry`, `gh_shell_head`, `gh_shell_pi`, `gh_shell_point!`, `gh_shell_lanes!`), the ball's kernel `gh_ball_rhs_kernel!`, the hook through the atlas (`ball_dirichlet`), the error kernel and the `√g`-weighted norms (`ball_error!`, `ball_norms`), `ball_state_callback`, and the refinement rule `glue_frozen` ([The cube and the shells](#the-cube-and-the-shells)) |
+| `src/ball.jl` | the cube and the shells (step B5): `BallGeometry` and `ball_geometry`, `ball_case` and `ball_problem`, the shells' chain rule (`shell_geometry`, `gh_shell_head`, `gh_shell_pi`, `gh_shell_point!`, `gh_shell_lanes!`), the ball's kernel `gh_ball_rhs_kernel!`, the hook through the atlas (`ball_dirichlet`), the error kernel and the `√g`-weighted norms (`ball_error!`, `ball_norms`), `ball_state_callback`, a hole in the cube (`BallCorners`, `check_interior_in_cube`), what `evolve!` refuses on the ball (`check_ball_run`) and the record's spacing (`record_spacing`), the refinement rule `glue_frozen` and the cube's indicator (`gh_ball_tau_kernel!`, `ball_tau!`, `ball_field_scale`) ([The cube and the shells](#the-cube-and-the-shells)) |
 | `src/lanes.jl` | the right-hand-side kernel's SIMD lanes on the CPU: `default_simd_width` and `check_simd_width`, `Lanes` (an array read and written `W` consecutive elements at a time, with the `Const` wrapper unwrapped; a dense array or a contiguous segment of a state vector, `LaneArray`, GH-4), `is_lane_leader` (every `W`-th item, and the overlapping last group of a row), and the `Vec` methods of `pointwise.jl`'s `_anynonzero` and `_select`; the kernel's group is `evolution.jl`'s `gh_rhs_lanes!` |
 | `src/gauge.jl` | sampling prescribed sources into `Hsrc` and reading them back at a point (`gauge_at`, the kernel's half of the packing); `isharmonic` as a table over the background types and `isstatic` as an exact measurement, with the reason each is what it is; the two `γ0` profiles and the `ε_KO(r)` profile `HorizonDissipation`, with `dissipation_rate` the identity on a number; the algebraic sources — `KerrSchildSource`, `CompositeKerrSchildSource` of `TrackedHole`s, `DampedHarmonicSource`, `RolledGaugeSource`, `effective_source` — and `gauge_consistent_momentum` |
 | `src/boundaries.jl` | the time-dependent Dirichlet hook, and the declarations TreeAMR's symmetries ask of every field set: the parities of the reflecting faces (`state_parity`, `even_parity`), on a brick or a reduced ball's patches, and the signed maps of a quarter turn (`state_rotation`, `identity_rotation`), a brick's rotating seam or a reduced ball's turned glue, and of a reduced ball's half turn (`state_halfturn`, `identity_halfturn`) |
@@ -8319,6 +8325,152 @@ glue, so the shells and the cube's face blocks are one level.
   which TreeAMR refuses (item 8, **open**).
 - The radial spacing is free: `m′` sets it.
 
+**A hole in the cube** **(in progress)**. The interior runs on the cube's
+blocks and nowhere else:
+- `GHProblem` takes one hole on the ball, an `Interior` or a `FittedInterior`,
+  and refuses one whose outermost radius plus a stencil's reach leaves the cube
+  (`check_interior_in_cube`). The radius checks read the cube's physical
+  spacings (`leaf_box`).
+- A problem's positions on the ball are a `BallCorners`: the cube's physical
+  corners, and on a shell the logical position through the atlas. So every
+  kernel that reads a position and the interior is right there unchanged: the
+  core rule of the data (`ball_state_callback`), the paste, the range
+  projection, the target's cache. The cube's right-hand side with the interior
+  is the brick kernel's, bit for bit.
+- The finder, the fits and the ADM provider pass the layout to TreeAMR's
+  `interpolate` as its `atlas`, which maps a physical point to its patch,
+  returns physical derivatives and tests the guard's region at the image of
+  every stencil point.
+- **The atlas's `Lagrange`** (TreeAMR 0.3.2's M23, taken with 0.3.3): before it
+  TreeAMR refused `Lagrange` on every
+  forest of patches, `glue = :interpolate` sets included, whose ghosts are on
+  the patch's own grid; its `CODE.md` left that case "until an application
+  asks". TreeAMR's pull request #57 (M23, released in TreeAMR 0.3.2) lifts it for
+  `glue = :interpolate` sets. With it,
+  on the hole below with `r_0 = 1/8`, `r_1 = 5/8`, margin `6`: the find at `t =
+  0` converges in 37 iterations to `r = 0.99999`, `M_irr = 0.9999963` (exact
+  `1`), `J = 3.7·10⁻⁷`; sixteen steps later `M_irr = 0.9999829`. A value
+  interpolated through the atlas next to the cube's face is off the analytic
+  one by `2.7·10⁻⁵` inside the cube and `1.0·10⁻⁴` just past it, in the coarse
+  inner shell. (With `r_1 = 3/4` and margin `4` the finder's `6³` footprint at
+  `r = 1` reaches below `r_1`, and the guard refuses it, as it should.)
+  The floor is TreeAMR 0.3.3 with TreeIOHDF5 0.2.2, the first release that
+  admits it; `evolve!` does not use the find on the ball yet (a tracked
+  interior is refused, below).
+- **Measured** (a harmonic hole of mass `1` at rest, the `:damped` layer
+  `r_0 = 1/4`, `r_1 = 3/4`, margin `4`, the ball `(2, 4, 6; 8, 1, 1)` at `N = 8`,
+  `h = 1/16` in the cube, `q = 4`, eight steps of `dt = 0.0053`): finite, and
+  outside `r = 1` the error is `1.4·10⁻³` in the cube, `5.7·10⁻⁴` in each inner
+  shell alike and `2.1·10⁻⁶` in the outer shells.
+- **The constraint monitors** run on the ball. `gh_constraint!` and
+  `adm_constraint!` launch a ball kernel that branches per block, as the
+  right-hand side's does. The cube's blocks run the brick's point functions
+  with their physical corners and spacings, so they give the brick kernels'
+  bits. A shell's block takes the same stencils along its logical axes and
+  applies the chain rule, `∂_i f = K^a_i D_a f` and
+  `∂_i∂_j f = K^a_i K^b_j (D_a D_b f − K^c_k H^k_ab D_c f)`; the algebra after
+  that is the brick's. The masked norms (`diag_norms`, and with it
+  `constraint_norms`, `record_norms` and `evolved_volume`) weigh a point on the
+  ball by its physical volume `√g h³`, as `ball_norms` does.
+- **Measured** on a spinning harmonic hole outside the ball: `M = 1`,
+  `a = 1/2`, moving at `1/5` along `z`, centred at `(9, 4, −3)`, on the ball
+  `(1, 5/2, 4; 2, 1, 1)` at `t = 1/3`, an exact vacuum solution whose
+  constraints are all truncation error. From `N = 8` to `16`, on every patch,
+  the L∞ of `C_a`, `ℋ` and `ℳ_i` falls at order `3.66`–`3.94` in the shells
+  and `5.0`–`6.1` in the cube. At `N = 16` the largest is `ℋ = 5.0·10⁻⁶`.
+- **The error monitor** is the brick's on the ball: `gh_error!`'s kernel reads
+  the point and no stencil, and the problem's positions are physical on every
+  patch, so the mask, the layer's residual and the drift's shell are the
+  brick's. Without a mask it is `ball_error!`'s error, which stays as step B5's
+  unmasked monitor.
+- **`evolve!` runs on the ball** with `layout`, the atlas, and `forest`, its
+  `layout_forest`. The state is interpolated across its glues, the schedule
+  takes the atlas (so `ops` names the glue's order), the data are filled
+  through it, every problem is built on it, and the step is the ball's
+  (`dt_spacing`). Every row of the record is the ball's monitors; `h` is the
+  cube's finest physical spacing. The state is unified as on a brick ("Every
+  state is unified"), so the record reads one value per glued point and the
+  run is `gh_solve`'s chunk by chunk, bit for bit. `check_ball_run` refuses, by
+  name, what is not built on patches yet: a tracked interior (its finds and
+  fits interpolate through the atlas, M23) and other initial data.
+- **Measured** (a harmonic hole of mass `1` at rest, the `:damped` sphere
+  `r_0 = 1/4`, `r_1 = 3/4`, margin `4`, on the ball `(2, 4, 6; 8, 1, 1)` at
+  `N = 8`, `h = 1/16` in the cube, `q = 4`, `cfl = 1/4`, to `t = 1/2` in two
+  chunks), against the same case on the brick of the cube alone, `[−2, 2]³`
+  with the background as its Dirichlet data: near the hole the two runs agree
+  to four digits — the record's L∞ error (`0.147` at `t = 1/4`, `0.361` at
+  `1/2`, at points between `r_1` and the horizon), the residual and the drift,
+  and outside the horizon the largest error, `1.035·10⁻²` at `r = 1` — although
+  the ball's step is `2.5×` smaller (`0.0052` against `0.0132`): the inner
+  shells' spacing over their logical speed limits it, not the cube's. Outside
+  the cube the error at `t = 1/2` is `1.9·10⁻³` in each inner shell, at
+  `r = 2.25`, and `6.9·10⁻⁶` in the outer shells, at the sphere. The run took
+  `480 s` at four threads, most of it compilation, against the brick's `34 s`.
+- **The cube adapts and regrids** (added 2026-12-01), and nothing else does.
+  The indicator is the brick's Löhner kernel on the cube's blocks, at their
+  physical positions, and zero on the shells' (`gh_ball_tau_kernel!`): it is a
+  ratio of differences along the grid's axes, which the cube's affine map
+  leaves alone and a shell's map would not, and no shell block may refine —
+  each is within reach of a glue (`glue_frozen`). So `τ_max`, the marks and the
+  centroid are the cube's, the centroid mapped to physical coordinates; the
+  reference amplitude is the cube's evolved points' (`ball_field_scale`). The
+  level bounds (`LevelBounds.cube`) measure a cube block at its physical
+  extent, read the floor's level at the cube's physical root spacing, cap no
+  cube block (the outer boundary is the sphere) and keep every shell block's
+  level; the travelling margin is in the cube's physical cells. The
+  initial-data cycle and the regrid fill through the atlas with the sphere's
+  hook (`ball_dirichlet(layout, case, t)`).
+- **The marks keep exactly what TreeAMR's `regrid!` keeps** (`glue_kept`, from
+  the schedule): every block on a glued face — every shell block and the
+  cube's outer ring — and every block the glue's stencils read, their sources
+  and the neighbors that fill the ghosts those read (TreeAMR's
+  `glue_read_leaves`). `regrid!` drops the flags of these blocks silently, so
+  a mark that asks for one is lost, and the first runs, whose marks kept
+  `glue_frozen`'s fixed ring of two blocks, refined nothing at all. How deep
+  the guard reaches is set by the inner shells' radial spacing, not the
+  cube's: a shell's ghost and its stencil reach `G + q/2` of its points into
+  the cube. Measured at `q = 4` with eight roots along the cube's edge: the
+  ball `(1, 2, 4)` at `N = 8` and `(2, 4, 6)` at `N = 8` keep the outer two
+  rings and leave the middle `4³` free, `(2, 4, 6)` leaves `120` free at
+  `N = 12` and `6³` at `N = 16`, and `(1, 3, 4)` at `N = 8`, whose inner
+  shells are twice as wide radially, keeps every cube block. A ball meant to
+  refine its cube therefore needs inner shells about as fine radially as the
+  cube. A refined cube must also keep its finer levels a block's width inside
+  the kept blocks: 2:1 balance carries a refinement outward, and TreeAMR
+  refuses one that reaches a kept block.
+- **Checkpoints and restarts on the ball** (added 2026-12-01) are the brick's:
+  TreeIOHDF5 saves the forest of patches and the interpolated set
+  (its features `patches` and `interpolated_glue`), and the recipe records the
+  layout and the glue's order, so a restart is given the same `layout` and
+  refused with another one or none.
+- **Measured** (`test/ball_regrid_runs.jl`, `jobs/ball-regrid.toml`; jobs 622708
+  and 622740 on one Symmetry node, ten threads a row). Every row's chain of
+  one-chunk jobs restarted from its checkpoints is the uninterrupted run bit
+  for bit — state, mesh, records and counts — and a restart without the layout
+  is refused by name. The Teukolsky wave (`A = 1/100`, width `1/4`, ball
+  `(1, 2, 4)`, `N = 8`) refines 56 of the cube's 64 free roots in the
+  initial-data cycle (1672 blocks) and regrids at `t = 1/4` to 1728, its error
+  `L∞` falling from `3.0·10⁻³` to `9.2·10⁻⁴` by `t = 3/8`. Harmonic Kerr at
+  rest on `(2, 4, 6)` does not refine at the default `refine_tol = 2/5`
+  (`τ_max` 0.22, 0.11 and 0.066 at `N = 8`, 12, 16); below `τ_max` it refines
+  the same 56 roots about the horizon at `t = 0` and keeps that mesh at its
+  regrids, as a hole at rest should:
+
+  | `N` | refined | `τ_max` | err `L∞` at `t = 1/2` | `C_a` `L∞` at `t = 1/2` | wall clock |
+  |---|---|---|---|---|---|
+  | 8  | no                    | 0.22  | `3.6·10⁻¹` | `9.9·10⁻³` | 847 s |
+  | 12 | no                    | 0.11  | `4.9·10⁻²` | `2.7·10⁻⁴` | 1907 s |
+  | 16 | no                    | 0.066 | `1.5·10⁻²` | `7.7·10⁻⁵` | 3740 s |
+  | 8  | yes (`refine_tol = 1/8`)  | 0.081 | `1.5·10⁻²` | `4.5·10⁻⁴` | 747 s |
+  | 12 | yes (`refine_tol = 1/16`) | 0.038 | `2.7·10⁻³` | `7.0·10⁻⁵` | 1721 s |
+
+  The refined `N = 8` row has the uniform `N = 16` row's error and layer residual
+  (both have `h = 1/32` at the hole) at a fifth of its wall clock: the cube's
+  middle, where the hole is, is what limits the error.
+- **Not yet:** a tracked hole in the cube (its finds and fits through the
+  atlas, which TreeAMR 0.3.3 now allows), a sampled or algebraic gauge
+  source on the ball, and several holes.
+
 **The state stays in Cartesian components** on every patch. A glue then
 interpolates each component as a scalar — TreeAMR's glue has no variable
 map, and Cartesian components need none — and only the derivatives see the
@@ -8508,9 +8660,9 @@ stable.
   primary mask is the state's) whose weight is `√g h³` from the fold point's
   logical position and its block's patch, each point counted once
   (`primaries = true`).
-  The constraint and ADM monitors take derivatives, so they need the chain
-  rule too **(not built)**; `gh_constraint!`, `adm_constraint!` and the
-  brick's `gh_error!` refuse a ball, saying why.
+  The constraint and ADM monitors take derivatives and apply the chain rule
+  on the shells, and `gh_error!` reads the point alone; all three run on the
+  ball ("A hole in the cube").
 - **`refine_flags` flags no shell block and no cube block within reach of a
   glue**; `regrid!` would drop the flag or refuse the change. The cube's
   floors and the holes' nesting stay inside a margin of its faces. As built

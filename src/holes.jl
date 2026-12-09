@@ -618,8 +618,9 @@ across the spin — and its own singular set. The data `background` is not read:
 superposition has no horizon of its own. Returns the per-hole results.
 """
 function check_interior_radii(forest::Forest{3}, c::HoleInteriors{K}, background,
-                              G::Integer; t=0, center=nothing) where {K}
-    return ntuple(A -> check_interior_radii(forest, c.holes[A], c.own[A], G; t=t),
+                              G::Integer; t=0, center=nothing, ball=nothing) where {K}
+    return ntuple(A -> check_interior_radii(forest, c.holes[A], c.own[A], G; t=t,
+                                            ball=ball),
                   Val(K))
 end
 
@@ -627,8 +628,9 @@ end
 # nearest hole's center (`interior_radius`), and the gate checked against every
 # hole's layer.
 function check_bounds_gate(forest::Forest{3}, c::HoleInteriors{K},
-                           bounds::StateBounds, q::Integer; t=0) where {K}
-    return ntuple(A -> check_bounds_gate(forest, c.holes[A], bounds, q; t=t), Val(K))
+                           bounds::StateBounds, q::Integer; t=0, ball=nothing) where {K}
+    return ntuple(A -> check_bounds_gate(forest, c.holes[A], bounds, q; t=t, ball=ball),
+                  Val(K))
 end
 
 default_gate(c::HoleInteriors, forest, q::Integer; t=0) =
@@ -637,10 +639,11 @@ default_gate(c::HoleInteriors, forest, q::Integer; t=0) =
 _apply_bounds!(bd::StateBounds, int::HoleInteriors, p, u, t) =
     _apply_bounds_kernel!(bd, int, p, u, t)
 
-geometry_spacing(forest::Forest{3}, c::HoleInteriors{K}, t) where {K} =
-    _spacing_union(ntuple(A -> layer_spacing(forest, c.holes[A], t), Val(K)))
+geometry_spacing(forest::Forest{3}, c::HoleInteriors{K}, t; ball=nothing) where {K} =
+    _spacing_union(ntuple(A -> layer_spacing(forest, c.holes[A], t; ball=ball), Val(K)))
 
-layer_spacing(forest::Forest{3}, c::HoleInteriors, t) = geometry_spacing(forest, c, t)
+layer_spacing(forest::Forest{3}, c::HoleInteriors, t; ball=nothing) =
+    geometry_spacing(forest, c, t; ball=ball)
 
 _spacing_union(r) = (maximum(first, r), sum(last, r))
 

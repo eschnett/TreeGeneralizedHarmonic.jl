@@ -397,13 +397,18 @@ are the same run. TreeHydro's `run_recipe`, for this package's parameters.
 function run_recipe(::Type{T}, case::GHCase; q, ops, chunk, cfl, adapt, adm_every,
                     ρ_max_factor, ρ_max_fixed, fit_initial_cont, fit_initial_depth,
                     handover, target_source, target_rate, fit_initial_blend,
-                    trail_ramp, target_exact, refill_cells) where {T}
+                    trail_ramp, target_exact, refill_cells, layout=nothing) where {T}
     r(x) = x === nothing ? nothing : plain_reals(T(x))
     # The rotating seam (added 2026-10-04) only where there is one, so that a
     # checkpoint written before it still restarts.
     seam = seam_dims(case) === nothing ? (;) : (; rotating=case.rotating)
     # The holes (step B3), only where there are any, for the same reason.
     holes = case.holes === nothing ? (;) : (; holes=repr(case.holes))
+    # The ball's atlas and the glue's order (added 2026-12-01), only on a ball:
+    # a restart rebuilds the schedule on the checkpoint's forest from the atlas
+    # it is given, which must be the one the forest was made from.
+    ball = layout === nothing ? (;) :
+           (; layout=repr(layout), glue_order=Int(ops.glue))
     return (; float_type=type_name(T), q=Int(q),
             ops=(; family=Symbol(ops.family), prolongation=Int(ops.prolongation),
                  restriction=Int(ops.restriction)),
@@ -414,7 +419,7 @@ function run_recipe(::Type{T}, case::GHCase; q, ops, chunk, cfl, adapt, adm_ever
             epsilon_KO=repr(case.ε_KO), gamma0=repr(case.γ0),
             gamma2=r(case.γ2), center=repr(case.center), interior=repr(case.interior),
             horizon=repr(case.horizon), bounds=repr(case.bounds),
-            gauge=repr(case.gauge), holes...,
+            gauge=repr(case.gauge), holes..., ball...,
             chunk=r(chunk), cfl=r(cfl), adapt=Bool(adapt), adm_every=Int(adm_every),
             rho_max_factor=r(ρ_max_factor), rho_max_fixed=r(ρ_max_fixed),
             fit_initial_cont=Int(fit_initial_cont),
