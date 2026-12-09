@@ -610,7 +610,7 @@ end
     # of the hole moving at `c/5` with the algebraic one. A source sampled at the
     # logical positions is a wrong `H_a` on every patch, cube included, and does
     # not converge.
-    @testset "a gauge source on the ball holds a Kerr-Schild hole on every patch" begin
+    @tier :gate @testset "a gauge source on the ball holds a Kerr-Schild hole on every patch" begin
         D = TreeGeneralizedHarmonic
         t = T(1 // 3)
         layout = ball_layout_b5(T)
