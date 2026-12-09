@@ -199,7 +199,7 @@ end
     # `r_1` and `2.2·10⁻¹⁰` inside; the half turn's orbiting pair `4.9·10⁻¹³` and
     # `5.0·10⁻¹⁰`, the layers' difference leaking out a stencil a stage while
     # both holes move.
-    @tier :gate @testset "holes on a reduced ball are the full ball's restriction" begin
+    @tier :full @testset "holes on a reduced ball are the full ball's restriction" begin
         T = Float64
         unit = TrackedSpec(T; r_0=T(3 // 5), r_1=T(7 // 5), margin=4)
         v, r = T(1 // 5), T(3)
@@ -239,7 +239,7 @@ end
     # chain of one-chunk jobs is the run bit for bit — state, records and tracks
     # — and the recipe, which records the layout with its mirrors and turn,
     # refuses a restart on the full ball.
-    @tier :gate @testset "a pair on a reduced ball restarts bit for bit" begin
+    @tier :full @testset "a pair on a reduced ball restarts bit for bit" begin
         T = Float64
         q = 2
         unit = TrackedSpec(T; r_0=T(3 // 5), r_1=T(7 // 5), margin=4)
