@@ -26,7 +26,8 @@ Step 9 (G6), which does not depend on it, is running (started
 2026-09-25).**
 
 **Steps B1–B9 are proposed; B1–B3 ran** (B1 on 2026-10-25, B2 and B3 on
-2026-10-26, B3's review to 2026-10-30; B4–B9 not started): binary black holes,
+2026-10-26, B3's review to 2026-10-30; B4 done 2026-12-09, B5 and B7
+merged 2026-11-29): binary black holes,
 toward the milestones G7 and G8 ("Milestones" below), which go beyond the proof
 of concept. The design is `CODE.md`, "Binary black holes". **Erik decided the
 pairing on 2026-10-26: (α)**, the composite tracked Kerr-Schild source fed by the
@@ -816,46 +817,11 @@ line"; the brief is in `HISTORY.md`, "Step B3 — Several holes in one case".
 
 ## Step B4 — The ball reduced by a symmetry
 
-*(Rewritten 2026-11-30: Erik takes orbiting holes onto the thirteen-patch
-ball, whose outer sphere is causally disconnected, not onto a Cartesian box,
-so the half turn that matters is the ball's, TreeMultiPatch's `SymmetricBall`
-on TreeAMR 0.3.1's M21. The brick's half turn, `GHCase(; halfturn)` and the
-root brick `(r, 2r, r)`, is not built; `HISTORY.md`, "The symmetric domains".)*
-
-`CODE.md`: "The symmetric domains", "The cube and the shells"; TreeAMR's
-`CODE.md`, "Symmetries on patches"; TreeMultiPatch's `CODE.md`, "Symmetric
-balls" and "Ties between shells".
-
-**Part 1, the reduced ball without a hole** (this step's first part):
-
-- **The state's maps on a reduced forest:** `state_parity` per mirror
-  label, found from the patches' own faces (`TreeAMR.hasreflecting`);
-  `state_rotation` under a quarter turn and a new `state_halfturn` under a
-  half turn, found from the turned glue (`TreeAMR.patch_turn`); the `G = 0`
-  sets' identities at every `FieldSet` site.
-- **`ball_problem`** on a `SymmetricBall`, and `ball_norms` selecting
-  patches by their number in the full ball.
-- **Accept:** each of the seven reductions (`:bitant`, `:quadrant`,
-  `:octant`, `:quarter`, `:half`, `:quarter_bitant`, `:half_bitant`) keeps
-  flat space exactly, and runs the Teukolsky wave as the full ball's run
-  restricted, every copy of every point, to rounding, the full ball taking
-  the tie rule its reduction keeps (`test/symmetric_ball_tests.jl`).
-
-**Part 2, holes on the reduced ball**, after holes in the cube (the
-interior, the finder, the fits and the ADM provider through TreeAMR's M19,
-and `evolve!`, regridding and the monitors on the ball):
-
-- **`binary_case(; symmetry)`**, one of the reductions or `:none`. Each
-  refuses a pair its symmetry does not hold, and says why.
-- **The image geometry** under the half turn, and the single track.
-- **`add_noise!`** leaves the seam's and the mirrors' planes alone.
-- **The checkpoint's recipe** carries the layout and its symmetry.
-- **Accept:** on uniform meshes the head-on `:octant` is the full ball and
-  the `:half_bitant` ball is the full ball for a pair in circular motion
-  over 16 steps, to the moving holes' roundoff bound; a find of hole 1
-  across the seam agrees with the full ball's to the finder's tolerance;
-  every refusal fires with its reason; a hole crosses the seam, tracked
-  through the crossing with no refusal and no failed find.
+Done (part 1 merged 2026-12-01 in pull request #42, part 2 on 2026-12-09 in #49
+and its acceptance's last two points in the pull request after it). What it
+built and measured is `CODE.md`'s "The symmetric domains" ("Holes on a reduced
+ball") and "A hole in the cube"; the brief is in `HISTORY.md`, "Step B4 — The
+ball reduced by a symmetry".
 
 ## Step B5 — The cube and the shells, a radiative sphere and a Teukolsky wave
 

@@ -211,6 +211,7 @@ The briefs of the finished steps are under
   - [Step B1 — Two gauge sources and the initial momentum](#step-b1--two-gauge-sources-and-the-initial-momentum)
   - [Step B2 — The tracked analytic target](#step-b2--the-tracked-analytic-target)
   - [Step B3 — Several holes in one case](#step-b3--several-holes-in-one-case)
+  - [Step B4 — The ball reduced by a symmetry](#step-b4--the-ball-reduced-by-a-symmetry)
   - [Step H1 — A harmonic hole at rest](#step-h1--a-harmonic-hole-at-rest)
   - [Step H2 — A moving harmonic hole](#step-h2--a-moving-harmonic-hole)
   - [Step H3 — Spin in the harmonic chart](#step-h3--spin-in-the-harmonic-chart)
@@ -5871,6 +5872,57 @@ source line on Erik's decision of the same day, "The controlled source line").
   - the cost is recorded.
 - **Restarts:** that run's checkpoint chain is the uninterrupted run, bit
   for bit.
+
+### Step B4 — The ball reduced by a symmetry
+
+The brief as `PLAN.md` held it until the step was done (2026-12-09). Part 1 ran
+on 2026-11-30 (pull request #42, merged 2026-12-01), part 2 on 2026-12-08 and 2026-12-09 (#49, after
+the holes in the cube, #45, #46 and #48). The comparison over sixteen steps is
+one chunk: across chunks the full ball's own finds are not half-turn symmetric
+(its interpolation stencils are not mirror-symmetric on the grid, `8·10⁻⁵` in
+`M_irr` at `h = 1/8` at `t = 0`), and the next chunk's layers carry that
+(`CODE.md`, "The symmetric domains").
+
+*(Rewritten 2026-11-30: Erik takes orbiting holes onto the thirteen-patch
+ball, whose outer sphere is causally disconnected, not onto a Cartesian box,
+so the half turn that matters is the ball's, TreeMultiPatch's `SymmetricBall`
+on TreeAMR 0.3.1's M21. The brick's half turn, `GHCase(; halfturn)` and the
+root brick `(r, 2r, r)`, is not built; `HISTORY.md`, "The symmetric domains".)*
+
+`CODE.md`: "The symmetric domains", "The cube and the shells"; TreeAMR's
+`CODE.md`, "Symmetries on patches"; TreeMultiPatch's `CODE.md`, "Symmetric
+balls" and "Ties between shells".
+
+**Part 1, the reduced ball without a hole** (this step's first part):
+
+- **The state's maps on a reduced forest:** `state_parity` per mirror
+  label, found from the patches' own faces (`TreeAMR.hasreflecting`);
+  `state_rotation` under a quarter turn and a new `state_halfturn` under a
+  half turn, found from the turned glue (`TreeAMR.patch_turn`); the `G = 0`
+  sets' identities at every `FieldSet` site.
+- **`ball_problem`** on a `SymmetricBall`, and `ball_norms` selecting
+  patches by their number in the full ball.
+- **Accept:** each of the seven reductions (`:bitant`, `:quadrant`,
+  `:octant`, `:quarter`, `:half`, `:quarter_bitant`, `:half_bitant`) keeps
+  flat space exactly, and runs the Teukolsky wave as the full ball's run
+  restricted, every copy of every point, to rounding, the full ball taking
+  the tie rule its reduction keeps (`test/symmetric_ball_tests.jl`).
+
+**Part 2, holes on the reduced ball**, after holes in the cube (the
+interior, the finder, the fits and the ADM provider through TreeAMR's M19,
+and `evolve!`, regridding and the monitors on the ball):
+
+- **`binary_case(; symmetry)`**, one of the reductions or `:none`. Each
+  refuses a pair its symmetry does not hold, and says why.
+- **The image geometry** under the half turn, and the single track.
+- **`add_noise!`** leaves the seam's and the mirrors' planes alone.
+- **The checkpoint's recipe** carries the layout and its symmetry.
+- **Accept:** on uniform meshes the head-on `:octant` is the full ball and
+  the `:half_bitant` ball is the full ball for a pair in circular motion
+  over 16 steps, to the moving holes' roundoff bound; a find of hole 1
+  across the seam agrees with the full ball's to the finder's tolerance;
+  every refusal fires with its reason; a hole crosses the seam, tracked
+  through the crossing with no refusal and no failed find.
 
 ### Step H1 — A harmonic hole at rest
 

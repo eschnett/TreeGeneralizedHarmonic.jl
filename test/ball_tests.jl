@@ -434,6 +434,28 @@ end
         @test_throws ArgumentError evolve!(T, case; forest=forest, layout=layout, q=4,
                                            ops=ops, t_end=5, chunk=T(1 // 8))
     end
+    # Guards what evolve! on the ball still refuses (step B4's acceptance): the
+    # common horizon and the handover, which are not built through the atlas;
+    # data that take `Π` from `C_a = 0`, whose sphere hook is the brick's alone;
+    # and initial data other than the case's. Each would run as something it is
+    # not — a common find that reads the shells as a brick's, a sphere holding
+    # data that violate the gauge the interior keeps — so each is refused by
+    # name, before anything is filled.
+    @testset "evolve! on the ball refuses what is not built there, by name" begin
+        D = TreeGeneralizedHarmonic
+        unit = TrackedSpec(T; r_0=T(3 // 5), r_1=T(7 // 5), margin=4)
+        holes = head_on_holes(T; d=6, masses=(1, 1), interior=unit)
+        hor = Horizon(T; every=1, N=12, spin=false)
+        pair = binary_case(T; holes=holes, halfwidth=12, chunk=T(1 // 10), horizon=hor)
+        @test D.check_ball_run(pair; initial_data=nothing) === nothing
+        @test_throws "common_horizon" D.check_ball_run(
+            pair; initial_data=nothing, common_horizon=CommonHorizon(T; d_c=10, N=12))
+        @test_throws "handover = 1" D.check_ball_run(pair; initial_data=nothing, handover=1)
+        @test_throws "initial_data" D.check_ball_run(pair; initial_data=:xcts)
+        gauged = binary_case(T; holes=holes, halfwidth=12, chunk=T(1 // 10), horizon=hor,
+                             momentum=:gauge)
+        @test_throws "momentum = :gauge" D.check_ball_run(gauged; initial_data=nothing)
+    end
 
     # Guards the tracked hole in the cube end to end (added 2026-12-02): the finds
     # interpolate through the atlas, the track follows them, the fit samples the
