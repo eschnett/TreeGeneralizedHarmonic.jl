@@ -694,12 +694,15 @@ end
 
 # The coarsest spacing among the leaves meeting the annulus `lo ≤ r ≤ hi`
 # about `c`, and how many there were.
-function _annulus_spacing(forest::Forest{3}, ::Type{T}, c, lo, hi) where {T}
+function _annulus_spacing(forest::Forest{3}, ::Type{T}, c, lo, hi;
+                          ball=nothing) where {T}
     h = zero(T)
     n = 0
     for k in forest.leaves
-        _box_meets_annulus(block_extent(T, forest, k), c, lo, hi) || continue
-        h = max(h, spacing(T, forest, k))
+        box = leaf_box(T, forest, k, ball)
+        box === nothing && continue
+        _box_meets_annulus(box[1], c, lo, hi) || continue
+        h = max(h, box[2])
         n += 1
     end
     return h, n
@@ -743,10 +746,14 @@ step B7, for the remnant at the handover, whose layer lies in blocks the pair's
 mesh left coarser; `CODE.md`, "The common horizon and the handover"). On the
 mesh it is built on, such a geometry fails `check_interior_radii` until that
 regrid.
+
+On the ball (`ball`, a [`BallGeometry`](@ref) or the layout; the tracked hole in
+the cube, added 2026-12-02) the spacings and extents are the cube's physical
+ones ([`leaf_box`](@ref)), and the shells' blocks hold no layer.
 """
 function fitted_interior(spec::FittedSpec{T,V,X}, tr::HorizonTrack, forest,
                          G::Integer; t, n_L::Integer=spec.n_L,
-                         ρ_max=zero(T), h_cap=nothing) where {T,V,X}
+                         ρ_max=zero(T), h_cap=nothing, ball=nothing) where {T,V,X}
     n_L > 0 || throw(ArgumentError(
         "the ramp n_L must be resolved before a geometry is built: 0 in a " *
         "FittedSpec means step 8c's rule max(4G, ⌈G (10 ρ_max M)^{1/3}⌉), " *
@@ -759,9 +766,9 @@ function fitted_interior(spec::FittedSpec{T,V,X}, tr::HorizonTrack, forest,
     r_in, r_out = shape_bounds(sv, L)
     c = center_at(center, T(t))
     m = spec.margin
-    h0 = T(minimum_spacing(T, forest))
+    h0 = T(physical_min_spacing(T, forest, ball))
     h, nb = _annulus_spacing(forest, T, c, r_in - (m + n_L) * h0,
-                             r_out - m * h0)
+                             r_out - m * h0; ball=ball)
     nb > 0 || throw(ArgumentError(
         "no block of this forest meets the tracked layer's annulus " *
         "[$(r_in - (m + n_L) * h0), $(r_out - m * h0)] around $(Tuple(c)): " *
