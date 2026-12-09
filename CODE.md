@@ -6097,6 +6097,13 @@ takes the rest:
   - the horizon on the indicator's mesh, which the fixture's find keeps;
   - the pinned horizon libraries' analytic find;
   - refusals that need a run of their own.
+- **The holes in the ball's cube** (2026-12-09): `evolve!` on the ball (81 s in
+  the quick tier), the indicator with `regrid!` (65 s), a gauge source on the
+  ball (44 s), the moving hole's constraint orders (33 s) and the tracked
+  geometry (31 s). Each compiles the ball's own types, a third of a process's
+  share; the cube's constraints against the brick's bits keep the ball's quick
+  instance. They had put `ball_tests.jl` at 326 s and the quick tier over a
+  GitHub job's ten minutes; it is 110 s now.
 - **The matter term, `matter_tests.jl` (GH-3), whole.** Every one of its
   claims needs the star's `EinsteinTensor`, which takes 75 s to compile, a
   quarter of the local budget. **It is the one claim with no quick
@@ -6104,7 +6111,7 @@ takes the rest:
   instance on the gauge wave without matter, and its star with matter is the
   gate's.
 
-**The full tier** holds ten testsets and one chain. Each took more than
+**The full tier** holds thirteen testsets and one chain. Each took more than
 130 s bounds-checked on the gate's node:
 
 - the handover and its restart (657 s);
@@ -6118,6 +6125,9 @@ takes the rest:
 - the masked error's convergence on the frozen hierarchy (168 s);
 - the `Float32` static hole (175 s);
 - the fit's snapshot, hand-over and mesh cycle (164 s);
+- the tracked hole in the cube with its restart chain, and the pairs on a
+  reduced ball against the full ball and their restart chain (added
+  2026-12-09; about 6.5, 4 and 2 minutes at four threads locally);
 
 and the MPI workload's pair. The gate alone would not fit its ten minutes
 with them.
@@ -6133,6 +6143,9 @@ with them.
   measured. The heaviest
   plain file is `pointwise_tests.jl`, 56 s, of which 22 s is the one
   second-derivative claim's nested dual pass.
+- **The quick tier, locally, with the holes on the ball** (2026-12-09, the B4
+  branch): 454 s, three groups of 243–261 s and the spawning files' 109 s,
+  `ball_tests.jl` the heaviest plain file at 110 s.
 - **The quick tier on GitHub** (pull request #47, Linux runners of four
   vCPUs on a budget of three cores): the two plain shares took 5m54 and 7m17
   a job, the runner's totals 235 s (groups of 227–233 s) and 279 s (groups of
