@@ -4665,6 +4665,15 @@ What was left for this package, `src/distributed.jl` and the paths it fixed:
   analysis is rank 0's and is rethrown on every rank. The cost is that the
   analysis does not shrink as ranks are added — it did not before either —
   and the Korzyński spin, 16–105 right-hand sides a find, remains the lever.
+- **A check that every rank makes reads the forest, not the rank's blocks.**
+  A refusal decided from this rank's blocks alone is one rank's refusal, and
+  the others wait in their next collective: on the ball the cube check
+  (`check_interior_in_cube`) took the cube's finest spacing over the rank's own
+  blocks, `Inf` on a rank that holds none of the cube's, and refused the
+  octant's head-on pair on one rank of two (found 2026-12-09). It reads the
+  forest's leaves now (`physical_min_spacing`), the same number everywhere; a
+  number that only the rank's blocks know goes through `rank_reduce`, as the
+  ball's `hmin` and the record's spacing do.
 
 **The claim, and its test.** A distributed run is the serial run: its state,
 mesh, step, chunk and regrid counts, every speed and every maximum, the
@@ -4677,7 +4686,10 @@ blocks, the adaptive hole through the initial-data cycle, the tracked
 `:fitted` hole that regrids, the static hole checkpointed and
 restarted at another rank count from the three-rank checkpoint, a wall-clock
 stop, rotation with part files, and a restart file that exists on one rank
-only. `test/mpi_tests.jl` compares the lines. Measured on
+only; and on the ball (added 2026-12-09) the Teukolsky wave on the half turn's
+reduced ball, whose glues, turned glues and mirror cross ranks, and, in the
+full tier, the head-on pair on the ball's octant, found through the atlas.
+`test/mpi_tests.jl` compares the lines. Measured on
 the development machine, MPICH from `MPI.jl`: every line agrees — 81 a group,
 12 of them sums that differ in the last bits at three ranks and agree to
 roundoff — in 4m37 for the launch, most of it three ranks compiling; and
@@ -9064,8 +9076,9 @@ shell point is counted as `1.75`.
 - **Positions through the atlas, `√g`-weighted norms and the refinement
   rule** above. **(Built in step B5**, for a run without a hole: the
   right-hand side, the speed, the time step, the initial data, the hook, the
-  error and its norms. Not yet the constraint monitors, `evolve!`, the
-  regrid with the atlas or a restore.**)**
+  error and its norms; then the constraint monitors, `evolve!`, the regrid
+  with the atlas and a restore, with holes in the cube ([A hole in the
+  cube](#a-hole-in-the-cube)).**)**
 - **The one-pass shell kernel**, the frozen hook on the sphere, then
   Sommerfeld's condition. **(The kernel is built in step B5.)**
 - **The initial data out to `L`.** Superposed analytic data reach any
@@ -9073,8 +9086,14 @@ shell point is counted as `1.75`.
   domain **(open)**.
 - **The extraction on the outer shells' spheres.**
 - **MPI and the device.** TreeAMR's interpolated fill has its MPI path (the
-  sender computes the ghosts) and its device kernels. This package needs
-  the ball in its MPI workload and on an H200.
+  sender computes the ghosts) and its device kernels. **(Built over MPI**,
+  2026-12-09: a run on the ball is the serial run at any rank count, bit for
+  bit apart from sums — the Teukolsky wave on the half turn's ball in the MPI
+  workload's gate part, the head-on pair on the ball's octant, its finds
+  through the atlas on rank 0, in its full part. A check that read only this
+  rank's blocks refused alone on a rank without a cube block and hung the
+  others; the cube's spacing is now the forest's ([Running
+  distributed](#running-distributed)). **On an H200: (measuring).)**
 
 **The larger cost lever is still subcycling** ([What it
 costs](#what-it-costs-predicted)): about `4×` on the whole run, in either

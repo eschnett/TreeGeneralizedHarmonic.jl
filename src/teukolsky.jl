@@ -95,16 +95,27 @@ end
     λ = oftype(x, m.width)
     u = x / λ
     scale = oftype(x, m.amplitude) * λ^5 * exp(-u * u) / 48
-    return _teukolsky_chain(Val(K), u, one(u), 2u, scale, λ, 0)
+    return _teukolsky_chain(Val(K), u, scale, λ)
 end
 
-# `F⁽ᵏ⁾, F⁽ᵏ⁺¹⁾, …` from `H_k`, `H_{k+1}` and the scale of `F⁽ᵏ⁾`, by recursion
-# rather than a loop into a tuple, so that nothing captured is reassigned.
-@inline _teukolsky_chain(::Val{0}, u, hp, hc, s, λ, k) = ()
-@inline function _teukolsky_chain(::Val{K}, u, hp, hc, s, λ, k) where {K}
-    val = isodd(k) ? -s * hc : s * hc
-    return (val, _teukolsky_chain(Val(K - 1), u, hc, 2u * hc - 2(k + 1) * hp, s / λ, λ,
-                                  k + 1)...)
+# `F⁽⁰⁾ … F⁽ᴷ⁻¹⁾` from `H_0 = 1`, `H_1 = 2u` and the scale of `F⁽⁰⁾`, written out
+# as straight-line code: a recursion that splats its tail (as this was) is deeper
+# than inference unrolls at the series' `K = 2·TEUKOLSKY_SERIES + 4`, and on a
+# device the splat is then a call into the runtime (`InvalidIRError`, the ball on
+# an H200, 2026-12-09). The operations are the recursion's, in its order.
+@generated function _teukolsky_chain(::Val{K}, u, s, λ) where {K}
+    body = Any[Expr(:meta, :inline), :(hp = one(u)), :(hc = 2u), :(sc = s)]
+    vals = Symbol[]
+    for k in 0:(K - 1)
+        v = Symbol(:f, k)
+        push!(body, isodd(k) ? :($v = -sc * hc) : :($v = sc * hc))
+        push!(vals, v)
+        k == K - 1 && break
+        push!(body, :((hp, hc) = (hc, 2u * hc - $(2(k + 1)) * hp)))
+        push!(body, :(sc = sc / λ))
+    end
+    push!(body, Expr(:tuple, vals...))
+    return Expr(:block, body...)
 end
 
 # `A`, `B`, `C` at `(t, r)` from the closed form, `r > 0`.
