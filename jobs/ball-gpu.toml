@@ -1,0 +1,62 @@
+# The ball on an H200 and over MPI (added 2026-12-09, the first of step H5's
+# prerequisites; `CODE.md`, "The cube and the shells", "MPI and the device"): the
+# same runs on the node's CPU, on one H200, and on two H200s over MPI (MPICH_jll,
+# host staging), compared row by row afterwards.
+#
+# - `wave-*`: step B5's Teukolsky wave on the small ball `(1, 5/2, 4)` at `N = 8`,
+#   no hole and no analysis but the error — the ball's right-hand side, its glue
+#   fill and its sphere on the device; `wave-gpu-n32` the same ball at `N = 32`,
+#   the cost per point.
+# - `pair-*`: `jobs/ball-pair.toml`'s head-on pair (`d = 6`) on the octant of the
+#   ball `(5, 11, 15)` at `h = 1/8` (`test/ball_pair_runs.jl`): the finds, the
+#   tracks and the layers through the atlas, the host analysis on rank 0 served by
+#   the other.
+# - `seam-gpu`: step B4's seam crossing on the half turn's ball `(5, 11, 15)`
+#   (`jobs/ball-pair.toml`'s `seam-half`) on one H200, to `1 M`: its cost per `M`
+#   against that row's on a CPU node.
+name = "ball-gpu"
+julia = "1.13"
+site = "symmetry"
+env = "cuda"
+time = "2:00:00"
+resources = { gpus = 2 }
+queue = "h200q"
+threads = 8                         # per rank, one GPU each
+
+[[run]]
+label = "wave-cpu"
+cmd = "test/ball_runs.jl case=teukolsky N=8 t_end=1/2 chunk=1/8 out=out"
+
+[[run]]
+label = "wave-gpu"
+cmd = "test/ball_runs.jl case=teukolsky N=8 t_end=1/2 chunk=1/8 backend=cuda out=out"
+
+[[run]]
+label = "wave-gpu-n32"
+cmd = "test/ball_runs.jl case=teukolsky N=32 t_end=1/8 chunk=1/32 backend=cuda out=out"
+
+[[run]]
+label = "pair-cpu"
+cmd = "test/ball_pair_runs.jl case=headon symmetry=octant t_end=1/2 chunk=1/8 out=out"
+
+[[run]]
+label = "pair-gpu"
+cmd = "test/ball_pair_runs.jl case=headon symmetry=octant t_end=1/2 chunk=1/8 backend=cuda out=out"
+
+[[run]]
+label = "pair-gpu-n2"
+mpi = "jll-fork"                    # Hydra forks its ranks on the one node
+ranks = 2
+cmd = "test/ball_pair_runs.jl case=headon symmetry=octant t_end=1/2 chunk=1/8 backend=cuda mpi=true out=out"
+
+[[run]]
+label = "seam-gpu"
+cmd = "test/ball_pair_runs.jl case=seam symmetry=half_bitant t_end=1 backend=cuda out=out"
+
+[after]
+cmd = """
+echo "=== the wave: CPU against one H200"
+for d in $SIMLAUNCH_JOBDIRS; do case $d in *-wave-*) echo "--- $d"; tail -4 "$d"/out/records.csv ;; esac; done
+echo "=== the pair: CPU, one H200, two over MPI"
+for d in $SIMLAUNCH_JOBDIRS; do case $d in *-pair-*|*-seam-*) echo "--- $d"; cat "$d"/out/records.csv ;; esac; done
+"""

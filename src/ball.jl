@@ -216,7 +216,7 @@ end
 Adapt.@adapt_structure BallCorners
 
 """
-    check_interior_in_cube(g::BallGeometry, interior, G; t = 0)
+    check_interior_in_cube(g::BallGeometry, forest, interior, G; t = 0)
 
 Refuse an interior that is not inside the ball's cube with room to spare: its
 outermost radius (`r_1`, or a tracked layer's `r_out − offset`) plus `G` of the
@@ -224,16 +224,20 @@ cube's finest spacing about its center, at `t`, must lie inside the cube. The
 interior's kernels run on the cube's blocks and its checks read the cube's
 spacings ([`leaf_box`](@ref)); a shell holds no hole (holes in the cube, added
 2026-11-30).
+
+The cube's finest spacing is the forest's, over all its leaves
+([`physical_min_spacing`](@ref)), not over this rank's blocks: a rank that holds
+no block of the cube would otherwise refuse alone and leave the others waiting
+in their next collective (found on the ball over MPI, 2026-12-09).
 """
 # Several holes (step B4, added 2026-12-08): each hole's interior in the cube.
-check_interior_in_cube(g::BallGeometry, int::HoleInteriors{K}, G::Integer;
+check_interior_in_cube(g::BallGeometry, forest, int::HoleInteriors{K}, G::Integer;
                        t=0) where {K} =
-    (foreach(A -> check_interior_in_cube(g, int.holes[A], G; t=t), 1:K); nothing)
-function check_interior_in_cube(g::BallGeometry, int, G::Integer; t=0)
+    (foreach(A -> check_interior_in_cube(g, forest, int.holes[A], G; t=t), 1:K); nothing)
+function check_interior_in_cube(g::BallGeometry, forest, int, G::Integer; t=0)
     T = typeof(g.hmin)
     c = center_at(int.center, T(t))
-    pats, hs = Array(g.patches), Array(g.cspacings)
-    hc = minimum((hs[b] for b in eachindex(hs) if pats[b] == 1); init=typemax(T))
+    hc = physical_min_spacing(T, forest, g)
     r = interior_outer_radius(int) + G * hc
     # On a reduced ball the hole and its images lie in the full ball's cube, a
     # hole on a mirror plane or across a seam included (step B4).
@@ -367,7 +371,7 @@ end
 
 """
     ball_problem(T = Float64, case, layout; N, q, frozen = false, simd_width = nothing,
-                 comm = nothing) -> GHProblem
+                 comm = nothing, backend = CPU()) -> GHProblem
 
 The problem of `case` on TreeMultiPatch's `layout`, every patch at its roots, `N`
 points a block: the forest (`layout_forest`), the state's field set interpolated
@@ -382,13 +386,17 @@ the patches' own mirror faces and turned glue entries (TreeAMR's M21), and the
 state declares how it changes under them, [`state_parity`](@ref) per mirror
 label, [`state_rotation`](@ref) under a quarter turn, [`state_halfturn`](@ref)
 under a half turn (`CODE.md`, "The ball reduced by a symmetry").
+
+`comm` distributes the forest over MPI ranks and `backend` puts the state on a
+device, as for a brick's [`GHProblem`](@ref) (`CODE.md`, "Running distributed").
 """
 function ball_problem(::Type{T}, case::GHCase{T}, layout; N, q, frozen::Bool=false,
-                      simd_width=nothing, comm=nothing) where {T}
+                      simd_width=nothing, comm=nothing, backend=CPU()) where {T}
     forest = TreeMultiPatch.layout_forest(T, layout; N=N, comm=comm)
     U = FieldSet{T}(forest, 2NC; G=q ÷ 2 + 1, centering=vertexcentered(3),
                     glue=:interpolate, parity=state_parity(forest),
-                    rotation=state_rotation(forest), halfturn=state_halfturn(forest))
+                    rotation=state_rotation(forest), halfturn=state_halfturn(forest),
+                    backend=backend)
     ops = Operators(prolongation=q + 2, restriction=q + 2, glue=q + 2)
     schedule = GhostSchedule(U, ops; atlas=layout)
     return GHProblem(U, schedule, case; q=q, layout=layout, frozen=frozen,

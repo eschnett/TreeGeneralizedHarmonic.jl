@@ -456,6 +456,11 @@ Symmetry node:
 julia --project=. --threads=4 test/ball_runs.jl case=teukolsky N=8 t_end=1 out=out/b5
 ```
 
+Both `test/ball_runs.jl` and `test/ball_pair_runs.jl` (a pair on the ball, whole
+or reduced) take `backend=cuda` from an environment with CUDA added, and the
+pair script `mpi=true` too; `jobs/ball-gpu.toml` runs them on Symmetry's H200s
+against the node's CPU.
+
 Regridding and checkpoints on the ball are `test/ball_regrid_runs.jl`
 (`case=wave|hole`, options in its header): one adaptive run, then the same run
 as a chain of one-chunk restarts, which must be it bit for bit (non-zero exit
@@ -1087,9 +1092,10 @@ what is specific to a GR code. Each is in `CODE.md` with its reason.
 - **Multi-GPU runs go through HPC-X with `--bind-to none`, not MPICH_jll** (`CODE.md`, "Running distributed"). `bench/symmetry_mpi_gpu_env.sh`
   builds the HPC-X environment (with `OpenMPI_jll` pointed at its libraries)
   and the `bench/symmetry_mpi_*.sh` jobs pass the flag.
-- **A decision from a rank's own clock or file system must be agreed**
+- **A decision from a rank's own clock, file system or blocks must be agreed**
   (`agree_any`, `agree_refusal`), and a number combined on the host from
-  per-block values must be reduced over the ranks (`rank_reduce`), or the
+  per-block values must be reduced over the ranks (`rank_reduce`) or read from
+  the forest's leaves, which every rank holds whole, or the
   ranks part ways at the next collective and the job hangs. What the
   checkpoint's `data` holds must be the same on every rank, or TreeIOHDF5
   refuses the save (`CODE.md`, "Running distributed").

@@ -1140,7 +1140,7 @@ function GHProblem(U::FieldSet{T,3}, schedule, case::GHCase{T}; q::Integer,
     ball = layout === nothing ? nothing :
            ball_geometry(U, layout; frozen=frozen || frozen_sphere(case), schedule=schedule)
     ball === nothing || interior === nothing ||
-        check_interior_in_cube(ball, interior, q ÷ 2 + 1; t=t)
+        check_interior_in_cube(ball, U.forest, interior, q ÷ 2 + 1; t=t)
     diag = FieldSet{T}(U.forest, NDIAG; G=0, centering=U.centering,
                        parity=even_parity(U.forest, NDIAG),
                        rotation=identity_rotation(U.forest, NDIAG),

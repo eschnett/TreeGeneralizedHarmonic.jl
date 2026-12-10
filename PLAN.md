@@ -1566,6 +1566,13 @@ adds the harmonic chart's version beside it.
 
 `CODE.md`: "On which grid", "The merger"; milestone G8.
 
+**Prerequisites on the ball** (Erik's domain for the orbit, 2026-11-29): the
+ball over MPI and on an H200 is built (2026-12-09; `CODE.md`, "The cube and the
+shells", "MPI and the device"): a step on the ball is at most `42 ns` a point
+on one H200, about twice the brick's. Still to come: a graded radius in TreeMultiPatch, the pair's data on
+the ball (XCTS with momenta, the `momentum = :gauge` hook through the atlas),
+and the common horizon and the handover on the ball.
+
 **Changes:**
 
 - **The quasi-circular superposed harmonic pair** at `d = 10 M` as a case.

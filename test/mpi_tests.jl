@@ -32,8 +32,9 @@
 # The quick tier runs the claim at its cheapest (added 2026-12-06): the gauge
 # wave's two cases at one and two ranks, which reach an empty rank, the
 # reductions, the noise and the exchange, and compile no hole. The gate tier
-# runs every case but the two holes at one, two and three ranks, and the full
-# tier the two holes too; each replaces the quick tier's testset rather than
+# runs every case but the two holes at one, two and three ranks, the ball
+# included (the Teukolsky wave on the half turn's ball, added 2026-12-09), and the
+# full tier the two holes too, on a brick and on the ball's octant; each replaces the quick tier's testset rather than
 # repeating it, since its first two cases are the same. In the gate the test
 # runs once, in its own run under the site's MPI (`jobs/gate.toml`).
 
@@ -83,7 +84,14 @@ function mpi_compare(files, mode)
             pair = filter(l -> startswith(l, "pair row="), serial)
             @test length(pair) == 2 &&
                   all(l -> occursin("horizon_success=true", l), pair)
+            # And on the ball's octant (added 2026-12-09), found through the atlas.
+            bpair = filter(l -> startswith(l, "ballpair row="), serial)
+            @test length(bpair) == 2 &&
+                  all(l -> occursin("horizon_success=true", l), bpair)
         end
+        # The ball (added 2026-12-09): both chunks ran, with the wave's error.
+        ball = filter(l -> startswith(l, "ball row="), serial)
+        @test length(ball) == 3 && all(l -> occursin("finite=true", l), ball)
         stop = only(filter(startswith("stop "), serial))
         @test occursin("finished=false", stop) && occursin("written=1", stop)
     end

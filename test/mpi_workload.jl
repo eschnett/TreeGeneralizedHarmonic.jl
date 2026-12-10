@@ -18,7 +18,8 @@
 # reductions, the noise per block, the periodic exchange and the integrator over
 # a distributed forest — over both ranks, then over rank 0 alone while rank 1
 # runs them serially: `n0.txt` to `n2.txt`. With `gate` it runs every case but
-# the two holes, which only the full tier's `full` (the default) runs.
+# the two holes, which only the full tier's `full` (the default) runs; the ball
+# (added 2026-12-09) is in both.
 #
 # Two kinds of line. A line that does not start with `~` is a claim of
 # **bit-identity**: the state vector gathered in curve order, the leaves,
@@ -139,6 +140,14 @@ three-rank group's, which the others restart from.
   mesh.
 - **Two holes** (added in step B3): both finds and both tracks on rank 0; in
   the `full` part only.
+- **The ball** (added 2026-12-09, for step H5): the Teukolsky wave on the half
+  turn's reduced ball, the glue's interpolated fill, the turned glues, the
+  mirror and the sphere's hook across the ranks, the step from the ball's
+  spacing and the `√g`-weighted norms.
+- **Two holes on the ball** (added 2026-12-09): the head-on pair on the octant of
+  `jobs/ball-pair.toml`'s ball, one chunk — the finds through the atlas on rank 0,
+  the other ranks serving their interpolation, the tracks and the image-free
+  octant; in the `full` part only.
 - **The static hole with checkpoints**, uninterrupted, and restarted from the
   three-rank group's checkpoint at chunk 2.
 - **A wall-time stop**, decided from each rank's own clock and agreed.
@@ -194,6 +203,9 @@ function mpi_cases(comm, dir, from; mode=:full)
     # ranks, and the pair is that analysis twice, at a compilation of its own.
     mode === :full && mpi_pair!(lines, comm)
 
+    mpi_ball!(lines, comm)
+    mode === :full && mpi_ball_pair!(lines, comm)
+
     mpi_hole_cases!(lines, comm, dir, from, rank)
     return lines
 end
@@ -210,6 +222,45 @@ function mpi_pair!(lines, comm)
                                                     radii=(T(4), T(3), T(8 // 5)),
                                                     comm=comm),
                        q=Q, ops=OPS, t_end=T(1 // 10), observer=mpi_watch(lines, "pair")))
+    return lines
+end
+
+# The ball (added 2026-12-09): `ball_tests.jl`'s small ball `(1, 5/2, 4)`, reduced
+# by the half turn and the mirror in `z` (`:half_bitant`, step H5's domain), with
+# the Teukolsky wave through it, two chunks. Its fourteen blocks spread over the
+# ranks put a glue, a turned glue and the mirror between ranks, whose fill the
+# sender computes (TreeAMR's interpolated fill over MPI).
+function mpi_ball!(lines, comm)
+    T = Float64
+    TMP = TGHm.TreeMultiPatch
+    layout = TMP.ThirteenPatchBall(T(1), T(5 // 2), T(4), (2, 1, 1); symmetry=:half_bitant)
+    case = ball_case(T, TeukolskyWave(T; amplitude=1e-6, width=2); layout=layout,
+                     ε_KO=T(1 // 2), γ0=one(T), γ2=zero(T))
+    mpi_result(lines, "ball",
+               evolve!(T, case; forest=TMP.layout_forest(T, layout; N=8, comm=comm),
+                       layout=layout, q=4, ops=Operators(prolongation=6, restriction=6,
+                                                         glue=6),
+                       t_end=T(1 // 8), chunk=T(1 // 16), observer=mpi_watch(lines, "ball")))
+    return lines
+end
+
+# Two holes on the ball (added 2026-12-09): `test/ball_pair_runs.jl case=headon
+# symmetry=octant`, one chunk of `M/8` — 425 blocks at `h = 1/8` in the cube.
+function mpi_ball_pair!(lines, comm)
+    T = Float64
+    TMP = TGHm.TreeMultiPatch
+    unit = TrackedSpec(T; r_0=T(3 // 5), r_1=T(7 // 5), margin=4)
+    holes = head_on_holes(T; d=6, masses=(1, 1), axis=3, interior=unit)
+    pair = binary_case(T; holes=holes, halfwidth=T(15), chunk=T(1 // 8),
+                       source_feed=:seed, symmetry=:octant,
+                       horizon=Horizon(T; every=1, N=12, spin=false))
+    layout = TMP.ThirteenPatchBall(T(5), T(11), T(15), (10, 3, 1); symmetry=:octant)
+    mpi_result(lines, "ballpair",
+               evolve!(T, pair; forest=TMP.layout_forest(T, layout; N=8, comm=comm),
+                       layout=layout, q=Q, ops=Operators(prolongation=Q + 2,
+                                                         restriction=Q + 2,
+                                                         glue=Q + 2),
+                       t_end=T(1 // 8), observer=mpi_watch(lines, "ballpair")))
     return lines
 end
 
