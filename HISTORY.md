@@ -142,6 +142,7 @@ The briefs of the finished steps are under
   - [Step B5 as built (2026-11-25)](#step-b5-as-built-2026-11-25)
   - [Step B5 on TreeAMR 0.3 (2026-11-29)](#step-b5-on-treeamr-03-2026-11-29)
   - [A hole in the cube (2026-11-30 and 2026-12-01)](#a-hole-in-the-cube-2026-11-30-and-2026-12-01)
+  - [The ball over MPI and on an H200 (2026-12-09)](#the-ball-over-mpi-and-on-an-h200-2026-12-09)
   - [The symmetric domains](#the-symmetric-domains)
 - [Possible extensions](CODE.md#possible-extensions)
   - [Extensions since built](#extensions-since-built)
@@ -3355,6 +3356,20 @@ regridding and checkpoints. What was decided on the way:
   the ball had been held against, departed too, by `11 M`, and the brick in
   a box of 16 held to `14 M`, matching the ball with its outer sphere at 12.
   `σ_r = 3` cut the first ball's departure thirtyfold.
+
+### The ball over MPI and on an H200 (2026-12-09)
+
+The first of step H5's prerequisites, Erik's choice after B4. Over MPI a run on
+the ball was the serial run from the start for a ball without a hole (two
+ranks, bit for bit); the head-on pair on the octant then refused on one rank of
+two: `check_interior_in_cube` took the cube's finest spacing over the rank's own
+blocks, `Inf` on a rank with none of the cube's, and the other rank waited in
+its next collective. It reads the forest's leaves since. On Symmetry's H200s
+(job 632126) the pair ran first time on one device and on two over MPI; the
+Teukolsky wave did not compile there — its derivative chain splatted a
+recursion 34 levels deep, past what inference unrolls, which a device cannot
+run — and was rewritten as straight-line code, bit for bit the recursion's. The
+numbers are `CODE.md`'s, "The cube and the shells", "MPI and the device".
 
 ### The symmetric domains
 

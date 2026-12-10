@@ -9093,7 +9093,19 @@ shell point is counted as `1.75`.
   through the atlas on rank 0, in its full part. A check that read only this
   rank's blocks refused alone on a rank without a cube block and hung the
   others; the cube's spacing is now the forest's ([Running
-  distributed](#running-distributed)). **On an H200: (measuring).)**
+  distributed](#running-distributed)). **On an H200** (Symmetry job 632126,
+  `jobs/ball-gpu.toml`): `test/ball_pair_runs.jl`'s head-on pair on the ball's
+  octant (425 blocks, `h = 1/8` in the cube) is the CPU run to roundoff on one
+  H200 — `M_irr`, `r_mean` and the separation to `10⁻¹⁵`, `C_a`'s L∞ to
+  `2·10⁻¹⁴`, the tracks' zero components to `10⁻¹⁶` — and on two H200s over
+  MPI (MPICH_jll, staged) the one-H200 run bit for bit apart from the L2 sum.
+  The cost, after a first row of 86–104 s that is compilation: `8 s/M` on one
+  H200 against `88 s/M` on the node's eight CPU threads; the half turn's seam
+  pair (850 blocks) `21 s/M`, against about `80 s/M` at 32 threads on a Nibi
+  node (job 29842723). Neither size fills an H200 (5–6 GB of 141); the
+  right-hand side's cost per point on the ball is not measured yet, since the
+  Teukolsky wave's rows did not compile there (its derivative chain splatted a
+  recursion deeper than inference unrolls; written out since).**)**
 
 **The larger cost lever is still subcycling** ([What it
 costs](#what-it-costs-predicted)): about `4×` on the whole run, in either

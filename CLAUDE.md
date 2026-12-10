@@ -456,6 +456,11 @@ Symmetry node:
 julia --project=. --threads=4 test/ball_runs.jl case=teukolsky N=8 t_end=1 out=out/b5
 ```
 
+Both `test/ball_runs.jl` and `test/ball_pair_runs.jl` (a pair on the ball, whole
+or reduced) take `backend=cuda` from an environment with CUDA added, and the
+pair script `mpi=true` too; `jobs/ball-gpu.toml` runs them on Symmetry's H200s
+against the node's CPU.
+
 Regridding and checkpoints on the ball are `test/ball_regrid_runs.jl`
 (`case=wave|hole`, options in its header): one adaptive run, then the same run
 as a chain of one-chunk restarts, which must be it bit for bit (non-zero exit
