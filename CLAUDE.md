@@ -717,6 +717,20 @@ one at `1/96`. Each row writes its `t = 0` checkpoint with `t_end=0 xcts=…`
 first. That write took about `2500 s` at `1/96`, and `walltime=` does not
 count it.
 
+`ball=Lc,Rm,R1 ball_roots=n,m,m′` runs the same script on the 13-patch ball
+instead of the box: the balls of `radii` in the cube, which must keep its two
+outer rings of root blocks unrefined (`holes_forest` refuses otherwise), and
+the sphere frozen at the case's `t = 0` data. `xcts=` starts it as on the box,
+from an environment with XCTS stacked on the package's. The smoke run below is
+the harmonic pair's on a ball (two minutes at four threads, most of it set-up);
+`bench/trillium_ball_s2.sh` runs step S2's rows on the ball
+`(32, 64, 96)` of roots `(8, 4, 2)`, whose cube is S2's brick block for block:
+
+```bash
+julia --project=. --threads=4 test/binary_runs.jl chart=harmonic interior=fitted d=8 ball=24,44,48 ball_roots=6,2,1 N=8 radii=4,3,2,6/5 q=2 masses=1,1 margin=4 t_end=1/10 chunk=1/20 finder_N=12 spin=0 adm=0 seed=rest out=out/bpair
+JULIA_LOAD_PATH="@:<env with XCTS>:@stdlib" julia --project=. --threads=4 test/binary_runs.jl … ball=… xcts=<file> t_end=0 checkpoint=<dir>
+```
+
 A roll-on row grows its horizons. It takes `chunk=1/4` and finds every
 `M/8` at `1/48` or `M/16` at `1/96`; with `chunk=1` and finds every `M/4`
 the jump guard or the CFL detector stops it within `10 M`. The line below

@@ -9082,8 +9082,10 @@ shell point is counted as `1.75`.
 - **The one-pass shell kernel**, the frozen hook on the sphere, then
   Sommerfeld's condition. **(The kernel is built in step B5.)**
 - **The initial data out to `L`.** Superposed analytic data reach any
-  radius. An XCTS solution must reach `L`, or be continued beyond its own
-  domain **(open)**.
+  radius, and so does an XCTS solution: its domain is compactified to `i⁰`
+  (`ℋ` of `1.7·10⁻¹⁰` beyond `16 M` for the `d = 8` pair at `p = 10`).
+  **(Built**, 2026-12-10: `initial_data` on the ball, [A hole in the
+  cube](#a-hole-in-the-cube).**)**
 - **The extraction on the outer shells' spheres.**
 - **MPI and the device.** TreeAMR's interpolated fill has its MPI path (the
   sender computes the ghosts) and its device kernels. **(Built over MPI**,
@@ -9258,8 +9260,7 @@ the cube:
   the group, its hole's from the checkpoint, and the recipe's layout names the
   mirrors and the turn, so a restart on another ball is refused.
 - **What `evolve!` refuses on the ball** is tested by name
-  (`test/ball_tests.jl`): the common horizon and the handover, data with
-  `momentum = :gauge`, and initial data other than the case's.
+  (`test/ball_tests.jl`): the common horizon and the handover.
 - **A hole crosses the half turn's seam** (`test/ball_pair_runs.jl`,
   `jobs/ball-pair.toml`, Nibi job 29842723, 2026-12-08). The ball `(5, 11, 15)`
   of roots `(10, 3, 1)` at `N = 8`: the cube at `h = 1/8`, the inner shells at
@@ -9280,8 +9281,28 @@ the cube:
   threads to `7 M`, the full ones 1061 s and 957 s at 64.
 - **A binary's sphere is frozen** at its data at `t = 0` (`frozen_sphere`), as a
   brick's faces are: a superposition has nothing to say at a later time. A pair
-  whose data take `Π` from `C_a = 0` (`momentum = :gauge`) is refused on the
-  ball until the sphere's hook for those data is built through the atlas.
+  whose data take `Π` from `C_a = 0` (`momentum = :gauge`) holds them there by
+  the same rule as the brick's faces (`gauge_state_tuple` at the ghost's
+  physical position).
+- **Data solved elsewhere start a run on the ball** as on a brick
+  ([Solved data for the pair](#solved-data-for-the-pair), "From XCTS to the
+  grid"): `initial_data` is sampled at the cube's and the shells' physical
+  points at `t = 0`, the start is written by `t_end = 0`, and the restart from
+  it is the run bit for bit (`test/ball_tests.jl`, full tier). The sphere stays
+  frozen at the case's own data, the superposition's, not the solved data's:
+  the restart has no XCTS to evaluate them, and the sphere is placed where no
+  signal from it reaches the holes. The solved `d = 10` pair differs from the
+  superposition there by `3.9·10⁻⁴` in `g_ab` at `r = 48` and `2.5·10⁻⁴` at
+  `r = 90`.
+- **The cube is refined about the holes by `holes_forest(…; layout)`**, the
+  brick's nested balls at the cube's physical positions. The ball never refines
+  a block of the cube within one of its own widths of the cube's faces, which
+  are glued to the shells (`glue_frozen`), so at least the two outer rings of
+  the cube's root blocks stay at level 0 and the balls must lie inside them;
+  `holes_forest` refuses a forest that breaks it. Step S2's brick, `[−32, 32]³`
+  of eight roots, is such a cube: the ball `(32, 64, 96)` of roots `(8, 4, 2)`
+  holds its mesh block for block, its inner shells at the cube's coarsest
+  spacing, and puts the outer boundary at `96` instead of the faces at `32`.
 
 - **Each hole crosses the seam twice an orbit** under the half turn. The
   reduced ball holds hole 1, hole 2, or parts of both, so the kernel's tuple

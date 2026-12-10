@@ -1522,7 +1522,7 @@ hole_forest(case::GHCase; kwargs...) = hole_forest(Float64, case; kwargs...)
 
 """
     holes_forest(T = Float64, case::GHCase; N, roots, radii, levels = length(radii),
-                 shape = :ball, path = 0, comm = nothing)
+                 shape = :ball, path = 0, comm = nothing, layout = nothing)
 
 [`hole_forest`](@ref)'s fixed nested hierarchy about **every** hole of a case of
 several holes (added in step B3): at level `ℓ` every leaf of level `ℓ − 1` that
@@ -1535,10 +1535,16 @@ and halves every spacing. `shape` and `comm` are `hole_forest`'s.
 holes' center of mass, a length `path` from its initial center (never past the
 center of mass): the capsule a head-on pair falls through, so that a run to the
 merger needs no regrid and is stated on one frozen hierarchy.
+
+With `layout`, a TreeMultiPatch ball (added 2026-12-10, the solved pair on the
+ball), the forest is the ball's (`layout_forest`, whose roots are the layout's, so
+`roots` is not given), and only the cube's leaves are refined, by their physical
+boxes ([`leaf_box`](@ref)): the holes are in the cube, and the shells hold no
+refinement (`CODE.md`, "A hole in the cube").
 """
-function holes_forest(::Type{T}, case::GHCase; N, roots, radii,
+function holes_forest(::Type{T}, case::GHCase; N, roots=nothing, radii,
                       levels::Integer=length(radii), shape::Symbol=:ball,
-                      path=0, comm=nothing) where {T}
+                      path=0, comm=nothing, layout=nothing) where {T}
     case.holes === nothing && throw(ArgumentError(
         "holes_forest refines about a case's holes, and this case has none: " *
         "hole_forest is one hole's."))
@@ -1551,7 +1557,16 @@ function holes_forest(::Type{T}, case::GHCase; N, roots, radii,
         "the shells must nest, so the radii must not increase with the level, but " *
         "radii = $radii."))
     T(path) ≥ 0 || throw(ArgumentError("path is a length, got $path."))
-    forest = gh_forest(T, case; N=N, roots=roots, comm=comm)
+    (layout === nothing) == (roots !== nothing) || throw(ArgumentError(
+        "holes_forest takes roots on a brick and a layout on the ball, whose roots " *
+        "are the layout's; got roots = $(repr(roots)) and " *
+        "$(layout === nothing ? "no layout" : "a layout")."))
+    forest = layout === nothing ? gh_forest(T, case; N=N, roots=roots, comm=comm) :
+             TreeMultiPatch.layout_forest(T, layout; N=N, comm=comm)
+    # A leaf's box in the holes' coordinates: the brick's own, the cube's mapped
+    # (`nothing` on a shell, which is never refined).
+    extent(k) = layout === nothing ? block_extent(T, forest, k) :
+                (b = leaf_box(T, forest, k, layout); b === nothing ? nothing : b[1])
     cs = [ntuple(d -> T(h.center[d]), Val(3)) for h in case.holes]
     # Each hole's sweep toward the center of mass, `path` long at most (step H4).
     com = center_at(holes_center(ntuple(A -> case.holes[A], length(case.holes))),
@@ -1571,7 +1586,8 @@ function holes_forest(::Type{T}, case::GHCase; N, roots, radii,
         R = T(radii[ℓ])
         targets = filter(forest.leaves) do k
             level(k) == ℓ - 1 || return false
-            ext = block_extent(T, forest, k)
+            ext = extent(k)
+            ext === nothing && return false
             return any(A -> meets(ext, A, R), eachindex(cs))
         end
         isempty(targets) && throw(ArgumentError(
@@ -1579,6 +1595,18 @@ function holes_forest(::Type{T}, case::GHCase; N, roots, radii,
             "shell $ℓ would refine nothing."))
         refine!(forest, targets)
         balance!(forest)
+    end
+    # The ball's regrid keeps every block within reach of a glue at its level
+    # (`glue_frozen`), so a refined block there is one the run could never
+    # coarsen or follow: the balls must stay a root block inside the cube's faces.
+    if layout !== nothing
+        bad = count(k -> level(k) > 0 && glue_frozen(forest, k), forest.leaves)
+        bad == 0 || throw(ArgumentError(
+            "$bad refined blocks of the cube lie within one of their own widths of " *
+            "its faces, which are glued to the shells, where the ball never " *
+            "refines (glue_frozen): the balls of radii $radii about the holes reach " *
+            "too close to the cube's faces. Enlarge the cube (Lc and its roots, so " *
+            "that its spacing stays) or shrink the outer radii."))
     end
     return forest
 end

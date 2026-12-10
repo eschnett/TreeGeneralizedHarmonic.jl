@@ -764,6 +764,15 @@ frozen_sphere(case::GHCase) = case.interior isa HolesSpec
 function ball_dirichlet(layout, case::GHCase{T}, t; frozen::Bool=false) where {T}
     bg = case.background
     tt = frozen || frozen_sphere(case) ? zero(T) : T(t)
+    if case.interior isa HolesSpec && case.interior.gauge_momentum
+        # The data's own rule, `Π` from `C_a = 0` under the source at `t = 0`, as
+        # the brick's faces write it (`dirichlet`; added 2026-12-10 for the
+        # harmonic pair, whose data are made so).
+        src = holes_data_source(T, case)
+        return CellBoundary(WithPatch(AllVariables((ξ, q, δ) ->
+            gauge_state_tuple(bg, src, nothing, tt, TreeAMR.chart_map(layout, ξ, q))));
+            wall=:prescribed)
+    end
     return CellBoundary(WithPatch(AllVariables((ξ, q, δ) ->
         state_tuple(bg, tt, TreeAMR.chart_map(layout, ξ, q)))); wall=:prescribed)
 end
@@ -772,23 +781,20 @@ end
     check_ball_run(case; initial_data, common_horizon = nothing, handover = 0)
 
 Refuse what [`evolve!`](@ref) does not run on the ball yet (holes in the cube,
-added 2026-12-01): initial data other than the case's, and the common horizon and
-the handover (step B7). What runs is one hole in the cube — the case's sphere
+added 2026-12-01): the common horizon and the handover (step B7). What runs is one
+hole in the cube — the case's sphere
 (`:damped`, `:frozen` or `:pasted`) or a tracked interior (`:fitted`, or the
 tracked analytic target; added 2026-12-02), whose finds and fits interpolate the
 state through the atlas — or several (step B4, added 2026-12-08), each hole's
 interior in the cube and its geometry stated in the cube's physical spacings,
 with every row of the record, adapting and regridding the cube, and checkpoints
-and restarts (`CODE.md`, "A hole in the cube").
+and restarts (`CODE.md`, "A hole in the cube"). Data solved elsewhere
+(`initial_data`, step S1's) start a run on the ball as on a brick (added
+2026-12-10): sampled at the cube's and the shells' physical points at `t = 0`, and
+the sphere frozen at the case's own data, as every binary's is.
 """
 function check_ball_run(case; initial_data, common_horizon=nothing, handover=0)
     why = String[]
-    case.interior isa HolesSpec && case.interior.gauge_momentum && push!(why,
-        "a pair whose data take Π from C_a = 0 (momentum = :gauge): the sphere's " *
-        "hook for those data is the brick's gauge_state_tuple, not built through " *
-        "the atlas yet; use momentum = :superposition")
-    initial_data === nothing || push!(why,
-        "initial_data: the ball's data are the case's own")
     common_horizon === nothing || push!(why,
         "common_horizon: the common find and the handover (step B7) are not built " *
         "on the ball yet")

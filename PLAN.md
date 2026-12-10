@@ -1569,8 +1569,11 @@ adds the harmonic chart's version beside it.
 **Prerequisites on the ball** (Erik's domain for the orbit, 2026-11-29): the
 ball over MPI and on an H200 is built (2026-12-09; `CODE.md`, "The cube and the
 shells", "MPI and the device"): a step on the ball is at most `42 ns` a point
-on one H200, about twice the brick's. Still to come: a graded radius in TreeMultiPatch, the pair's data on
-the ball (XCTS with momenta, the `momentum = :gauge` hook through the atlas),
+on one H200, about twice the brick's. The pair's solved data start a run on the
+ball, and the `momentum = :gauge` hook is built through the atlas (2026-12-10;
+`CODE.md`, "A hole in the cube"); step S2's rows on the ball, the brick's cube
+inside a sphere at `96`, are `bench/trillium_ball_s2.sh` on Trillium.
+Still to come: a graded radius in TreeMultiPatch, XCTS's solves with momenta,
 and the common horizon and the handover on the ball.
 
 **Changes:**
