@@ -19,7 +19,11 @@
 #   `N = 8`, the outer sphere beyond the holes' reach: `CODE.md`, "A hole in the
 #   cube"), `N` (8);
 # - the run: `t_end` (9), `chunk` (`1/4`), `q` (2), `cfl` (`1/4`);
-# - output: `out` (a directory for `records.csv`).
+# - where it runs (added 2026-12-09): `backend=cpu|cuda`, `mpi=true` (the forest
+#   over `MPI.COMM_WORLD`, one GPU a rank on a device) and `deviceaware=true`
+#   (device buffers handed to MPI), as `test/binary_runs.jl` has them; CUDA and
+#   MPI come from the environment the run is started in, not the package's;
+# - output: `out` (a directory for `records.csv`), written by rank 0.
 #
 # The layer is the brick suite's tracked one (`r_0 = 3/5`, `r_1 = 7/5`, margin 4) at
 # `h = 1/8`, and the source is fed by the holes' seeds (`source_feed = :seed`), which
@@ -48,6 +52,40 @@ Lc, Rm, R1 = num("Lc", 5), num("Rm", 11), num("R1", 15)
 t_end, chunk, cfl = T(num("t_end", 9)), T(num("chunk", 1 // 4)), T(num("cfl", 1 // 4))
 outdir = opt("out", nothing)
 
+use_mpi = opt("mpi", "false") in ("true", "1")
+if use_mpi
+    @eval using MPI
+    MPI.Init()
+end
+isrank0 = !use_mpi || MPI.Comm_rank(MPI.COMM_WORLD) == 0
+ondevice = opt("backend", "cpu") == "cuda"
+backend = if ondevice
+    @eval using CUDA
+    if use_mpi
+        node = MPI.Comm_split_type(MPI.COMM_WORLD, MPI.COMM_TYPE_SHARED,
+                                   MPI.Comm_rank(MPI.COMM_WORLD))
+        Base.invokelatest(() -> CUDA.device!(MPI.Comm_rank(node) % length(CUDA.devices())))
+        MPI.free(node)
+    end
+    Base.invokelatest(() -> CUDA.CUDABackend())
+else
+    TreeGeneralizedHarmonic.CPU()
+end
+comm = use_mpi ? communicator(MPI.COMM_WORLD;
+                              deviceaware=opt("deviceaware", "false") in ("true", "1")) :
+       nothing
+nranks = use_mpi ? MPI.Comm_size(MPI.COMM_WORLD) : 1
+# The device's memory in use, in GB (`NaN` on the host).
+function device_gb()
+    ondevice || return NaN
+    try
+        free, total = Base.invokelatest(() -> CUDA.memory_info())
+        return (total - free) / 1e9
+    catch
+        return NaN
+    end
+end
+
 unit = TrackedSpec(T; r_0=T(3 // 5), r_1=T(7 // 5), margin=4)
 holes = if casename == "seam"
     x0, y0, v = T(num("x0", 1)), T(num("y0", 3)), T(num("v", 1 // 5))
@@ -69,27 +107,30 @@ pair = binary_case(T; holes=holes, halfwidth=R1, chunk=chunk, source_feed=:seed,
                    symmetry=symmetry === :none ? :none : symmetry)
 layout = symmetry === :none ? TMP.ThirteenPatchBall(Lc, Rm, R1, roots) :
          TMP.ThirteenPatchBall(Lc, Rm, R1, roots; symmetry=symmetry)
-forest = TMP.layout_forest(T, layout; N=N)
+forest = TMP.layout_forest(T, layout; N=N, comm=comm)
 ops = Operators(prolongation=q + 2, restriction=q + 2, glue=q + 2)
-println("pair $casename on the ball ($Lc, $Rm, $R1) of roots $roots, N = $N, " *
-        "symmetry $symmetry, $(length(forest.leaves)) blocks, t_end $t_end, " *
-        "chunk $chunk, threads $(Threads.nthreads())")
+isrank0 && println("pair $casename on the ball ($Lc, $Rm, $R1) of roots $roots, N = $N, " *
+                   "symmetry $symmetry, $(length(forest.leaves)) blocks, t_end $t_end, " *
+                   "chunk $chunk, threads $(Threads.nthreads()), backend " *
+                   "$(nameof(typeof(backend))), ranks $nranks")
 flush(stdout)
 
 csv = nothing
-cols = ["t", "nblocks", "gauge_l2", "gauge_linf", "residual", "separation"]
+cols = ["t", "nblocks", "gauge_l2", "gauge_linf", "residual", "separation", "walltime",
+        "device_gb"]
 for A in 1:2, k in ("success", "x", "y", "z", "M_irr", "r_mean", "pred", "track_x",
                     "track_y")
     push!(cols, "h$(A)_$k")
 end
-if outdir !== nothing
+if outdir !== nothing && isrank0
     mkpath(outdir)
     csv = joinpath(outdir, "records.csv")
     open(io -> println(io, join(cols, ",")), csv, "w")
 end
 g(x) = x === nothing ? NaN : x === true ? 1 : x === false ? 0 : x
 function row(r)
-    vals = Any[r.t, r.nblocks, r.gauge_l2, r.gauge_linf, r.residual, g(r.separation)]
+    vals = Any[r.t, r.nblocks, r.gauge_l2, r.gauge_linf, r.residual, g(r.separation),
+               time() - t0, device_gb()]
     for h in r.holes
         o = h.origin === nothing ? (NaN, NaN, NaN) : h.origin
         append!(vals, (g(h.success), o..., g(h.M_irr), g(h.r_mean),
@@ -99,9 +140,10 @@ function row(r)
 end
 t0 = time()
 function live(p, t, u, r)
+    isrank0 || return nothing
     v = row(r)
-    @printf("t %.4f  wall %.0f s  C_a %.3e/%.3e  res %.3e  sep %.5f", r.t, time() - t0,
-            r.gauge_l2, r.gauge_linf, r.residual, g(r.separation))
+    @printf("t %.4f  wall %.0f s  C_a %.3e/%.3e  res %.3e  sep %.5f  dev %.1f GB", r.t,
+            time() - t0, r.gauge_l2, r.gauge_linf, r.residual, g(r.separation), device_gb())
     for (A, h) in enumerate(r.holes)
         @printf("  | %d %s c=(%.4f, %.4f) M_irr %.6f r %.4f pred %.3f", A, h.success,
                 h.track_center[1], h.track_center[2], g(h.M_irr), g(h.r_mean),
@@ -112,6 +154,16 @@ function live(p, t, u, r)
     flush(stdout)
     return nothing
 end
-res = evolve!(T, pair; forest=forest, layout=layout, q=q, ops=ops, t_end=t_end,
-              chunk=chunk, cfl=cfl, observer=live)
-@printf("done: t = %g, %d steps, %.1f s\n", res.records[end].t, res.nsteps, time() - t0)
+res = try
+    evolve!(T, pair; forest=forest, layout=layout, q=q, ops=ops, t_end=t_end,
+            chunk=chunk, cfl=cfl, backend=backend, observer=live)
+catch err
+    # One rank's error would leave the others waiting in a collective.
+    use_mpi || rethrow()
+    showerror(stderr, err, catch_backtrace())
+    println(stderr)
+    MPI.Abort(MPI.COMM_WORLD, 1)
+end
+isrank0 && @printf("done: t = %g, %d steps, %.1f s\n", res.records[end].t, res.nsteps,
+                   time() - t0)
+use_mpi && MPI.Finalize()

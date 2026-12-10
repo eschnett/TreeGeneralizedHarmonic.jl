@@ -20,6 +20,8 @@
 # - the run: `t_end` (1), `chunk` (`1/4`, the analysis cadence), `cfl` (`1/4`),
 #   `eps_KO` (`1/2`), `gamma0` (1), `frozen` (0: the exact wave on the outer
 #   sphere at every time; 1: the data at `t = 0`, `CODE.md`'s option 1);
+# - where it runs (added 2026-12-09): `backend=cpu|cuda`, from an environment
+#   with CUDA added (not the package's);
 # - output: `out` (a directory for `records.csv` and `simwatch.toml`), `group`
 #   (the SimWatch group), `name`;
 # - restarts, SimLaunch's contract (its `SPEC.md`, "Restarts"): `checkpoint`
@@ -77,6 +79,13 @@ outdir = opt("out", nothing)
 ckdir = opt("checkpoint", nothing)
 fromdir = opt("restart_from", nothing)
 walltime = num("walltime", Inf)
+ondevice = opt("backend", "cpu") == "cuda"
+backend = if ondevice
+    @eval using CUDA
+    Base.invokelatest(() -> CUDA.CUDABackend())
+else
+    TreeGeneralizedHarmonic.CPU()
+end
 
 layout = TMP.ThirteenPatchBall{T}(Lc, Rm, R1, roots)
 center = T.(numval.(split(opt("center", "0,0,0"), ",")))
@@ -105,7 +114,8 @@ p = if fine > 0
     balance!(forest)
     U = FieldSet{T}(forest, 2G.NC; G=q ÷ 2 + 1, centering=vertexcentered(3),
                     glue=:interpolate, parity=G.state_parity(forest),
-                    rotation=G.state_rotation(forest), halfturn=G.state_halfturn(forest))
+                    rotation=G.state_rotation(forest), halfturn=G.state_halfturn(forest),
+                    backend=backend)
     ops = Operators(prolongation=q + 2, restriction=q + 2, glue=q + 2)
     schedule = GhostSchedule(U, ops; atlas=layout)
     kept = G.glue_kept(U, schedule)
@@ -116,14 +126,14 @@ p = if fine > 0
                       "run with holes could have")
     G.GHProblem(U, schedule, case; q=q, layout=layout, frozen=frozen)
 else
-    ball_problem(T, case, layout; N=N, q=q, frozen=frozen)
+    ball_problem(T, case, layout; N=N, q=q, frozen=frozen, backend=backend)
 end
 u = statevector(p.U)
 TreeGeneralizedHarmonic.initial_state!(u, p, zero(T))
 if casename == "noise"
     A = T(num("noise", 1e-6))
     rng = Xoshiro(parse(Int, opt("seed", "1")))
-    u .= A .* (2 .* rand(rng, T, length(u)) .- 1)
+    copyto!(u, A .* (2 .* rand(rng, T, length(u)) .- 1))
     # One draw per entry gives the copies of a shared point different values
     # (TreeAMR 0.3, closed blocks); settling makes them one, the mean across a
     # glue, before the first step.
@@ -145,7 +155,7 @@ function write_checkpoint(t)
     ckdir === nothing && return nothing
     mkpath(ckdir)
     f = joinpath(ckdir, "ck.jls")
-    open(io -> serialize(io, (; t, dt0, N, roots, casename, u)), f * ".tmp", "w")
+    open(io -> serialize(io, (; t, dt0, N, roots, casename, u=Array(u))), f * ".tmp", "w")
     mv(f * ".tmp", f; force=true)
     return nothing
 end
@@ -157,7 +167,7 @@ if ck !== nothing
               "case = $(ck.casename)")
     length(ck.u) == length(u) || error("the checkpoint's state has $(length(ck.u)) " *
                                        "entries and this run's $(length(u))")
-    u .= ck.u
+    copyto!(u, ck.u)
     dt0 = ck.dt0
     t_start = ck.t
     if t_start ≥ t_end - chunk / 1000
@@ -167,8 +177,9 @@ if ck !== nothing
     end
 end
 npoints = statelength(p.U) ÷ p.U.nvars
-@printf("ball %s: Lc=%g Rm=%g R1=%g roots=%s N=%d, %d blocks, %d points, dt=%.4g, frozen=%s\n",
-        casename, Lc, Rm, R1, string(roots), N, nblocks(p.U), npoints, dt0, frozen)
+@printf("ball %s: Lc=%g Rm=%g R1=%g roots=%s N=%d, %d blocks, %d points, dt=%.4g, frozen=%s, %s\n",
+        casename, Lc, Rm, R1, string(roots), N, nblocks(p.U), npoints, dt0, frozen,
+        nameof(typeof(backend)))
 
 regions = (("cube", 1:1), ("inner", 2:7), ("outer", 8:13), ("ball", 1:13))
 
