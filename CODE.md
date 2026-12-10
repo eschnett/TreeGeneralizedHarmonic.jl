@@ -9102,10 +9102,15 @@ shell point is counted as `1.75`.
   The cost, after a first row of 86–104 s that is compilation: `8 s/M` on one
   H200 against `88 s/M` on the node's eight CPU threads; the half turn's seam
   pair (850 blocks) `21 s/M`, against about `80 s/M` at 32 threads on a Nibi
-  node (job 29842723). Neither size fills an H200 (5–6 GB of 141); the
-  right-hand side's cost per point on the ball is not measured yet, since the
-  Teukolsky wave's rows did not compile there (its derivative chain splatted a
-  recursion deeper than inference unrolls; written out since).**)**
+  node (job 29842723). Neither size fills an H200 (5–6 GB of 141). The
+  Teukolsky wave on the small ball `(1, 5/2, 4)` (job 632205, after its
+  derivative chain was written out: it splatted a recursion deeper than
+  inference unrolls, which a device cannot run) is the CPU run in every
+  printed digit of its error norms at `N = 8`; at `N = 32`, 2.0 M points, a
+  step costs at most `42 ns` a point, the chunk's error record included —
+  about twice the brick's whole step on one H200 (`20.6 ns` a point, job
+  578648, [Running distributed](#running-distributed)), the price of the chain
+  rule and the interpolated glue fill.**)**
 
 **The larger cost lever is still subcycling** ([What it
 costs](#what-it-costs-predicted)): about `4×` on the whole run, in either

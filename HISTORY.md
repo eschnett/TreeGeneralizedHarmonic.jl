@@ -3368,8 +3368,8 @@ its next collective. It reads the forest's leaves since. On Symmetry's H200s
 (job 632126) the pair ran first time on one device and on two over MPI; the
 Teukolsky wave did not compile there — its derivative chain splatted a
 recursion 34 levels deep, past what inference unrolls, which a device cannot
-run — and was rewritten as straight-line code, bit for bit the recursion's. The
-numbers are `CODE.md`'s, "The cube and the shells", "MPI and the device".
+run — and was rewritten as straight-line code, bit for bit the recursion's, and
+its rows ran in job 632205. The numbers are `CODE.md`'s, "The cube and the shells", "MPI and the device".
 
 ### The symmetric domains
 

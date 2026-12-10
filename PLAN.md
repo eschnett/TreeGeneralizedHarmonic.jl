@@ -1568,8 +1568,8 @@ adds the harmonic chart's version beside it.
 
 **Prerequisites on the ball** (Erik's domain for the orbit, 2026-11-29): the
 ball over MPI and on an H200 is built (2026-12-09; `CODE.md`, "The cube and the
-shells", "MPI and the device"), its right-hand side's cost per point not yet
-measured. Still to come: a graded radius in TreeMultiPatch, the pair's data on
+shells", "MPI and the device"): a step on the ball is at most `42 ns` a point
+on one H200, about twice the brick's. Still to come: a graded radius in TreeMultiPatch, the pair's data on
 the ball (XCTS with momenta, the `momentum = :gauge` hook through the atlas),
 and the common horizon and the handover on the ball.
 
