@@ -19,7 +19,11 @@
 # without XCTS. A row that stops at `walltime` exits 3, and the same job resubmitted
 # continues it. `$OUT/threads`, `$OUT/tend` and `$OUT/find` as in `s2evo.sh`.
 #
-#     sbatch --job-name=ballh48 bench/trillium_ball_s2.sh
+# Submit it so that SimWatch shows each row while it waits (`bench/simwatch.sh`):
+#
+#     . bench/simwatch.sh
+#     j=$(sbatch --export=NONE --parsable --job-name=ballh48 bench/trillium_ball_s2.sh)
+#     simwatch_queued /scratch/eschnett/claude/xcts-s1/ballh48/p10 ball-ballh48-p10 "$j"
 set -u
 BASE=/home/eschnett/claude/xcts-s1/ball
 SRC=$BASE/TreeGeneralizedHarmonic
@@ -30,6 +34,7 @@ TEND=$(cat "$OUT/tend" 2>/dev/null || echo 20)
 FIND=$(cat "$OUT/find" 2>/dev/null || echo 1/4)
 export PATH="$HOME/.juliaup/bin:$PATH" OPENBLAS_NUM_THREADS=1 JULIA_PKG_OFFLINE=true
 cd "$SRC"
+. "$SRC/bench/simwatch.sh"
 echo "start $(date) node=$(hostname) restart=${SLURM_RESTART_COUNT:-0} $(julia --version)"
 ARGS="chart=harmonic interior=fitted seed=rest ball=32,64,96 ball_roots=8,4,2 radii=8,4,2,1,3/4 q=4 cfl=1/2 fit_cont=2 lmax_fit=8 mesh=follow floor_margin=1/4 chunk=1 finder_N=16 spin=1 adm=1 group=ball-s2 checkpoint_every=2"
 pids=()
@@ -39,10 +44,16 @@ while read -r label N margin nL src dsep; do
     run="julia -t $THREADS --project=$SRC test/binary_runs.jl $ARGS d=${dsep:-10} N=$N margin=$margin n_L=$nL checkpoint=$d/ck out=$d name=ball-$SLURM_JOB_NAME-$label"
     (   if ! ls "$d/ck"/*.h5 >/dev/null 2>&1; then
             JULIA_LOAD_PATH="@:$XENV:@stdlib" $run t_end=0 xcts=$src >> "$d/log" 2>&1 ||
-                { echo "$label start failed $(date)"; exit 1; }
+                { echo "$label start failed $(date)"
+                  simwatch_mark "$d" failed "the start from $src failed on $(hostname)"
+                  exit 1; }
         fi
         $run t_end=$TEND find_interval=$FIND walltime=38000 >> "$d/log" 2>&1
-        echo "$label exit $? $(date)" ) &
+        rc=$?
+        # 3 is the wall-time stop, which the run reports itself.
+        [ $rc -eq 0 ] || [ $rc -eq 3 ] ||
+            simwatch_mark "$d" failed "exit code $rc on $(hostname)"
+        echo "$label exit $rc $(date)" ) &
     pids+=($!)
     sleep 5
 done < "$OUT/list.txt"
