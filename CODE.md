@@ -9303,6 +9303,32 @@ the cube:
   of eight roots, is such a cube: the ball `(32, 64, 96)` of roots `(8, 4, 2)`
   holds its mesh block for block, its inner shells at the cube's coarsest
   spacing, and puts the outer boundary at `96` instead of the faces at `32`.
+- **Step S2's rows on the ball** are the brick's near the holes. The `d = 10`
+  pair from `p = 10` data, on that ball, to `20 M` (`bench/symmetry_ball_s2.sh`;
+  the start on an AMD node, the run on H200s):
+
+  | at `20 M` | brick `1/48` | ball `1/48` | brick `1/96` | ball `1/96` |
+  |---|---|---|---|---|
+  | `M_irr`, hole 1 | `0.5052245` | `0.5052237` | `0.50520700` | `0.50520698` |
+  | separation of the tracks | `8.766258` | `8.766257` | `8.766275` | `8.766275` |
+  | `ℋ` in `[2, 3)` about hole 1 | `1.40·10⁻⁶` | `1.25·10⁻⁶` | `7.5·10⁻⁸` | `7.1·10⁻⁸` |
+  | `C_a` beyond `4 M` | `2.6·10⁻⁵` | `3.3·10⁻⁶` | `2.8·10⁻⁵` | `4.1·10⁻⁶` |
+
+  Every find of both holes succeeds, and within `4 M` of each hole the bands
+  converge at order four as the brick's. They differ from the brick's by
+  `3–15 %` at `1/48`: the shells hold the ball's step `1.2 %` shorter than the
+  brick's (`165` steps a `M` against `163`), and the layer's rate is `1/dt`.
+  The band beyond `4 M` holds the shells on the ball, so its values are not
+  the brick's. It grows with resolution as the brick's does, as a frozen
+  boundary's mismatch with the solved data predicts, since the sphere holds the
+  superposition's data too ([Solved data for the
+  pair](#solved-data-for-the-pair), "Two holes far apart"); the brick's faces'
+  late `C_a` is absent. A row is `3860 s` at `1/48` on one
+  H200 (`10–13·10⁶` points, `84 GB` of the device) and `4.8 h` at `1/96` on
+  four over MPI (`80–103·10⁶` points, `138 GB` of a device's `141` at the
+  largest mesh: the next finer mesh needs more ranks). Interpolation on a
+  device on the full ball needs TreeAMR 0.3.11; 0.3.10 and earlier cannot
+  compile its point location or its chain rule there.
 
 - **Each hole crosses the seam twice an orbit** under the half turn. The
   reduced ball holds hole 1, hole 2, or parts of both, so the kernel's tuple
@@ -10351,17 +10377,38 @@ and S2. The numbers are in `HISTORY.md`, "Step H4 shelved".
     `[5/4, 2)`, `[2, 4)`, `[4, 7)`; the pair at `1/96` and `12 M`, in the same
     units, `2.8·10⁻⁶` in `[1, 3/2) M_A`, `5·10⁻⁷`, `1.4·10⁻⁷` and `3.5·10⁻⁸` to
     `4 M_A`, `1.5·10⁻⁸` and `4·10⁻⁹` to `8 M_A`).
-  - **Over the evolved region they do not converge (open).** The band beyond
-    `4 M` doubles from `1/48` to `1/96`; over the evolved region `ℋ` falls
-    only `2×` (`6.5` to `3.2·10⁻⁵`), and `C_a` not at all (`5.0·10⁻⁵` and
-    `5.2·10⁻⁵`; its maximum `1.4·10⁻²` and `1.4·10⁻³`). Which region holds
-    the overall norm is not measured: the bands are means over their points,
-    the overall norm is a volume-weighted one over everything evolved,
-    `r < 0.5` about each hole included, and at `1/48` the band `[0.5, 0.75)`
-    alone is `17×` the overall `ℋ`. The band beyond `4 M` is attributed to step
-    S1's outer-face mismatch (the faces keep the superposition's Dirichlet
-    data), not isolated; frozen boundary data (step B5) or boundary data from
-    the solved slice would remove it if it is.
+  - **Over the evolved region they do not converge, and the outer boundary's
+    mismatch is the likely cause (not isolated).** The band beyond `4 M` doubles from
+    `1/48` to `1/96`; over the evolved region `ℋ` falls only `2×` (`6.5` to
+    `3.2·10⁻⁵`), and `C_a` not at all (`5.0·10⁻⁵` and `5.2·10⁻⁵`; its maximum
+    `1.4·10⁻²` and `1.4·10⁻³`). Which region holds the overall norm is not
+    measured: the bands are means over their points, the overall norm is a
+    volume-weighted one over everything evolved, `r < 0.5` about each hole
+    included, and at `1/48` the band `[0.5, 0.75)` alone is `17×` the overall
+    `ℋ`. The same rows on the ball, with the brick's cube block for block and
+    the outer boundary at `96` instead of the faces at `32` ([The symmetric
+    domains](#the-symmetric-domains), "Step S2's rows on the ball"), show the
+    same growth: `ℋ` beyond `4 M` changes by
+    `0.41–0.44×` from `1/48` to `1/96` at every row from `4 M` to `20 M`
+    (the brick's `0.42–0.47×`), and `ℳ` by `0.40–0.42×`. Moving the boundary
+    does not remove it because the ball's sphere, like the brick's faces,
+    holds the superposition's data, which differ from the solved data there
+    (`2.5·10⁻⁴` in `g_ab` at `r = 90`). A mismatch `δg` between the ghosts and
+    the points next to them gives `ℋ ∼ δg/h²` and `C_a ∼ δg/h` on a layer
+    about `h` thick, so the band's means grow as `h^{−3/2}` and `h^{−1/2}`,
+    `2.83×` and `1.41×` from `1/48` to `1/96`. At `t = 0` on the ball, before
+    any evolution, they grow `2.84×` (`ℋ` `3.1` to `8.8·10⁻⁵`) and `1.42×`
+    (`C_a` `2.0` to `2.9·10⁻⁶`); on the brick at `1 M`, `2.7×` and `1.35×`.
+    Bands with no boundary in reach grow at `t = 0` too, more slowly (`ℋ` in
+    `[2, 3)` and `[3, 4)` `1.9×`, from the data as the grid samples them), and
+    the evolution has removed that within `4 M` by `8 M`, where the bands
+    converge at order four. A sphere frozen at the solved data's own values at
+    `t = 0`, not the superposition's, would test it **(open)**. The brick's
+    faces also add a `C_a` that rises beyond `4 M` from `12 M` on (`1.7` to
+    `2.6·10⁻⁵` at `1/48`, the same at `1/96`), which the ball's does not (it
+    falls, `5.2` to `3.3·10⁻⁶`): a signal from the faces at `32` reaches the
+    holes' neighbourhood within the run, and one from the sphere at `96` does
+    not.
   - The tracks fall in from rest: the separation is `8.7663` at `20 M` at
     both spacings (to `2·10⁻⁵`), against Newtonian free fall's `7.84`. Each
     track's coordinate acceleration is `0.0040–0.0044` from `8 M` on, flat,

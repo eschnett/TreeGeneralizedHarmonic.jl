@@ -723,8 +723,11 @@ outer rings of root blocks unrefined (`holes_forest` refuses otherwise), and
 the sphere frozen at the case's `t = 0` data. `xcts=` starts it as on the box,
 from an environment with XCTS stacked on the package's. The smoke run below is
 the harmonic pair's on a ball (two minutes at four threads, most of it set-up);
-`bench/trillium_ball_s2.sh` runs step S2's rows on the ball
-`(32, 64, 96)` of roots `(8, 4, 2)`, whose cube is S2's brick block for block:
+step S2's rows on the ball `(32, 64, 96)` of roots `(8, 4, 2)`, whose cube is
+S2's brick block for block, are `bench/symmetry_ball_s2.sh` (the start on an
+AMD node, the run on H200s: about an hour at `1/48` on one, `4.8 h` at `1/96`
+on four) or `bench/trillium_ball_s2.sh`. A device on the full ball needs
+TreeAMR 0.3.11:
 
 ```bash
 julia --project=. --threads=4 test/binary_runs.jl chart=harmonic interior=fitted d=8 ball=24,44,48 ball_roots=6,2,1 N=8 radii=4,3,2,6/5 q=2 masses=1,1 margin=4 t_end=1/10 chunk=1/20 finder_N=12 spin=0 adm=0 seed=rest out=out/bpair

@@ -143,6 +143,7 @@ The briefs of the finished steps are under
   - [Step B5 on TreeAMR 0.3 (2026-11-29)](#step-b5-on-treeamr-03-2026-11-29)
   - [A hole in the cube (2026-11-30 and 2026-12-01)](#a-hole-in-the-cube-2026-11-30-and-2026-12-01)
   - [The ball over MPI and on an H200 (2026-12-09)](#the-ball-over-mpi-and-on-an-h200-2026-12-09)
+  - [Solved data on the ball, and step S2's rows there (2026-12-10 to 2026-12-12)](#solved-data-on-the-ball-and-step-s2s-rows-there-2026-12-10-to-2026-12-12)
   - [The symmetric domains](#the-symmetric-domains)
 - [Possible extensions](CODE.md#possible-extensions)
   - [Extensions since built](#extensions-since-built)
@@ -3371,6 +3372,42 @@ recursion 34 levels deep, past what inference unrolls, which a device cannot
 run — and was rewritten as straight-line code, bit for bit the recursion's, and
 its rows ran in job 632205. The numbers are `CODE.md`'s, "The cube and the shells", "MPI and the device".
 
+### Solved data on the ball, and step S2's rows there (2026-12-10 to 2026-12-12)
+
+The second of step H5's prerequisites. Before building it Erik asked whether
+XCTS was still the right solver, given its `200–450 GB` — which is its LOR
+preconditioner and ILU factor during the solve, not its solution (`0.2 GB`, the
+pair's grid state at `1/48` being `1.1 GB`) — and whether solving on the
+package's own grid would be better; he decided to stay with XCTS (2026-12-10).
+XCTS solves `γ_ij` and `K_ij` on harmonic free data; the lapse and the shift
+are the case's, and `C_a = 0` at `t = 0` comes from `∂_t g_tb`, so harmonic
+coordinates lose nothing.
+
+The ball's refusal of `initial_data` and of `momentum = :gauge` was lifted, the
+sphere's hook built through the atlas, and `holes_forest` taught a layout; the
+cube's two outer rings of root blocks must stay unrefined, which set S2's ball
+to `(32, 64, 96)` of roots `(8, 4, 2)`. The rows were submitted on Trillium
+(jobs 3078146 and 3078147) and, at Erik's request, on Symmetry too; Symmetry's
+started first and Trillium's were cancelled. The starts (jobs 635351 and
+635353, on AMD nodes) gave the brick's areas, `12.82941`. Both runs on H200s
+(jobs 635352 and 635354) then lost their tracks at `0.75 M`: every find failed
+to compile. TreeAMR's point location chose its fold path by a run-time flag,
+so on a ball without folds it compiled a read of a sixth entry of five-element
+patch tables (`InvalidIRError` on CUDA, in every release since 0.3.1); the
+chain rule through the atlas, the next kernel, passed `nothing` for a Hessian
+its dead branch indexed. Both were fixed in TreeAMR 0.3.11 (TreeAMR's pull request
+#83, 2026-12-12). The rows were rerun from their starts with the fix applied to
+0.3.7 (jobs 636398 and 636399) and finished; the environment then moved to
+0.3.11.
+
+They narrowed step S2's open item without closing it. S2 had attributed the
+growth of `C_a` and `ℋ` beyond `4 M` with resolution to the brick's outer
+faces, which keep the superposition's data. The ball, with the boundary at
+`96`, grows the same, already at `t = 0`; but its sphere holds the
+superposition's data too, and that growth is the `h^{−3/2}` and `h^{−1/2}` a frozen
+boundary's mismatch gives (`CODE.md`, "Solved data for the pair"). Only the
+rise of the brick's `C_a` beyond `4 M` after `12 M` is the faces' position.
+
 ### The symmetric domains
 
 **The brick's half turn set aside (2026-11-30).** The design of 2026-10-25 put
@@ -6178,7 +6215,9 @@ and `1/96` to `20 M`, with finds every `M/4` and `margin = 6` at `1/48`
 - `C_a` and `ℋ` over the evolved region: **not met.** They converge within
   `4 M` of each hole; beyond that the band grows with resolution, attributed
   to the outer faces' mismatch (step S1's open item) but not isolated. Erik accepted the step with
-  it open and step H4 next (2026-11-18).
+  it open and step H4 next (2026-11-18). The rows on the ball, whose sphere
+  holds the same data, grow as that mismatch predicts (2026-12-12; "Solved
+  data on the ball, and step S2's rows there").
 - The cost: `1.6×` step S1's single hole on the octant at the same spacing,
   in core-seconds per `M_A`, on Trillium's CPUs (step H1's own rows ran on an
   H200).
