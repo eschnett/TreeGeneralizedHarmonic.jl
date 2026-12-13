@@ -80,6 +80,7 @@
 #   finder_N=16 spin=1             the finder's resolution, and the Korzyński J
 #   backend=cpu|cuda mpi=false     as test/octant_runs.jl's
 #   out=<dir>                      where `binary.csv`, `records.txt` and the log go
+#   bands=0.5,…,4,Inf              the edges of the bands about each hole, in M
 #   name=<label> group=<label>     the run's SimWatch name and group (step H4): every
 #                                  run keeps `simwatch.toml` in `out`
 #   checkpoint=<dir> walltime=<s>  a chain of jobs; checkpoint_every=4 keep=2
@@ -380,7 +381,11 @@ end
 # One fold over `diag`'s `C_a`, `ℋ`, `ℳ_i` and the mask that the row's monitors
 # left, binned by the nearer hole's track center and the distance from it:
 # `bands` edges in M.
-const BANDS = (0.5, 0.75, 1.0, 1.5, 2.0, 3.0, 4.0, Inf)   # 0.5 and 0.75 added in step S1
+# 0.5 and 0.75 added in step S1; `bands=` (added 2026-12-12) replaces them, the last
+# edge `Inf` unless given, to split the band beyond `4 M`.
+const BANDS = haskey(OPTIONS, "bands") ?
+              Tuple(T(x == "Inf" ? Inf : rat(x)) for x in split(OPTIONS["bands"], ',')) :
+              (0.5, 0.75, 1.0, 1.5, 2.0, 3.0, 4.0, Inf)
 const NBAND = length(BANDS) - 1
 const NV = DIAG_MASK - DIAG_CGH + 1
 const VM = NV                       # the mask is the last of the slots

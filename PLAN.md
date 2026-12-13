@@ -1461,9 +1461,9 @@ outer faces open). The `d = 10` pair from `p = 10` data at `1/48` and `1/96`
 to `20 M`: every find of both holes, `M_irr` drifting as step H1's single hole
 at the same spacing, and the constraints within `4 M` of each hole converging
 at order four; beyond `4 M`, `C_a` and `ℋ` grow with resolution, attributed to
-the outer faces' superposed Dirichlet data; the rows on the ball (2026-12-12),
-whose sphere holds the same data, grow as such a mismatch predicts, but it is
-not isolated. The layers'
+the outer faces' superposed Dirichlet data, and placed there on 2026-12-12:
+the growth is in the cells next to the boundary, on the brick's faces and on
+the ball's sphere, which holds the same data. The layers'
 residual and error were not assessed (no reference). Its measurements are in
 `CODE.md`, "Solved data for the pair" ("Two holes far apart"); the brief and
 its status are in `HISTORY.md`, "Step S2 — Two holes far apart".

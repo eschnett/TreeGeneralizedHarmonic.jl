@@ -3400,13 +3400,16 @@ its dead branch indexed. Both were fixed in TreeAMR 0.3.11 (TreeAMR's pull reque
 0.3.7 (jobs 636398 and 636399) and finished; the environment then moved to
 0.3.11.
 
-They narrowed step S2's open item without closing it. S2 had attributed the
-growth of `C_a` and `ℋ` beyond `4 M` with resolution to the brick's outer
-faces, which keep the superposition's data. The ball, with the boundary at
-`96`, grows the same, already at `t = 0`; but its sphere holds the
-superposition's data too, and that growth is the `h^{−3/2}` and `h^{−1/2}` a frozen
-boundary's mismatch gives (`CODE.md`, "Solved data for the pair"). Only the
-rise of the brick's `C_a` beyond `4 M` after `12 M` is the faces' position.
+They and four `t = 0` starts in finer bands settled step S2's open item. S2
+had attributed the growth of `C_a` and `ℋ` beyond `4 M` with resolution to the
+brick's outer faces, which keep the superposition's data, without isolating
+it. The ball, with the boundary at `96`, grew the same, already at `t = 0`, since
+its sphere holds the superposition's data too. Erik asked whether it was just at the boundary
+(2026-12-12): the starts on Symmetry's AMD nodes (jobs 636577–636580) found it
+only in the cells next to the brick's faces and the ball's sphere, with `ℋ` at
+`10⁻⁸–10⁻¹¹` between `8 M` and the boundary (`CODE.md`, "Solved data for the
+pair"). Only the rise of the brick's `C_a` beyond `4 M` after `12 M` is the
+faces' position.
 
 ### The symmetric domains
 
@@ -6215,9 +6218,9 @@ and `1/96` to `20 M`, with finds every `M/4` and `margin = 6` at `1/48`
 - `C_a` and `ℋ` over the evolved region: **not met.** They converge within
   `4 M` of each hole; beyond that the band grows with resolution, attributed
   to the outer faces' mismatch (step S1's open item) but not isolated. Erik accepted the step with
-  it open and step H4 next (2026-11-18). The rows on the ball, whose sphere
-  holds the same data, grow as that mismatch predicts (2026-12-12; "Solved
-  data on the ball, and step S2's rows there").
+  it open and step H4 next (2026-11-18). The growth is in the cells next to
+  the faces (2026-12-12; "Solved data on the ball, and step S2's rows
+  there").
 - The cost: `1.6×` step S1's single hole on the octant at the same spacing,
   in core-seconds per `M_A`, on Trillium's CPUs (step H1's own rows ran on an
   H200).

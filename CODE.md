@@ -9319,11 +9319,10 @@ the cube:
   `3–15 %` at `1/48`: the shells hold the ball's step `1.2 %` shorter than the
   brick's (`165` steps a `M` against `163`), and the layer's rate is `1/dt`.
   The band beyond `4 M` holds the shells on the ball, so its values are not
-  the brick's. It grows with resolution as the brick's does, as a frozen
-  boundary's mismatch with the solved data predicts, since the sphere holds the
-  superposition's data too ([Solved data for the
-  pair](#solved-data-for-the-pair), "Two holes far apart"); the brick's faces'
-  late `C_a` is absent. A row is `3860 s` at `1/48` on one
+  the brick's. It grows with resolution as the brick's does, and only in the
+  cells next to the sphere, which holds the superposition's data as the
+  brick's faces do ([Solved data for the pair](#solved-data-for-the-pair),
+  "Two holes far apart"); the brick's faces' late `C_a` is absent. A row is `3860 s` at `1/48` on one
   H200 (`10–13·10⁶` points, `84 GB` of the device) and `4.8 h` at `1/96` on
   four over MPI (`80–103·10⁶` points, `138 GB` of a device's `141` at the
   largest mesh: the next finer mesh needs more ranks). Interpolation on a
@@ -10377,38 +10376,47 @@ and S2. The numbers are in `HISTORY.md`, "Step H4 shelved".
     `[5/4, 2)`, `[2, 4)`, `[4, 7)`; the pair at `1/96` and `12 M`, in the same
     units, `2.8·10⁻⁶` in `[1, 3/2) M_A`, `5·10⁻⁷`, `1.4·10⁻⁷` and `3.5·10⁻⁸` to
     `4 M_A`, `1.5·10⁻⁸` and `4·10⁻⁹` to `8 M_A`).
-  - **Over the evolved region they do not converge, and the outer boundary's
-    mismatch is the likely cause (not isolated).** The band beyond `4 M` doubles from
+  - **Over the evolved region they do not converge, and the cause is the
+    outer boundary: the cells next to it.** The band beyond `4 M` doubles from
     `1/48` to `1/96`; over the evolved region `ℋ` falls only `2×` (`6.5` to
     `3.2·10⁻⁵`), and `C_a` not at all (`5.0·10⁻⁵` and `5.2·10⁻⁵`; its maximum
-    `1.4·10⁻²` and `1.4·10⁻³`). Which region holds the overall norm is not
-    measured: the bands are means over their points, the overall norm is a
-    volume-weighted one over everything evolved, `r < 0.5` about each hole
-    included, and at `1/48` the band `[0.5, 0.75)` alone is `17×` the overall
-    `ℋ`. The same rows on the ball, with the brick's cube block for block and
-    the outer boundary at `96` instead of the faces at `32` ([The symmetric
-    domains](#the-symmetric-domains), "Step S2's rows on the ball"), show the
-    same growth: `ℋ` beyond `4 M` changes by
-    `0.41–0.44×` from `1/48` to `1/96` at every row from `4 M` to `20 M`
-    (the brick's `0.42–0.47×`), and `ℳ` by `0.40–0.42×`. Moving the boundary
-    does not remove it because the ball's sphere, like the brick's faces,
-    holds the superposition's data, which differ from the solved data there
+    `1.4·10⁻²` and `1.4·10⁻³`). The brick's faces, like the ball's sphere,
+    hold the superposition's data, which differ from the solved data there
     (`2.5·10⁻⁴` in `g_ab` at `r = 90`). A mismatch `δg` between the ghosts and
     the points next to them gives `ℋ ∼ δg/h²` and `C_a ∼ δg/h` on a layer
-    about `h` thick, so the band's means grow as `h^{−3/2}` and `h^{−1/2}`,
-    `2.83×` and `1.41×` from `1/48` to `1/96`. At `t = 0` on the ball, before
-    any evolution, they grow `2.84×` (`ℋ` `3.1` to `8.8·10⁻⁵`) and `1.42×`
-    (`C_a` `2.0` to `2.9·10⁻⁶`); on the brick at `1 M`, `2.7×` and `1.35×`.
-    Bands with no boundary in reach grow at `t = 0` too, more slowly (`ℋ` in
-    `[2, 3)` and `[3, 4)` `1.9×`, from the data as the grid samples them), and
-    the evolution has removed that within `4 M` by `8 M`, where the bands
-    converge at order four. A sphere frozen at the solved data's own values at
-    `t = 0`, not the superposition's, would test it **(open)**. The brick's
-    faces also add a `C_a` that rises beyond `4 M` from `12 M` on (`1.7` to
-    `2.6·10⁻⁵` at `1/48`, the same at `1/96`), which the ball's does not (it
-    falls, `5.2` to `3.3·10⁻⁶`): a signal from the faces at `32` reaches the
-    holes' neighbourhood within the run, and one from the sphere at `96` does
-    not.
+    about `h` thick, so a band's means grow as `h^{−3/2}` and `h^{−1/2}`,
+    `2.83×` and `1.41×` from `1/48` to `1/96`. The start's `t = 0` row in
+    finer bands about each hole (`bench/symmetry_s2_bands.sh`, brick and ball,
+    the same data in the cube) places it there:
+
+    | `ℋ` at `t = 0` | brick `1/48` | `1/96` | ball `1/48` | `1/96` |
+    |---|---|---|---|---|
+    | `[4, 8)` | `4.1·10⁻⁷` | `7.9·10⁻⁷` | `4.1·10⁻⁷` | `7.9·10⁻⁷` |
+    | `[8, 12)` | `1.2·10⁻⁸` | `1.0·10⁻⁸` | `1.2·10⁻⁸` | `1.0·10⁻⁸` |
+    | `[16, 20)` | `1.6·10⁻⁹` | `5.5·10⁻¹⁰` | `1.6·10⁻⁹` | `5.5·10⁻¹⁰` |
+    | `[24, 28)` | `2.3·10⁻⁵` | `7.0·10⁻⁵` | `3.1·10⁻¹⁰` | `2.8·10⁻¹⁰` |
+    | `[32, 48)` | `3.3·10⁻⁴` | `9.3·10⁻⁴` | `4.2·10⁻¹¹` | `6.4·10⁻¹¹` |
+    | `[64, 80)` | — | — | `1.5·10⁻¹¹` | `5.0·10⁻¹²` |
+    | `[80, 92)` | — | — | `6.7·10⁻⁵` | `1.6·10⁻⁴` |
+    | `[92, ∞)` | — | — | `2.3·10⁻⁴` | `7.5·10⁻⁴` |
+
+    The brick's faces are `27 M` from the nearer hole at the closest; the ball's
+    cube faces, glued to the shells, hold nothing, and its sphere at `96` holds
+    what the brick's faces held, growing `2.4–3.3×`. `C_a` is the same picture,
+    `1.3–1.6×` in the bands next to the boundary and falling `13–16×` between.
+    The evolution keeps it there for the rows' `20 M`: `ℋ` beyond `4 M` changes
+    by `0.41–0.44×` from `1/48` to `1/96` at every row on the ball (the brick's
+    `0.42–0.47×`), as at `t = 0`. Within `8 M` of each hole `ℋ` at `t = 0`
+    grows `1.9×` too — the data as the grid samples them — and the evolution
+    has removed that by `8 M`, where the bands converge at order four. A
+    boundary frozen at the solved data's own values at `t = 0`, not the
+    superposition's, would remove the mismatch **(proposed)**. Until then a
+    run reads its constraints in bands that stop short of the boundary. The
+    brick's faces also add a `C_a` that rises beyond `4 M` from `12 M` on
+    (`1.7` to `2.6·10⁻⁵` at `1/48`, the same at `1/96`), which the ball's does
+    not (it falls, `5.2` to `3.3·10⁻⁶`): a signal from the faces at `32` reaches
+    the holes' neighbourhood within the run, and one from the sphere at `96`
+    does not.
   - The tracks fall in from rest: the separation is `8.7663` at `20 M` at
     both spacings (to `2·10⁻⁵`), against Newtonian free fall's `7.84`. Each
     track's coordinate acceleration is `0.0040–0.0044` from `8 M` on, flat,
