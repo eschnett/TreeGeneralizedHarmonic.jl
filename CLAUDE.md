@@ -727,7 +727,10 @@ step S2's rows on the ball `(32, 64, 96)` of roots `(8, 4, 2)`, whose cube is
 S2's brick block for block, are `bench/symmetry_ball_s2.sh` (the start on an
 AMD node, the run on H200s: about an hour at `1/48` on one, `4.8 h` at `1/96`
 on four) or `bench/trillium_ball_s2.sh`. A device on the full ball needs
-TreeAMR 0.3.11:
+TreeAMR 0.3.11. `xcts_blend=r0,r1` blends the XCTS data into the case's
+superposition short of the boundary, so that the frozen boundary holds the
+start's own data (`64,88` on that ball; `CODE.md`, "Solved data for the pair"),
+and `bench/symmetry_s2_bands.sh` writes a start's `t = 0` row in fine `bands=`:
 
 ```bash
 julia --project=. --threads=4 test/binary_runs.jl chart=harmonic interior=fitted d=8 ball=24,44,48 ball_roots=6,2,1 N=8 radii=4,3,2,6/5 q=2 masses=1,1 margin=4 t_end=1/10 chunk=1/20 finder_N=12 spin=0 adm=0 seed=rest out=out/bpair

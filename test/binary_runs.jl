@@ -96,6 +96,12 @@
 #   xcts_gauge=case|solved         the lapse and shift of the XCTS start: the case's
 #                                  background's (XCTS's fixed lapse grows outward,
 #                                  bench/xcts_metric.jl), or the solution's own
+#   xcts_blend=r0,r1               (added 2026-12-12) blend the XCTS data into the
+#                                  case's background from r0 to r1 (`BlendedMetric`):
+#                                  about the origin on the ball, along each axis on
+#                                  the brick, so that the outer boundary's frozen
+#                                  data are the start's own; r1 short of the
+#                                  boundary by the stencils' reach at its spacing
 #   common=1 d_c=4 common_N=25     (step B7) the common horizon: an attempt at every
 #                                  row whose tracks are at most d_c apart, at the
 #                                  finder's resolution common_N (CommonHorizon); it
@@ -352,8 +358,14 @@ if XCTS_FILE !== nothing
         "xcts=<file> writes a run's start from data solved by XCTS as a checkpoint, on " *
         "one CPU process: it needs checkpoint=<dir> with no checkpoint in it yet, and " *
         "neither mpi=true nor backend=cuda. The same command without xcts= continues it.")
-    initial_data = load_xcts_metric(XCTS_FILE;
-                                    gauge=opt("xcts_gauge", "case") == "case" ? case.background : nothing)
+    xcts_data = load_xcts_metric(XCTS_FILE;
+                                 gauge=opt("xcts_gauge", "case") == "case" ? case.background : nothing)
+    initial_data = if haskey(OPTIONS, "xcts_blend")
+        rb = [T(rat(x)) for x in split(OPTIONS["xcts_blend"], ',')]
+        BlendedMetric(xcts_data, case.background; r0=rb[1], r1=rb[2], box=layout === nothing)
+    else
+        xcts_data
+    end
     isrank0 && println("initial data: ", nameof(initial_data))
     # The outer faces' mismatch (step S1's acceptance): the run starts from the solved
     # data, and its Dirichlet data are the case's own background. On a 17 × 17 grid of
@@ -667,7 +679,7 @@ end
 # continuation cannot take it up.
 if XCTS_FILE !== nothing
     try
-        check_xcts_reach(initial_data, out.geometry, T(rat(opt("fit_depth", "0"))))
+        check_xcts_reach(xcts_data, out.geometry, T(rat(opt("fit_depth", "0"))))
     catch err
         foreach(f -> mv(f, f * ".refused"; force=true), out.checkpoints_written)
         rethrow()

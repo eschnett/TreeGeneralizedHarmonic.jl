@@ -10408,15 +10408,45 @@ and S2. The numbers are in `HISTORY.md`, "Step H4 shelved".
     by `0.41–0.44×` from `1/48` to `1/96` at every row on the ball (the brick's
     `0.42–0.47×`), as at `t = 0`. Within `8 M` of each hole `ℋ` at `t = 0`
     grows `1.9×` too — the data as the grid samples them — and the evolution
-    has removed that by `8 M`, where the bands converge at order four. A
-    boundary frozen at the solved data's own values at `t = 0`, not the
-    superposition's, would remove the mismatch **(proposed)**. Until then a
-    run reads its constraints in bands that stop short of the boundary. The
+    has removed that by `8 M`, where the bands converge at order four. The
     brick's faces also add a `C_a` that rises beyond `4 M` from `12 M` on
     (`1.7` to `2.6·10⁻⁵` at `1/48`, the same at `1/96`), which the ball's does
     not (it falls, `5.2` to `3.3·10⁻⁶`): a signal from the faces at `32` reaches
     the holes' neighbourhood within the run, and one from the sphere at `96`
     does not.
+  - **Blending the solved data into the superposition short of the boundary
+    removes it** (`BlendedMetric`, `test/binary_runs.jl xcts_blend=r0,r1`):
+    the start's data are XCTS's inside `r0` and the case's background beyond
+    `r1`, blended `C^∞` between, so the frozen boundary holds the data's own
+    values. The boundary's hooks are pointwise functions of position and cannot
+    hold the solved data's values ghost by ghost, and the start is the only
+    place that sees XCTS, so the data meet the boundary rather than the
+    boundary the data; the blend's derivatives include its own gradient, its
+    `∂_t g_tb` is from `C_a = 0`, and at `w = 1` its state is the
+    superposition's by the superposition's own rule — `Π` from `C_a = 0` lives
+    in a `SuperposedMetric{…,true}`'s state, not its `dmetric`, and without it
+    the data there carried the superposition's own `Γ_a` (`2.5·10⁻⁶` at
+    `r = 90`), `C_a ≈ 10⁻⁶` that did not converge. At `t = 0`, the ball blended
+    over `[64, 88]` and the brick over `[20, 29]` along each axis:
+
+    | at `t = 0` | none `1/48` | none `1/96` | blend `1/48` | blend `1/96` |
+    |---|---|---|---|---|
+    | ball, `ℋ` beyond `92` | `2.3·10⁻⁴` | `7.5·10⁻⁴` | `3.4·10⁻⁸` | `3.5·10⁻⁸` |
+    | ball, `ℋ` in `[80, 92)` | `6.7·10⁻⁵` | `1.6·10⁻⁴` | `2.3·10⁻⁶` | `2.3·10⁻⁶` |
+    | ball, `C_a` beyond `92` | `1.6·10⁻⁵` | `2.6·10⁻⁵` | `2.0·10⁻¹²` | `1.2·10⁻¹³` |
+    | ball, `C_a` in `[80, 92)` | `5.8·10⁻⁶` | `7.4·10⁻⁶` | `7.3·10⁻⁹` | `6.6·10⁻¹⁰` |
+    | brick, `ℋ` in `[48, 64)` | `1.1·10⁻³` | `3.1·10⁻³` | `3.7·10⁻⁷` | `3.7·10⁻⁷` |
+    | brick, `C_a` in `[48, 64)` | `5.2·10⁻⁵` | `8.1·10⁻⁵` | `5.6·10⁻¹²` | `3.5·10⁻¹³` |
+
+    Inside `r0` the bands and `M_irr` are unchanged bit for bit. `C_a` now
+    converges in every band; what is left of `ℋ` and `ℳ` does not depend on
+    `h`: the blend's own violation in its shell, `δg/(r1 − r0)²` (`ℋ`
+    `3.8·10⁻⁶` in `[64, 80)` on the ball, `2.3·10⁻⁵` in `[20, 24)` on the
+    brick, whose shell is `9 M` wide against `24`), and beyond it the
+    superposition's, which is not a solution. On the ball the shell is `60 M`
+    from the holes; the brick's `15 M` is a check of the start, not a
+    recommendation. The rows' evolution from a blended start is not measured
+    **(open)**.
   - The tracks fall in from rest: the separation is `8.7663` at `20 M` at
     both spacings (to `2·10⁻⁵`), against Newtonian free fall's `7.84`. Each
     track's coordinate acceleration is `0.0040–0.0044` from `8 M` on, flat,

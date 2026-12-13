@@ -2177,6 +2177,154 @@ function gauge_3p1(m, p::AbstractVector)
     return (; α, dα, β, dβ)
 end
 
+"""
+    slice_3p1(g, dg) -> (; α, dα, β, dβ, γ, ∂γ, K)
+
+The 3+1 fields of the four-metric `g_ab` and its derivatives `dg[a, b, c] =
+∂_c g_ab` at one point — [`metric_from_3p1`](@ref)'s input, `K_ij` from `∂_tγ_ij =
+−2αK_ij + D_iβ_j + D_jβ_i` (added 2026-12-12 for [`BlendedMetric`](@ref)).
+`metric_from_3p1(slice_3p1(g, dg))` is `(g, dg)` with `∂_t g_tb` from `C_a = 0`.
+"""
+function slice_3p1(g::SMatrix{4,4,T}, dg::SArray{Tuple{4,4,4},T}) where {T}
+    γ = SMatrix{3,3,T}(g[i + 1, j + 1] for i in 1:3, j in 1:3)
+    γu = inv(γ)
+    βl = SVector{3,T}(g[1, i + 1] for i in 1:3)
+    β = γu * βl
+    α = sqrt(-g[1, 1] + sum(β[i] * βl[i] for i in 1:3))
+    ∂γ = SArray{Tuple{3,3,3},T}(dg[i + 1, j + 1, k + 1] for i in 1:3, j in 1:3, k in 1:3)
+    ∂γu(i, j, k) = -sum(γu[i, a] * γu[j, b] * ∂γ[a, b, k] for a in 1:3, b in 1:3)
+    ∂βl(i, k) = dg[1, i + 1, k + 1]
+    dβ = SMatrix{3,3,T}(sum(∂γu(i, j, k) * βl[j] + γu[i, j] * ∂βl(j, k) for j in 1:3)
+                        for i in 1:3, k in 1:3)
+    dα = SVector{3,T}((-dg[1, 1, k + 1] +
+                       sum(dβ[i, k] * βl[i] + β[i] * ∂βl(i, k) for i in 1:3)) / (2α)
+                      for k in 1:3)
+    Γl(l, i, j) = (∂γ[l, j, i] + ∂γ[l, i, j] - ∂γ[i, j, l]) / 2  # Γ_lij
+    Dβ(i, j) = ∂βl(j, i) - sum(γu[l, m] * Γl(m, i, j) * βl[l] for l in 1:3, m in 1:3)
+    K = SMatrix{3,3,T}((Dβ(i, j) + Dβ(j, i) - dg[i + 1, j + 1, 1]) / (2α)
+                       for i in 1:3, j in 1:3)
+    return (; α, dα, β, dβ, γ, ∂γ, K)
+end
+
+# --- data blended into the case's background near the outer boundary ------------
+
+"""
+    BlendedMetric(inner, outer; r0, r1, box = false) <: SpacetimeMetrics.AbstractMetric
+
+Data `inner` blended into `outer` near the outer boundary (added 2026-12-12): the
+metric is `inner`'s where the weight `w = 0` and `outer`'s where `w = 1`, with
+`g_ab = (1 − w) g_ab^inner + w g_ab^outer` between, its derivatives those of that
+blend (the weight's gradient times the two metrics' difference included), and
+`∂_t g_tb` from `C_a = 0` at `H = 0` ([`metric_from_3p1`](@ref)): the blended data
+hold the harmonic gauge's constraint exactly, as each of the two does.
+
+`w` rises from `0` at `ρ = r0` to `1` at `ρ = r1`, `C^∞`, with `ρ = |x|` about the
+origin — the ball's sphere — or, with `box = true`, `w = 1 − ∏ᵢ (1 − s(|xᵢ|))` with
+the same step `s` along each axis — the brick's faces.
+
+**Why.** A start from data solved elsewhere (`evolve!`'s `initial_data`, XCTS's)
+puts those data on the grid, while the outer boundary keeps the case's own data, a
+superposition, frozen at `t = 0`. The two differ there (`2.5·10⁻⁴` in `g_ab` at the
+ball's sphere for step S2's pair), and the finite differences across the boundary's
+ghosts turn that into `ℋ ∼ δg/h²` and `C_a ∼ δg/h` in the cells next to it, growing
+with resolution (`CODE.md`, "Solved data for the pair"). With `inner` the solved
+data, `outer` the case's background and `r1` short of the boundary by the stencil's
+reach, the data at the boundary are the case's own, so the frozen boundary holds the
+data's own values at `t = 0`. What the blend costs instead is a constraint violation
+in the shell `r0 < ρ < r1`, of order `δg/(r1 − r0)²` and smooth, so it converges.
+
+It is a host object, like the data it wraps: `initial_data` is evaluated at
+`t = 0` on the CPU, and never in a kernel. Where `w` is `0` or `1` its `dmetric` and
+its state are the one metric's own bit for bit, and it never evaluates the other —
+the case's superposition may not be finite at the holes' cores. The state, not only
+the metric: a harmonic pair's superposition takes `Π` from `C_a = 0` in its state
+(`SuperposedMetric{…,true}`), and the boundary writes that state.
+"""
+struct BlendedMetric{T,I,O} <: SpacetimeMetrics.AbstractMetric
+    inner::I
+    outer::O
+    r0::T
+    r1::T
+    box::Bool
+end
+
+function BlendedMetric(inner, outer; r0, r1, box::Bool=false)
+    T = float(promote_type(typeof(r0), typeof(r1)))
+    zero(T) ≤ r0 < r1 || throw(ArgumentError(
+        "a blend rises from r0 to r1, so it needs 0 ≤ r0 < r1, got r0 = $r0, r1 = $r1"))
+    return BlendedMetric{T,typeof(inner),typeof(outer)}(inner, outer, T(r0), T(r1), box)
+end
+
+Base.nameof(m::BlendedMetric) =
+    "$(nameof(m.inner)), blended into $(nameof(m.outer)) from $(m.r0) to $(m.r1)" *
+    (m.box ? " along each axis" : "")
+
+# The `C^∞` step `s(u)`, `0` for `u ≤ 0` and `1` for `u ≥ 1`, and its derivative:
+# `s = a/(a + b)` with `a = e^{−1/u}`, `b = e^{−1/(1−u)}`.
+# ForwardDiff cannot differentiate it exactly at an end: its comparisons break a
+# tie by the partials, so a dual number at `u = 0` rising takes the middle branch,
+# and `e^{−1/u}`'s derivative there is `0·∞`. No `Float64` evaluation meets this.
+function _blend_step(u)
+    u > 0 || return zero(u), zero(u)
+    u < 1 || return one(u), zero(u)
+    a = exp(-1 / u)
+    b = exp(-1 / (1 - u))
+    return a / (a + b), a * b * (1 / u^2 + 1 / (1 - u)^2) / (a + b)^2
+end
+
+"""
+    blend_weight(m::BlendedMetric, x) -> (w, ∇w)
+
+The weight of `m.outer` at the spatial point `x`, and its gradient.
+"""
+function blend_weight(m::BlendedMetric, x::SVector{3,S}) where {S}
+    Δ = m.r1 - m.r0
+    if !m.box
+        r = sqrt(x[1]^2 + x[2]^2 + x[3]^2)
+        s, ds = _blend_step((r - m.r0) / Δ)
+        return s, (r > 0 ? ds / (Δ * r) : zero(ds)) * x
+    end
+    st = ntuple(i -> _blend_step((abs(x[i]) - m.r0) / Δ), Val(3))
+    q = ntuple(i -> 1 - st[i][1], Val(3))
+    w = 1 - q[1] * q[2] * q[3]
+    ∇w = SVector{3}(st[i][2] / Δ * sign(x[i]) * q[mod1(i + 1, 3)] * q[mod1(i + 2, 3)]
+                    for i in 1:3)
+    return w, ∇w
+end
+
+function SpacetimeMetrics.dmetric(m::BlendedMetric, p::AbstractVector)
+    T = float(eltype(p))
+    w, ∇w = blend_weight(m, SVector{3,T}(p[2], p[3], p[4]))
+    iszero(w) && return SpacetimeMetrics.dmetric(m.inner, p)
+    isone(w) && return SpacetimeMetrics.dmetric(m.outer, p)
+    gi, dgi = SpacetimeMetrics.dmetric(m.inner, p)
+    go, dgo = SpacetimeMetrics.dmetric(m.outer, p)
+    Δg = SMatrix{4,4,T}(go) - SMatrix{4,4,T}(gi)
+    g = SMatrix{4,4,T}(gi) + w * Δg
+    dg = SArray{Tuple{4,4,4},T}(dgi[a, b, c] + w * (dgo[a, b, c] - dgi[a, b, c]) +
+                                (c == 1 ? zero(T) : ∇w[c - 1] * Δg[a, b])
+                                for a in 1:4, b in 1:4, c in 1:4)
+    return metric_from_3p1(slice_3p1(g, dg))
+end
+
+SpacetimeMetrics.metric(m::BlendedMetric, p::AbstractVector) =
+    SpacetimeMetrics.dmetric(m, p)[1]
+
+# The state where the weight is `0` or `1` is that metric's own state, by its own
+# rule, bit for bit: a superposition whose momentum is the harmonic gauge's takes
+# `Π` from `C_a = 0` in `_background_state`, not in its `dmetric`, and that is what
+# the boundary's hook writes (`dirichlet`, `ball_dirichlet`) — with its raw
+# `dmetric` the data next to the boundary would carry the superposition's own `Γ_a`
+# (`2.5·10⁻⁶` at `r = 90` for step S2's pair). Between, the blend's `dmetric`, whose
+# `∂_t g_tb` is from `C_a = 0` at `H = 0` as well.
+@inline function _background_state(m::BlendedMetric, t, x)
+    D = typeof(x[1])
+    w, _ = blend_weight(m, SVector{3,D}(x[1], x[2], x[3]))
+    iszero(w) && return _background_state(m.inner, t, x)
+    isone(w) && return _background_state(m.outer, t, x)
+    return invoke(_background_state, Tuple{Any,Any,Any}, m, t, x)
+end
+
 # --- the state from sampled 3+1 data (GH-9) ----------------------------------------
 
 """

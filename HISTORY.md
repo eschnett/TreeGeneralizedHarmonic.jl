@@ -143,7 +143,7 @@ The briefs of the finished steps are under
   - [Step B5 on TreeAMR 0.3 (2026-11-29)](#step-b5-on-treeamr-03-2026-11-29)
   - [A hole in the cube (2026-11-30 and 2026-12-01)](#a-hole-in-the-cube-2026-11-30-and-2026-12-01)
   - [The ball over MPI and on an H200 (2026-12-09)](#the-ball-over-mpi-and-on-an-h200-2026-12-09)
-  - [Solved data on the ball, and step S2's rows there (2026-12-10 to 2026-12-12)](#solved-data-on-the-ball-and-step-s2s-rows-there-2026-12-10-to-2026-12-12)
+  - [Solved data on the ball, and step S2's rows there (2026-12-10 to 2026-12-13)](#solved-data-on-the-ball-and-step-s2s-rows-there-2026-12-10-to-2026-12-13)
   - [The symmetric domains](#the-symmetric-domains)
 - [Possible extensions](CODE.md#possible-extensions)
   - [Extensions since built](#extensions-since-built)
@@ -3372,7 +3372,7 @@ recursion 34 levels deep, past what inference unrolls, which a device cannot
 run — and was rewritten as straight-line code, bit for bit the recursion's, and
 its rows ran in job 632205. The numbers are `CODE.md`'s, "The cube and the shells", "MPI and the device".
 
-### Solved data on the ball, and step S2's rows there (2026-12-10 to 2026-12-12)
+### Solved data on the ball, and step S2's rows there (2026-12-10 to 2026-12-13)
 
 The second of step H5's prerequisites. Before building it Erik asked whether
 XCTS was still the right solver, given its `200–450 GB` — which is its LOR
@@ -3410,6 +3410,18 @@ only in the cells next to the brick's faces and the ball's sphere, with `ℋ` at
 `10⁻⁸–10⁻¹¹` between `8 M` and the boundary (`CODE.md`, "Solved data for the
 pair"). Only the rise of the brick's `C_a` beyond `4 M` after `12 M` is the
 faces' position.
+
+Erik asked for the fix, the boundary frozen at the solved data's own values
+(2026-12-12). The boundary's hooks are pointwise functions of a ghost's
+position, which cannot hold values ghost by ghost without new machinery in
+TreeAMR and the values in every checkpoint, so the data were made to meet the
+boundary instead: `BlendedMetric` blends XCTS's data into the superposition
+short of it (2026-12-13). Its first measurement left `C_a ≈ 10⁻⁶` next to the
+boundary, not converging: at `w = 1` it returned the superposition's raw
+`dmetric`, whose `∂_t g_tb` does not make `C_a` vanish — a
+`SuperposedMetric{…,true}` applies that rule in its state — while the hook wrote
+the state. With the state at the ends the ends' own, `C_a` there fell to
+`10⁻¹²–10⁻¹³` and converges (jobs 636891–636895 before, 637121–637125 after).
 
 ### The symmetric domains
 

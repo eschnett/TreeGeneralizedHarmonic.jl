@@ -1576,7 +1576,11 @@ ball, and the `momentum = :gauge` hook is built through the atlas (2026-12-10;
 `CODE.md`, "A hole in the cube"); step S2's rows on the ball, the brick's cube
 inside a sphere at `96`, ran on Symmetry's H200s (2026-12-12, on TreeAMR
 0.3.11's fix): the brick's near the holes, without its faces' late `C_a`
-(`CODE.md`, "The symmetric domains", "Step S2's rows on the ball").
+(`CODE.md`, "The symmetric domains", "Step S2's rows on the ball"). Their
+constraints next to the sphere grew with resolution, from the sphere's
+superposed data against the solved data; blending the data into the
+superposition short of the sphere (`xcts_blend`) removes that at `t = 0`
+(2026-12-13), and the rows from a blended start are still to run.
 Still to come: a graded radius in TreeMultiPatch, XCTS's solves with momenta,
 and the common horizon and the handover on the ball.
 
