@@ -1580,7 +1580,9 @@ inside a sphere at `96`, ran on Symmetry's H200s (2026-12-12, on TreeAMR
 constraints next to the sphere grew with resolution, from the sphere's
 superposed data against the solved data; blending the data into the
 superposition short of the sphere (`xcts_blend`) removes that at `t = 0`
-(2026-12-13), and the rows from a blended start are still to run.
+(2026-12-13), and the rows from a blended start converge at order four from
+`2 M` to `32 M`, leaving the blend's own `C_a ≈ 4·10⁻⁶`, the same at both
+spacings.
 Still to come: a graded radius in TreeMultiPatch, XCTS's solves with momenta,
 and the common horizon and the handover on the ball.
 

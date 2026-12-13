@@ -10445,8 +10445,31 @@ and S2. The numbers are in `HISTORY.md`, "Step H4 shelved".
     brick, whose shell is `9 M` wide against `24`), and beyond it the
     superposition's, which is not a solution. On the ball the shell is `60 M`
     from the holes; the brick's `15 M` is a check of the start, not a
-    recommendation. The rows' evolution from a blended start is not measured
-    **(open)**.
+    recommendation.
+  - **From a blended start the rows converge beyond `4 M` too.** S2's two rows
+    on the ball from starts blended over `[64, 88]` (`bench/symmetry_ball_s2.sh`
+    with `EXTRA="xcts_blend=64,88 bands=…"`), to `20 M`: within `4 M` of each
+    hole, `M_irr` and the separation are the unblended rows' bit for bit, and
+    from `2 M` out to `32 M` every band converges at order four by `12–20 M`:
+
+    | at `20 M` | `1/48` | `1/96` | ratio |
+    |---|---|---|---|
+    | `ℋ` in `[4, 8)` | `2.5·10⁻⁷` | `1.2·10⁻⁸` | `21` |
+    | `ℋ` in `[8, 16)` | `3.3·10⁻⁷` | `1.3·10⁻⁸` | `26` |
+    | `C_a` in `[16, 24)` | `3.8·10⁻⁷` | `1.9·10⁻⁸` | `20` |
+    | `ℋ` over the evolved region | `1.7·10⁻⁵` | `1.2·10⁻⁶` | `14` (unblended `1.75`) |
+    | `C_a` in `[48, 64)` | `4.0·10⁻⁶` | `4.1·10⁻⁶` | `1.0` |
+    | `C_a` beyond `92` | `7.1·10⁻⁶` | `8.0·10⁻⁶` | `0.88` (unblended `0.62`) |
+
+    The blend's own violation does not depend on `h`, and the evolution turns
+    its `ℋ` and `ℳ` into `C_a` of `1–8·10⁻⁶` in the shell, which spreads inward
+    (to `32 M` by `20 M`) and holds `C_a` over the evolved region at
+    `3.8–3.9·10⁻⁶` at both spacings (unblended `6.2` and `7.7·10⁻⁶`). Next to
+    the sphere a growth of `1.13×` in `C_a` and `1.2×` in `ℋ` is left, where the
+    frozen boundary meets an interior that the blend's violation has moved.
+    A wider shell, or data solved with the boundary's own values, would make the
+    violation smaller **(open)**. The `1/96` row took `4.9 h` on four H200s, the
+    `1/48` row `54 min` on one.
   - The tracks fall in from rest: the separation is `8.7663` at `20 M` at
     both spacings (to `2·10⁻⁵`), against Newtonian free fall's `7.84`. Each
     track's coordinate acceleration is `0.0040–0.0044` from `8 M` on, flat,

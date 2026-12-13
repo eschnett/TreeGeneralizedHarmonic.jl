@@ -3421,7 +3421,10 @@ boundary, not converging: at `w = 1` it returned the superposition's raw
 `dmetric`, whose `∂_t g_tb` does not make `C_a` vanish — a
 `SuperposedMetric{…,true}` applies that rule in its state — while the hook wrote
 the state. With the state at the ends the ends' own, `C_a` there fell to
-`10⁻¹²–10⁻¹³` and converges (jobs 636891–636895 before, 637121–637125 after).
+`10⁻¹²–10⁻¹³` and converges (jobs 636891–636895 before, 637121–637125 after). Erik
+asked for the rows from blended starts (2026-12-13; jobs 637345–637348): they
+converge at order four from `2 M` to `32 M`, and the whole region's `ℋ` `14×`
+from `1/48` to `1/96`, against `1.75×` unblended.
 
 ### The symmetric domains
 

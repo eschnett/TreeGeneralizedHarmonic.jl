@@ -11,6 +11,9 @@
 #
 #     sbatch [Slurm options] bench/symmetry_ball_s2.sh start|run ROW N MARGIN N_L [RANKS]
 #
+# `EXTRA` (exported to the job) adds options to both, as `EXTRA="xcts_blend=64,88"`
+# for a start blended into the superposition short of the sphere (added 2026-12-13).
+#
 # The code and its environments are under `$BASE` (made by hand: the branch with its
 # `Manifest.toml`; `xctsenv`, XCTS, HexCGSEM and HexMeshes developed from copies in
 # `src/`, stacked on the branch's; `gpuenv`, the branch with CUDA and MPI, copied from
@@ -30,7 +33,7 @@ export PATH="$HOME/.juliaup/bin:$PATH" OPENBLAS_NUM_THREADS=1 JULIA_PKG_OFFLINE=
 . "$SRC/bench/simwatch.sh"
 cd "$SRC"
 echo "$MODE $ROW start $(date) node=$(hostname) restart=${SLURM_RESTART_COUNT:-0}"
-ARGS="chart=harmonic interior=fitted seed=rest ball=32,64,96 ball_roots=8,4,2 radii=8,4,2,1,3/4 q=4 cfl=1/2 fit_cont=2 lmax_fit=8 mesh=follow floor_margin=1/4 chunk=1 finder_N=16 spin=1 adm=1 group=ball-s2 checkpoint_every=2 d=10 N=$N margin=$MARGIN n_L=$NL checkpoint=$d/ck out=$d name=ball-sym-$ROW"
+ARGS="chart=harmonic interior=fitted seed=rest ball=32,64,96 ball_roots=8,4,2 radii=8,4,2,1,3/4 q=4 cfl=1/2 fit_cont=2 lmax_fit=8 mesh=follow floor_margin=1/4 chunk=1 finder_N=16 spin=1 adm=1 group=ball-s2 checkpoint_every=2 d=10 N=$N margin=$MARGIN n_L=$NL checkpoint=$d/ck out=$d name=ball-sym-$ROW ${EXTRA:-}"
 case $MODE in
 start)
     export JULIA_DEPOT_PATH="$BASE/depot-amd:$HOME/.julia"
