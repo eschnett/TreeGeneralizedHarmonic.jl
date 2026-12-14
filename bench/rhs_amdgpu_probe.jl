@@ -173,7 +173,12 @@ function workgroup(n)
     return (x, y, 1, 1)
 end
 
-ndrange = (N, N, N, nb)
+# `map_blocks!`'s own range: a block's closed box, `(N + 1)³` vertices (TreeAMR
+# 0.3). The rates stay per `N³`, the package's convention (`bench/gauge_source_cost.jl`).
+# The first job of this probe (OLCF 6179956) launched over `(N, N, N, nb)`, which
+# leaves the upper planes unwritten: its `bits` were 1 throughout, and its times
+# cover `(N/(N+1))³` of the points.
+ndrange = (TreeAMR.ownextents(p.U)..., nb)
 variants = Any[(nothing, :dynamic), (nothing, 256)]
 for mt in (1024, 512, 256, 128, 64)
     push!(variants, (mt, mt))
@@ -215,9 +220,11 @@ for (mt, wgn) in variants
         sync()
         scale = maximum(abs, ref)
         err = maximum(abs.(du .- ref)) / scale
+        written = count(!iszero, du) == count(!iszero, ref)
         t = timeit(launch)
-        @printf("  %-22s wg %-14s regs %4d  scratch %6d B  maxtpb %5d  %9.3f ms  %8.3f ns/pt  bits %.1e\n",
-                label, string(wg), nregs, local_b, maxtpb, 1e3t, 1e9t / npts, err)
+        @printf("  %-22s wg %-14s regs %4d  scratch %6d B  maxtpb %5d  %9.3f ms  %8.3f ns/pt  bits %.1e%s\n",
+                label, string(wg), nregs, local_b, maxtpb, 1e3t, 1e9t / npts, err,
+                written ? "" : "  (nonzeros differ)")
         println("      ", join(asm_counts(asm), "   "))
     catch e
         @printf("  %-22s failed: %s\n", label, first(sprint(showerror, e), 400))
