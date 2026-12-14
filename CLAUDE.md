@@ -586,7 +586,9 @@ that takes `backend=` takes `amdgpu` (`bench/script_backend.jl`;
 the device rows on one GCD each, side by side; `jobs/frontier-mpi.toml` the
 octant hole and the ball pair over Cray MPICH, compared with the serial run by
 its last octant run; `jobs/frontier-mpi-bench.toml` the step's cost and
-breakdown over ranks. `[after]` does not run through the relay. The specs pin
+breakdown over ranks; `jobs/frontier-probe.toml` the kernel's registers, spills
+and time under each launch bound (`bench/rhs_amdgpu_probe.jl`). `[after]` does
+not run through the relay. The specs pin
 `julia = "1.13"`, which needs juliaup's `1.13` channel on Frontier (`juliaup add
 1.13`): `release` alone is refused even while it is 1.13. Check a spec
 with `--dry-run`, and give `--queue batch` when more than one job is queued
