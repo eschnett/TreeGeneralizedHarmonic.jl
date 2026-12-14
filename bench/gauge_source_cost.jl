@@ -31,12 +31,9 @@ const N = parse(Int, get(OPTS, "N", "16"))
 const ROOTS = parse(Int, get(OPTS, "roots", "4"))
 const REPS = parse(Int, get(OPTS, "reps", "20"))
 const SOURCES = split(get(OPTS, "sources", "none,sampled,ks,accel,two,dh,roll"), ',')
-const backend = if get(OPTS, "backend", "cpu") == "cuda"
-    @eval using CUDA
-    Base.invokelatest(() -> CUDA.CUDABackend())
-else
-    KernelAbstractions.CPU()
-end
+# `cpu`, `cuda` or `amdgpu` (`script_backend.jl`).
+include(joinpath(@__DIR__, "script_backend.jl"))
+const backend = script_backend(get(OPTS, "backend", "cpu"))
 sync() = KernelAbstractions.synchronize(backend)
 
 box = ntuple(_ -> (T(2), T(6)), 3)
@@ -46,8 +43,11 @@ base(bg) = GHCase(T, bg; box=box, periodic=(false, false, false), ε_KO=T(1 // 2
 function carrying(case::GHCase, src)
     fs = fieldnames(GHCase)
     vals = ntuple(i -> fs[i] === :gauge ? src : getfield(case, i), length(fs))
-    P = typeof(case).parameters
-    return GHCase{P[1:end-1]...,typeof(src)}(vals...)
+    # The source's type is `GHCase{T,B,D,I,R,H,X,E,S,Q}`'s `S`, the one before the
+    # holes' `Q` (step B3 added `Q` after it).
+    P = collect(typeof(case).parameters)
+    P[end-1] = typeof(src)
+    return GHCase{P...}(vals...)
 end
 ks = KerrSchildSource(T; M=1)
 holes = (TrackedHole(T; M=1 // 2, spin=(0, 0, 1 // 2), center=(1, 0, 0),

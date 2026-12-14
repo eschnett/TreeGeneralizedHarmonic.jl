@@ -81,13 +81,10 @@ outdir = opt("out", nothing)
 ckdir = opt("checkpoint", nothing)
 fromdir = opt("restart_from", nothing)
 walltime = num("walltime", Inf)
-ondevice = opt("backend", "cpu") == "cuda"
-backend = if ondevice
-    @eval using CUDA
-    Base.invokelatest(() -> CUDA.CUDABackend())
-else
-    TreeGeneralizedHarmonic.CPU()
-end
+# `cpu`, `cuda` or `amdgpu` (`bench/script_backend.jl`).
+include(joinpath(@__DIR__, "..", "bench", "script_backend.jl"))
+ondevice = opt("backend", "cpu") != "cpu"
+backend = script_backend(opt("backend", "cpu"))
 
 grading = haskey(OPTS, "grading") ? Tuple(T.(numval.(split(OPTS["grading"], ",")))) :
           nothing

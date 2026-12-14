@@ -3,7 +3,9 @@
 #
 #     julia bench/octant_compare.jl <reference dir> <run dir> [<run dir> …]
 #
-# Each directory holds `octant.csv` and `records.csv`. A column whose name
+# Each directory holds `octant.csv` and `records.csv`, or is a SimLaunch run's
+# directory, whose newest job directory's `out/` holds them (added 2026-12-13,
+# for a spec whose last run compares the others, where `[after]` cannot run). A column whose name
 # says it is an L2 norm (`l2` anywhere in it) is a sum, which a partition
 # reassociates, and is compared to roundoff; `wall` is the wall clock and is
 # skipped; every other column — the maxima, the counts, the horizon's
@@ -19,7 +21,18 @@ end
 # The records' sums: the L2 norms by name.
 issum(name) = occursin("l2", name)
 
+# The directory with the CSV files: `dir` itself, or the `out/` of the newest
+# job directory of a SimLaunch run's directory.
+function csvdir(dir)
+    isfile(joinpath(dir, "octant.csv")) && return dir
+    jobs = sort!(filter(d -> isfile(joinpath(d, "out", "octant.csv")),
+                        readdir(dir; join=true)))
+    isempty(jobs) && error("$dir has neither octant.csv nor a job directory with out/octant.csv")
+    return joinpath(last(jobs), "out")
+end
+
 function compare(refdir, dir)
+    refdir, dir = csvdir(refdir), csvdir(dir)
     worst = 0.0
     bad = String[]
     for file in ("octant.csv", "records.csv")

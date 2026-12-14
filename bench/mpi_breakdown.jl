@@ -28,7 +28,7 @@
 # by kind — a sender computes what it sends, prolongation included.
 #
 # Options (`key=value`): L=32 N=32 roots=4 radii=16,8,4 q=4 cfl=1/2 reps=5
-# backend=cpu|cuda mpi=false deviceaware=false
+# backend=cpu|cuda|amdgpu mpi=false deviceaware=false
 
 using TreeAMR
 using TreeGeneralizedHarmonic
@@ -50,18 +50,9 @@ if use_mpi
     @eval using MPI
     MPI.Init()
 end
-backend = if opt("backend", "cpu") == "cuda"
-    @eval using CUDA
-    if use_mpi
-        node = MPI.Comm_split_type(MPI.COMM_WORLD, MPI.COMM_TYPE_SHARED,
-                                   MPI.Comm_rank(MPI.COMM_WORLD))
-        Base.invokelatest(() -> CUDA.device!(MPI.Comm_rank(node) % length(CUDA.devices())))
-        MPI.free(node)
-    end
-    Base.invokelatest(() -> CUDA.CUDABackend())
-else
-    TGH.CPU()
-end
+# `cpu`, `cuda` or `amdgpu`; over MPI one device per rank.
+include(joinpath(@__DIR__, "script_backend.jl"))
+backend = script_backend(opt("backend", "cpu"); mpi=use_mpi)
 comm = use_mpi ? communicator(MPI.COMM_WORLD;
                               deviceaware=opt("deviceaware", "false") in ("true", "1")) :
        communicator(nothing)

@@ -577,6 +577,23 @@ mpiexec --bind-to none -n 4 julia --threads=8 --project=<hpcx-env> test/octant_r
 julia test/harmonic_spin_study.jl
 ```
 
+**On Frontier** (OLCF, MI250X): only device runs make sense there — a job
+gets a whole node, eight GCDs — and Erik carries SimLaunch's bundles over its
+relay with Globus and runs `relay submit` on a login node, so `prepare` and
+`submit` only write bundles into `~/frontier-relay/to-frontier/`. Every script
+that takes `backend=` takes `amdgpu` (`bench/script_backend.jl`;
+`BENCH_BACKEND=amdgpu` for `bench/stepping.jl`). `jobs/frontier-gpu.toml` is
+the device rows on one GCD each, side by side; `jobs/frontier-mpi.toml` the
+octant hole and the ball pair over Cray MPICH, compared with the serial run by
+its last octant run; `jobs/frontier-mpi-bench.toml` the step's cost and
+breakdown over ranks. `[after]` does not run through the relay. Check a spec
+with `--dry-run`, and give `--queue batch` when more than one job is queued
+(the `debug` QOS takes one job a user):
+
+```bash
+simlaunch submit <study> jobs/frontier-gpu.toml --site frontier --dry-run
+```
+
 **On Nibi** (the `nibi-hpc` skill has the cluster): step H3's `v = 3/10` pair
 ran on eight H100s of one node from an environment with Symmetry's HPC-X
 environment's `Project.toml` and `Manifest.toml` and
