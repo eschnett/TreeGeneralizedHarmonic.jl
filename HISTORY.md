@@ -144,6 +144,7 @@ The briefs of the finished steps are under
   - [A hole in the cube (2026-11-30 and 2026-12-01)](#a-hole-in-the-cube-2026-11-30-and-2026-12-01)
   - [The ball over MPI and on an H200 (2026-12-09)](#the-ball-over-mpi-and-on-an-h200-2026-12-09)
   - [Solved data on the ball, and step S2's rows there (2026-12-10 to 2026-12-13)](#solved-data-on-the-ball-and-step-s2s-rows-there-2026-12-10-to-2026-12-13)
+  - [The graded radius (2026-12-13)](#the-graded-radius-2026-12-13)
   - [The symmetric domains](#the-symmetric-domains)
 - [Possible extensions](CODE.md#possible-extensions)
   - [Extensions since built](#extensions-since-built)
@@ -3425,6 +3426,16 @@ the state. With the state at the ends the ends' own, `C_a` there fell to
 asked for the rows from blended starts (2026-12-13; jobs 637345–637348): they
 converge at order four from `2 M` to `32 M`, and the whole region's `ℋ` `14×`
 from `1/48` to `1/96`, against `1.75×` unblended.
+
+### The graded radius (2026-12-13)
+
+H5's prerequisite, built upstream: TreeMultiPatch 0.1.4 (its pull request #9)
+gives the thirteen-patch ball's outer shells `grading = (Rg, β)`, a smooth
+uniform-then-growing radius rather than a line joined to an exponential, whose
+Hessian would jump at the join. Here the ball reached the shells only through
+the atlas, so nothing in `src/` changed; the run scripts took `grading=` and
+`ball_grading=`, and the Teukolsky wave through the knee converged at order four
+on Symmetry (jobs 638008 and 638009; `CODE.md`, "The cube and the shells").
 
 ### The symmetric domains
 

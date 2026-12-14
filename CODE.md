@@ -5223,9 +5223,11 @@ What this package needs from TreeAMR. None blocks G0–G3.
      domains](#the-symmetric-domains)). What is this package's: the horizon
      finder, the fits and the ADM provider through `PatchPoint`, which
      `GHProblem` still refuses on the ball.
-   - **A graded radius on the outer shells**, in TreeMultiPatch, whose outer
-     shells are linear in `r` today. Any monotone `r(ξ_k)` keeps the
-     shells aligned in the radius.
+   - **A graded radius on the outer shells** is TreeMultiPatch 0.1.4's
+     `ThirteenPatchBall(…; grading = (Rg, β))`: the radius uniform out to about
+     `Rg` and growing by `e^β` a root beyond, smooth with its Hessian, so the
+     shells stay aligned in the radius ([The cube and the shells](#the-cube-and-the-shells), "The graded radius,
+     measured").
    - **A coarsening inside the outer shells** **(open)**: a coarse-fine
      sphere crossing the glues between the outer shells, which are aligned
      in the radius. TreeAMR refuses a refinement boundary at a glue, so the
@@ -8327,8 +8329,9 @@ prerequisites](#upstream-prerequisites), item 8.
   - Their `r = const` surfaces are spheres, so the extraction spheres are
     grid surfaces, and the radiative condition's normal is radial.
   - Their `√g` factorizes (`factored_volume`).
-  - Their radius is linear in `ξ_k` in TreeMultiPatch; a graded radius is
-    item 8.
+  - Their radius is linear in `ξ_k`, or graded (TreeMultiPatch 0.1.4,
+    `grading = (Rg, β)`): uniform to about `Rg`, growing by `e^β` a root
+    beyond.
 - **The radii.** The cube's corner ghosts must lie inside the inner shells,
   `R_m > √3 a (1 + 2G/(n N))` (TreeAMR's condition). `R_m ≈ 2a = 80 M`, so
   the extraction radii are `R ≥ 100 M` **(proposed)**, all in the outer
@@ -8876,8 +8879,21 @@ stable.
   at `r` returns to `R_ext` at `t_e + 2r − R_ext`, and the earliest, the
   junk at `t_e = 0`, sets the radius.
 - **How fast the spacing may grow** inside `r_res` is what the reflection of
-  a graded shell decides **(open: step B5 measures it)**. Waves that return
-  in time are emitted early, when the inspiral's wavelength is long.
+  a graded shell decides **(open)**. Waves that return in time are emitted
+  early, when the inspiral's wavelength is long.
+- **The graded radius, measured** (TreeMultiPatch 0.1.4; `bench/symmetry_graded_ball.sh`).
+  The Teukolsky wave of width `2` through the ball `(1, 5/2, 12)` of roots
+  `(2, 1, 4)`, graded at `Rg = 6` with `β = 1` and ungraded, at `N = 8, 12, 16`
+  to `t = 10`: the error converges at order `4.0–4.6` in every radial bin while
+  the wave is in it, the knee's included (`9.1·10⁻¹⁰`, `1.7·10⁻¹⁰`,
+  `5.3·10⁻¹¹` in `[4, 8)` at `t = 8`, the ungraded ball's `9.5`, `1.8`,
+  `0.56·10⁻¹⁰`), so the knee leaves nothing that does not converge. Beyond the
+  knee, where the spacing is coarser, the error is `4–5×` the ungraded ball's.
+  What comes back inside `r < 4` at `t = 9–10` converges more slowly (order
+  `3.5`, then `2.4` at `N = 16`) and is `6·10⁻¹³` against the wave's initial
+  `2·10⁻⁶` — the coarsening's reflection, by its timing. Whether a steeper `β`
+  or a longer run makes it matter is open. `test/ball_tests.jl` checks the
+  right-hand side's order with the wave on the knee (gate tier).
 - **The same holds for the Cartesian octree's outer levels,** which
   [What it costs](#what-it-costs-predicted) leaves as thin as 2:1 balance
   allows from `R_ext` on.

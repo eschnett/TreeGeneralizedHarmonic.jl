@@ -447,8 +447,9 @@ as they are.
 
 Step B5's runs on the cube and the shells are `test/ball_runs.jl`, one run
 per call (options in its header: `case=teukolsky|noise`, the ball's `Lc`, `Rm`,
-`R1` and `roots`, `N`, `frozen`, `t_end`, `chunk`, `out=`), with CSV and
-SimWatch. A unit of time at `N = 8` is about two minutes here, most of it the
+`R1`, `roots` and `grading=Rg,β`, `N`, `frozen`, `t_end`, `chunk`, `out=`), with
+CSV and SimWatch; `bench/symmetry_graded_ball.sh` runs it graded and ungraded at
+three resolutions on one Symmetry node. A unit of time at `N = 8` is about two minutes here, most of it the
 interpolated ghost fill, so the acceptance rows are `jobs/b5-ball.toml` on one
 Symmetry node:
 
