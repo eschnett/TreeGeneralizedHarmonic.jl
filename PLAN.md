@@ -1593,6 +1593,28 @@ order four through its knee (2026-12-13; `CODE.md`, "The cube and the shells",
 "The graded radius, measured"); XCTS solves with momenta (its `6e70ce4`).
 Still to come: the common horizon and the handover on the ball.
 
+**The plan (2026-12-13, proposed):**
+
+- **The case** is `orbiting_holes` (built 2026-12-13): two harmonic holes of mass
+  `1/2` at `x = ∓5`, moving along `∓y` at `Ω` times `5`, with `Ω` the circular
+  orbit's to 2PN in harmonic coordinates, `0.02848` (Kepler's `0.03162`): each hole
+  at `0.1424`, a period of `221 M`. `test/binary_runs.jl orbit=1`.
+- **The data** are XCTS's (its `6e70ce4`: free data with momenta) at `d = 10`,
+  `p = 10`, `v = 0.1424`, on step S1's mesh, with the case's lapse and shift, and
+  blended into the superposition short of the sphere (`xcts_blend`). Its
+  `P_ADM`, `J_ADM` and horizons' spins are the data's check; the eccentricity is
+  the tracks' to measure.
+- **The domain** is the ball reduced by the half turn about `z` and the mirror in
+  `z` (`ball_symmetry=half_bitant`, a quarter of it; step B4's), the second hole
+  the first's image.
+- **The sphere** beyond the run's reach: three orbits are `≈ 660 M`, so
+  `R1 ≈ 700`, its outer shells graded (`ball_grading`) — uniform at `M/2` through
+  the wave zone and growing beyond — and the blend's shell a few outer spacings
+  short of it.
+- **The runs:** `1/96` at the holes to three orbits and `1/128` to one, on
+  Symmetry's H200s over MPI, as chains of checkpointed jobs; the cost per `M`
+  from a short run first.
+
 **Changes:**
 
 - **The quasi-circular superposed harmonic pair** at `d = 10 M` as a case.

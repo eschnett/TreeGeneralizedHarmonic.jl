@@ -30,7 +30,7 @@
 # Options (`key=value`; the defaults are step B3's head-on row at `1/48`):
 #
 #   d=8 L=32 N=24 roots=8          the separation, the box [−L, L]³, the blocks
-#   ball=Lc,Rm,R1 ball_roots=n,m,m′ ball_grading=Rg,β
+#   ball=Lc,Rm,R1 ball_roots=n,m,m′ ball_grading=Rg,β ball_symmetry=half_bitant
 #                                  (added 2026-12-10) the 13-patch ball instead of
 #                                  the box, the whole ball (TreeMultiPatch's
 #                                  ThirteenPatchBall): the holes and the balls of
@@ -38,7 +38,14 @@
 #                                  at R1, frozen at the case's t = 0 data, its outer
 #                                  shells' radius uniform out to about Rg and
 #                                  growing by e^β a root beyond with ball_grading
-#                                  (added 2026-12-13); L and roots are then unused. The rows' bands and
+#                                  (added 2026-12-13), reduced by ball_symmetry
+#                                  (step B4's; added 2026-12-13); L and roots are
+#                                  then unused.
+#   orbit=1 omega= pn=2            (step H5, added 2026-12-13) the pair on a circular
+#                                  orbit in the xy plane (orbiting_holes), at omega or
+#                                  the circular orbit's frequency at post-Newtonian
+#                                  order pn in harmonic coordinates; seed=rest drops
+#                                  the seeds' centripetal acceleration The rows' bands and
 #                                  lapse are folded at the points' physical
 #                                  positions through the atlas
 #   radii=16,8,4,2                 the balls about each hole, one per level (in M)
@@ -157,10 +164,13 @@ ball = haskey(OPTIONS, "ball") ? Tuple(rat(x) for x in split(OPTIONS["ball"], ',
 # The outer shells' graded radius (added 2026-12-13; TreeMultiPatch 0.1.4).
 ball_grading = haskey(OPTIONS, "ball_grading") ?
                Tuple(T(rat(x)) for x in split(OPTIONS["ball_grading"], ',')) : nothing
+# The ball reduced by a symmetry (added 2026-12-13 for step H5; step B4's):
+# `ball_symmetry=half_bitant` holds an orbiting pair's quarter.
+ball_symmetry = haskey(OPTIONS, "ball_symmetry") ? Symbol(OPTIONS["ball_symmetry"]) : nothing
 layout = ball === nothing ? nothing :
          TMP.ThirteenPatchBall(T.(ball)...,
                                Tuple(parse.(Int, split(opt("ball_roots", "2,1,6"), ',')));
-                               grading=ball_grading)
+                               grading=ball_grading, symmetry=ball_symmetry)
 t_end = rat(opt("t_end", "2"))
 chunk = rat(opt("chunk", "1/4"))
 cfl = rat(opt("cfl", "1/2"))
@@ -306,8 +316,17 @@ unit = fitted_holes ?
                    margin=parse(Int, opt("margin", "8")),
                    max_interval=T(rat(opt("find_interval", "0"))))
 masses = Tuple(rat(m) for m in split(opt("masses", "1/2,1/2"), ','))
-holes = head_on_holes(T; d=d_sep, masses=masses, interior=unit, chart=chart,
-                      newtonian=opt("seed", "newton") == "newton")
+# Step H5's orbiting pair (added 2026-12-13): `orbit=1`, at `omega` or the circular
+# orbit's frequency at post-Newtonian order `pn` in harmonic coordinates.
+holes = if opt("orbit", "0") == "1"
+    orbiting_holes(T; d=d_sep, masses=masses, interior=unit, chart=chart,
+                   omega=haskey(OPTIONS, "omega") ? T(rat(OPTIONS["omega"])) : nothing,
+                   pn=parse(Int, opt("pn", "2")),
+                   centripetal=opt("seed", "newton") == "newton")
+else
+    head_on_holes(T; d=d_sep, masses=masses, interior=unit, chart=chart,
+                  newtonian=opt("seed", "newton") == "newton")
+end
 # The roll-on from zero (step H4): at `t0`, or at the separation `d_g`, which
 # leaves `t_0 = Inf` to the event.
 rolling = harmonic && (haskey(OPTIONS, "t0") || haskey(OPTIONS, "d_g"))
@@ -344,7 +363,8 @@ case = binary_case(T; holes=holes, halfwidth=ball === nothing ? L : ball[3], chu
                    source_feed=Symbol(opt("feed", "tracks")),
                    momentum=haskey(OPTIONS, "momentum") ? Symbol(OPTIONS["momentum"]) :
                             nothing,
-                   gauge_source=gauge_source)
+                   gauge_source=gauge_source,
+                   symmetry=ball_symmetry === nothing ? :none : ball_symmetry)
 M = sum(h -> h.mass, holes)
 
 # The mesh, or the checkpoint's.
@@ -472,8 +492,10 @@ const NOLAPSE = (out_α=Min(floatmax(T)), out_a=Max(zero(T)), btw_α=Min(floatma
     return TreeAMR.combine(acc, q)
 end
 
-# Newtonian free fall from rest at `d₀`: `d̈ = −M/d²`, RK4 at `M/1000`.
-function newton_separation(d0, M, t)
+# Newtonian free fall from rest at `d₀`: `d̈ = −M/d²`, RK4 at `M/1000`; an orbiting
+# pair's circular orbit keeps `d₀` (`orbit=1`, step H5).
+newton_separation(d0, M, t) = opt("orbit", "0") == "1" ? T(d0) : free_fall_separation(d0, M, t)
+function free_fall_separation(d0, M, t)
     y = (T(d0), zero(T))
     f((d, v)) = (v, -M / d^2)
     n = max(1, ceil(Int, t * 1000))

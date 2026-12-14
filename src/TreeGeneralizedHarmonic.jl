@@ -149,7 +149,8 @@ export hole_chart, hole_on_line, superposed_holes, holes_data_source
 export SuperposedMetric, superposed_kerr_schild, HolesSpec, HoleInteriors
 export layer_coordinate, acting_interior, outside_all, HolesMask, AnyMask
 export HolesDamping, holes_damping, holes_center, HolesDissipation
-export binary_case, head_on_holes, holes_source, check_holes_source, holes_forest
+export binary_case, head_on_holes, orbiting_holes, orbit_frequency, holes_source,
+    check_holes_source, holes_forest
 export seed_tracks, holes_interior, holes_source_at, holes_seed_source_at, holes_case_at
 export with_case, gauge_consistent_state
 

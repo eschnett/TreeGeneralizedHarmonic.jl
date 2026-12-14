@@ -537,6 +537,67 @@ function binary_case(::Type{T}=Float64; holes, halfwidth, chunk, horizon,
 end
 
 """
+    orbit_frequency(T = Float64; d, masses = (1//2, 1//2), pn = 2) -> T
+
+The angular frequency of a circular orbit of two point masses at coordinate
+separation `d` in harmonic coordinates, to post-Newtonian order `pn` (0, 1 or 2;
+added 2026-12-13 for step H5):
+
+    Ω² = (M/d³) [1 + (η − 3) γ + (6 + 41η/4 + η²) γ²],   γ = M/d,   η = M_1 M_2/M²
+
+(Blanchet, Living Rev. Relativ. 17 (2014) 2, the circular orbit in harmonic
+coordinates). At `d = 10`, `M = 1`, `η = 1/4` it is `0.02848`, against Kepler's
+`0.03162`: each hole's speed `0.1424` against `0.1581`. It is the data's choice, not
+a result: the data's eccentricity is measured (`PLAN.md`, step H5).
+"""
+function orbit_frequency(::Type{T}=Float64; d, masses=(1 // 2, 1 // 2),
+                         pn::Integer=2) where {T}
+    pn in 0:2 || throw(ArgumentError("the post-Newtonian order is 0, 1 or 2, got $pn."))
+    M1, M2 = T(masses[1]), T(masses[2])
+    M = M1 + M2
+    D = T(d)
+    γ = M / D
+    η = M1 * M2 / M^2
+    c1 = pn ≥ 1 ? (η - 3) * γ : zero(T)
+    c2 = pn ≥ 2 ? (6 + T(41) * η / 4 + η^2) * γ^2 : zero(T)
+    return sqrt(M / D^3 * (1 + c1 + c2))
+end
+
+"""
+    orbiting_holes(T = Float64; d, masses = (1//2, 1//2), interior, omega = nothing,
+                   pn = 2, chart = :harmonic, centripetal = true) -> NTuple{2,HoleSpec}
+
+A pair on a circular orbit in the `xy` plane about its center of mass at the origin
+(added 2026-12-13 for step H5): hole 1 at `x = −d M_2/M` moving along `−y`, hole 2
+at `x = +d M_1/M` moving along `+y`, each at `Ω` times its distance from the origin,
+so that the orbital angular momentum is along `+z` — XCTS's convention
+(`examples/harmonic_holes.jl v=`, the hole at `+x` moving along `+y`), so that the
+case's superposition, whose lapse and shift the solved data take, is the data's own.
+`Ω` is `omega`, or [`orbit_frequency`](@ref) at order `pn`. Each seed knows its
+centripetal acceleration `−Ω² c_A` (`centripetal = false`: none), as a head-on
+pair's knows its fall ([`head_on_holes`](@ref)). `interior` is stated for a hole of
+mass one, as there.
+"""
+function orbiting_holes(::Type{T}=Float64; d, masses=(1 // 2, 1 // 2), interior,
+                        omega=nothing, pn::Integer=2, chart::Symbol=:harmonic,
+                        centripetal::Bool=true) where {T}
+    M1, M2 = T(masses[1]), T(masses[2])
+    M = M1 + M2
+    D = T(d)
+    D > 0 || throw(ArgumentError("the separation must be positive, got $d."))
+    Ω = omega === nothing ? orbit_frequency(T; d=D, masses=(M1, M2), pn=pn) : T(omega)
+    c1 = SVector{3,T}(-D * M2 / M, 0, 0)
+    c2 = SVector{3,T}(D * M1 / M, 0, 0)
+    v1 = SVector{3,T}(0, -Ω * D * M2 / M, 0)
+    v2 = SVector{3,T}(0, Ω * D * M1 / M, 0)
+    a1, a2 = centripetal ? (-Ω^2 * c1, -Ω^2 * c2) : (zero(c1), zero(c2))
+    return (HoleSpec(T; mass=M1, center=c1, velocity=v1, acceleration=a1,
+                     interior=scaled_spec(interior, M1), chart=chart),
+            HoleSpec(T; mass=M2, center=c2, velocity=v2, acceleration=a2,
+                     interior=scaled_spec(interior, M2), chart=chart))
+end
+
+"""
     head_on_holes(T = Float64; d, masses = (1//2, 1//2), axis = 1, interior,
                   spins = (0, 0)) -> NTuple{2,HoleSpec}
 
