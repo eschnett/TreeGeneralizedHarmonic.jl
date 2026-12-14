@@ -1461,7 +1461,9 @@ outer faces open). The `d = 10` pair from `p = 10` data at `1/48` and `1/96`
 to `20 M`: every find of both holes, `M_irr` drifting as step H1's single hole
 at the same spacing, and the constraints within `4 M` of each hole converging
 at order four; beyond `4 M`, `C_a` and `ℋ` grow with resolution, attributed to
-the outer faces' superposed Dirichlet data but not isolated. The layers'
+the outer faces' superposed Dirichlet data, and placed there on 2026-12-12:
+the growth is in the cells next to the boundary, on the brick's faces and on
+the ball's sphere, which holds the same data. The layers'
 residual and error were not assessed (no reference). Its measurements are in
 `CODE.md`, "Solved data for the pair" ("Two holes far apart"); the brief and
 its status are in `HISTORY.md`, "Step S2 — Two holes far apart".
@@ -1569,8 +1571,19 @@ adds the harmonic chart's version beside it.
 **Prerequisites on the ball** (Erik's domain for the orbit, 2026-11-29): the
 ball over MPI and on an H200 is built (2026-12-09; `CODE.md`, "The cube and the
 shells", "MPI and the device"): a step on the ball is at most `42 ns` a point
-on one H200, about twice the brick's. Still to come: a graded radius in TreeMultiPatch, the pair's data on
-the ball (XCTS with momenta, the `momentum = :gauge` hook through the atlas),
+on one H200, about twice the brick's. The pair's solved data start a run on the
+ball, and the `momentum = :gauge` hook is built through the atlas (2026-12-10;
+`CODE.md`, "A hole in the cube"); step S2's rows on the ball, the brick's cube
+inside a sphere at `96`, ran on Symmetry's H200s (2026-12-12, on TreeAMR
+0.3.11's fix): the brick's near the holes, without its faces' late `C_a`
+(`CODE.md`, "The symmetric domains", "Step S2's rows on the ball"). Their
+constraints next to the sphere grew with resolution, from the sphere's
+superposed data against the solved data; blending the data into the
+superposition short of the sphere (`xcts_blend`) removes that at `t = 0`
+(2026-12-13), and the rows from a blended start converge at order four from
+`2 M` to `32 M`, leaving the blend's own `C_a ≈ 4·10⁻⁶`, the same at both
+spacings.
+Still to come: a graded radius in TreeMultiPatch, XCTS's solves with momenta,
 and the common horizon and the handover on the ball.
 
 **Changes:**

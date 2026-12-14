@@ -30,6 +30,15 @@
 # Options (`key=value`; the defaults are step B3's head-on row at `1/48`):
 #
 #   d=8 L=32 N=24 roots=8          the separation, the box [−L, L]³, the blocks
+#   ball=Lc,Rm,R1 ball_roots=n,m,m′
+#                                  (added 2026-12-10) the 13-patch ball instead of
+#                                  the box, the whole ball (TreeMultiPatch's
+#                                  ThirteenPatchBall): the holes and the balls of
+#                                  radii in the cube [−Lc, Lc]³, the outer sphere
+#                                  at R1, frozen at the case's t = 0 data; L and
+#                                  roots are then unused. The rows' bands and
+#                                  lapse are folded at the points' physical
+#                                  positions through the atlas
 #   radii=16,8,4,2                 the balls about each hole, one per level (in M)
 #   path=0                         sweep each ball this far toward the center of
 #                                  mass: the capsule a head-on pair falls through
@@ -71,6 +80,7 @@
 #   finder_N=16 spin=1             the finder's resolution, and the Korzyński J
 #   backend=cpu|cuda mpi=false     as test/octant_runs.jl's
 #   out=<dir>                      where `binary.csv`, `records.txt` and the log go
+#   bands=0.5,…,4,Inf              the edges of the bands about each hole, in M
 #   name=<label> group=<label>     the run's SimWatch name and group (step H4): every
 #                                  run keeps `simwatch.toml` in `out`
 #   checkpoint=<dir> walltime=<s>  a chain of jobs; checkpoint_every=4 keep=2
@@ -86,6 +96,12 @@
 #   xcts_gauge=case|solved         the lapse and shift of the XCTS start: the case's
 #                                  background's (XCTS's fixed lapse grows outward,
 #                                  bench/xcts_metric.jl), or the solution's own
+#   xcts_blend=r0,r1               (added 2026-12-12) blend the XCTS data into the
+#                                  case's background from r0 to r1 (`BlendedMetric`):
+#                                  about the origin on the ball, along each axis on
+#                                  the brick, so that the outer boundary's frozen
+#                                  data are the start's own; r1 short of the
+#                                  boundary by the stencils' reach at its spacing
 #   common=1 d_c=4 common_N=25     (step B7) the common horizon: an attempt at every
 #                                  row whose tracks are at most d_c apart, at the
 #                                  finder's resolution common_N (CommonHorizon); it
@@ -133,6 +149,12 @@ L = rat(opt("L", "32"))
 N = parse(Int, opt("N", "24"))
 roots = parse(Int, opt("roots", "8"))
 radii = [T(rat(r)) for r in split(opt("radii", "16,8,4,2"), ',')]
+# The ball (added 2026-12-10): the holes in its cube, its sphere far out.
+const TMP = TreeGeneralizedHarmonic.TreeMultiPatch
+ball = haskey(OPTIONS, "ball") ? Tuple(rat(x) for x in split(OPTIONS["ball"], ',')) : nothing
+layout = ball === nothing ? nothing :
+         TMP.ThirteenPatchBall(T.(ball)...,
+                               Tuple(parse.(Int, split(opt("ball_roots", "2,1,6"), ','))))
 t_end = rat(opt("t_end", "2"))
 chunk = rat(opt("chunk", "1/4"))
 cfl = rat(opt("cfl", "1/2"))
@@ -165,6 +187,27 @@ function face_mismatch(background, data, L)
     end
     @printf("outer faces (|x_i| = %g): max |Δg_ab| %.3e, max |Δ∂_c g_ab| %.3e (background's max |g_ab − η_ab| %.3e)\n",
             L, dg_max, ddg_max, dev_max)
+    flush(stdout)
+    return nothing
+end
+# The same on the ball's outer sphere (added 2026-12-10): `n` points spread over
+# `|x| = R` (a Fibonacci lattice).
+function sphere_mismatch(background, data, R; n=400)
+    η = SVector{4,Float64}(-1, 1, 1, 1)
+    dg_max = 0.0; ddg_max = 0.0; dev_max = 0.0
+    for k in 0:(n - 1)
+        z = 1 - (2k + 1) / n
+        ρ = sqrt(1 - z^2)
+        φ = k * π * (3 - sqrt(5))
+        x = SVector{4,Float64}(0, R * ρ * cos(φ), R * ρ * sin(φ), R * z)
+        g1, dg1 = TreeGeneralizedHarmonic.SpacetimeMetrics.dmetric(background, x)
+        g2, dg2 = TreeGeneralizedHarmonic.SpacetimeMetrics.dmetric(data, x)
+        dg_max = max(dg_max, maximum(abs, g2 - g1))
+        ddg_max = max(ddg_max, maximum(abs, dg2 - dg1))
+        dev_max = max(dev_max, maximum(abs(g1[i, j] - (i == j ? η[i] : 0)) for i in 1:4, j in 1:4))
+    end
+    @printf("outer sphere (|x| = %g): max |Δg_ab| %.3e, max |Δ∂_c g_ab| %.3e (background's max |g_ab − η_ab| %.3e)\n",
+            R, dg_max, ddg_max, dev_max)
     flush(stdout)
     return nothing
 end
@@ -287,7 +330,8 @@ refinement = follow ?
                         maxlevel_cap=length(radii),
                         floor_margin=T(rat(opt("floor_margin", "0"))), ceiling_cells=1) :
              nothing
-case = binary_case(T; holes=holes, halfwidth=L, chunk=chunk, ε_KO=ε_KO, γ2=γ2,
+case = binary_case(T; holes=holes, halfwidth=ball === nothing ? L : ball[3], chunk=chunk,
+                   ε_KO=ε_KO, γ2=γ2,
                    refinement=refinement,
                    horizon=horizon, companion=companion, attenuation=attenuation,
                    hole_target=Symbol(opt("target", "superposed")),
@@ -314,24 +358,34 @@ if XCTS_FILE !== nothing
         "xcts=<file> writes a run's start from data solved by XCTS as a checkpoint, on " *
         "one CPU process: it needs checkpoint=<dir> with no checkpoint in it yet, and " *
         "neither mpi=true nor backend=cuda. The same command without xcts= continues it.")
-    initial_data = load_xcts_metric(XCTS_FILE;
-                                    gauge=opt("xcts_gauge", "case") == "case" ? case.background : nothing)
+    xcts_data = load_xcts_metric(XCTS_FILE;
+                                 gauge=opt("xcts_gauge", "case") == "case" ? case.background : nothing)
+    initial_data = if haskey(OPTIONS, "xcts_blend")
+        rb = [T(rat(x)) for x in split(OPTIONS["xcts_blend"], ',')]
+        BlendedMetric(xcts_data, case.background; r0=rb[1], r1=rb[2], box=layout === nothing)
+    else
+        xcts_data
+    end
     isrank0 && println("initial data: ", nameof(initial_data))
     # The outer faces' mismatch (step S1's acceptance): the run starts from the solved
     # data, and its Dirichlet data are the case's own background. On a 17 × 17 grid of
     # each face of [−L, L]³, the largest |g_ab| and |∂_c g_ab| of their difference, and
     # the background's own largest |g_ab − η_ab| for scale.
-    isrank0 && face_mismatch(case.background, initial_data, T(L))
+    isrank0 && (layout === nothing ? face_mismatch(case.background, initial_data, T(L)) :
+                sphere_mismatch(case.background, initial_data, Float64(ball[3])))
 end
 forest0 = restarting ? nothing :
-          holes_forest(T, case; N=N, roots=roots, radii=radii, comm=comm,
+          holes_forest(T, case; N=N, roots=layout === nothing ? roots : nothing,
+                       radii=radii, comm=comm, layout=layout,
                        path=T(rat(opt("path", "0"))))
 if forest0 !== nothing && isrank0
     lv = forest_levels(forest0)
     npts = nleaves(forest0) * N^3
     @printf("mesh: %d blocks, levels %s, h = %.6g at the holes, %.4g M owned points (%.3g GB of state)\n",
-            nleaves(forest0), string(lv), minimum_spacing(T, forest0), npts / 1e6,
+            nleaves(forest0), string(lv),
+            TreeGeneralizedHarmonic.physical_min_spacing(T, forest0, layout), npts / 1e6,
             npts * 20 * 8 / 1e9)
+    layout === nothing || println("ball: ", layout)
 end
 
 # --- the row -------------------------------------------------------------------------
@@ -339,7 +393,11 @@ end
 # One fold over `diag`'s `C_a`, `ℋ`, `ℳ_i` and the mask that the row's monitors
 # left, binned by the nearer hole's track center and the distance from it:
 # `bands` edges in M.
-const BANDS = (0.5, 0.75, 1.0, 1.5, 2.0, 3.0, 4.0, Inf)   # 0.5 and 0.75 added in step S1
+# 0.5 and 0.75 added in step S1; `bands=` (added 2026-12-12) replaces them, the last
+# edge `Inf` unless given, to split the band beyond `4 M`.
+const BANDS = haskey(OPTIONS, "bands") ?
+              Tuple(T(x == "Inf" ? Inf : rat(x)) for x in split(OPTIONS["bands"], ',')) :
+              (0.5, 0.75, 1.0, 1.5, 2.0, 3.0, 4.0, Inf)
 const NBAND = length(BANDS) - 1
 const NV = DIAG_MASK - DIAG_CGH + 1
 const VM = NV                       # the mask is the last of the slots
@@ -349,13 +407,20 @@ zbin(::Type{T}) where {T} = (n=Sum(zero(T)), s2=ntuple(_ -> Sum(zero(T)), Val(NQ
                              mx=ntuple(_ -> Max(zero(T)), Val(NQ)))
 @inline qbin(u) = (n=Sum(u[VM]), s2=ntuple(i -> Sum(u[i] * u[i]), Val(NQ)),
                    mx=ntuple(i -> Max(abs(u[i])), Val(NQ)))
-struct BandFold{T}
+# A point's physical position: on a brick its own, on the ball through the atlas,
+# the patch being the fold's block tag (added 2026-12-10).
+@inline physical(::Nothing, p, ::Type{T}) where {T} = SVector{3,T}(p.x[1], p.x[2], p.x[3])
+@inline physical(l, p, ::Type{T}) where {T} =
+    SVector{3,T}(Tuple(TreeAMR.chart_map(l, p.x, p.tag)))
+patch_tag(forest) = layout === nothing ? nothing : (k -> Int(TreeAMR.patch(forest, k)))
+struct BandFold{T,L}
     c1::SVector{3,T}
     c2::SVector{3,T}
+    layout::L
 end
 @inline function (f::BandFold{T})(acc, p) where {T}
     q = qbin(p.u)
-    x = SVector{3,T}(p.x[1], p.x[2], p.x[3])
+    x = physical(f.layout, p, T)
     r1 = sqrt(sum(abs2, x - f.c1))
     r2 = sqrt(sum(abs2, x - f.c2))
     A = r1 ≤ r2 ? 0 : 1
@@ -377,17 +442,18 @@ end
 # gauge"): the smallest `α` and the largest `√γ/α` over the evolved points outside
 # both horizons' coordinate spheres, and over the slab between the holes — `x`
 # between the horizons' facing sides, `|y|, |z| ≤ d/2`.
-struct LapseFold{T}
+struct LapseFold{T,L}
     c1::SVector{3,T}
     c2::SVector{3,T}
     r1::T
     r2::T
     w::T
+    layout::L
 end
 const NOLAPSE = (out_α=Min(floatmax(T)), out_a=Max(zero(T)), btw_α=Min(floatmax(T)),
                  btw_a=Max(zero(T)))
 @inline function (f::LapseFold{T})(acc, p) where {T}
-    x = SVector{3,T}(p.x[1], p.x[2], p.x[3])
+    x = physical(f.layout, p, T)
     out = (sqrt(sum(abs2, x - f.c1)) > f.r1) & (sqrt(sum(abs2, x - f.c2)) > f.r2)
     btw = out & (f.c1[1] + f.r1 < x[1] < f.c2[1] - f.r2) & (abs(x[2]) ≤ f.w) &
           (abs(x[3]) ≤ f.w)
@@ -472,15 +538,18 @@ function observe(p, t, u, rec)
     c2 = remnant ? c1 : SVector{3,T}(rec.holes[2].track_center)
     b0 = zbin(T)
     init = (all=b0, band=ntuple(_ -> b0, Val(2 * NBAND)))
-    rf = mesh_fold(BandFold{T}(c1, c2), TreeAMR.combine, init, p.diag;
-                   vars=DIAG_CGH:DIAG_MASK, primaries=true)
+    rf = mesh_fold(BandFold{T,typeof(layout)}(c1, c2, layout), TreeAMR.combine, init,
+                   p.diag; vars=DIAG_CGH:DIAG_MASK, primaries=true,
+                   tag=patch_tag(p.U.forest))
     all = bandnorms(rf.all)
     # The lapse rows, from the state itself (`scatter!` writes `u` into the
     # working array; the next right-hand side scatters again).
     rA(A) = max(num(rec.holes[A].track_r_max), (fitted_holes ? 1 : unit.r_1) * holes[A].mass)
-    lf = mesh_fold(LapseFold{T}(c1, c2, T(rA(1)), T(rA(remnant ? 1 : 2)),
-                                T(remnant ? 0 : rec.separation / 2)),
-                   TreeAMR.combine, NOLAPSE, p.U, u; primaries=false)
+    lf = mesh_fold(LapseFold{T,typeof(layout)}(c1, c2, T(rA(1)), T(rA(remnant ? 1 : 2)),
+                                               T(remnant ? 0 : rec.separation / 2),
+                                               layout),
+                   TreeAMR.combine, NOLAPSE, p.U, u; primaries=false,
+                   tag=patch_tag(p.U.forest))
     lapse = map(b -> b.value, lf)
     # Everything below is the same on every rank; the CSV and the log are rank
     # 0's, and the SimWatch update is collective, so every rank makes it.
@@ -588,8 +657,9 @@ function observe(p, t, u, rec)
 end
 
 out = try
-    evolve!(T, case; forest=forest0, q=q, ops=Operators(prolongation=q + 2,
-                                                         restriction=q + 2),
+    evolve!(T, case; forest=forest0, layout=layout, q=q,
+            ops=layout === nothing ? Operators(prolongation=q + 2, restriction=q + 2) :
+                Operators(prolongation=q + 2, restriction=q + 2, glue=q + 2),
             t_end=t_end, chunk=chunk, cfl=cfl, backend=backend, observer=observe,
             adm_every=adm_every, comm=comm, rollon_separation=rollon_separation,
             regrid=follow,
@@ -609,7 +679,7 @@ end
 # continuation cannot take it up.
 if XCTS_FILE !== nothing
     try
-        check_xcts_reach(initial_data, out.geometry, T(rat(opt("fit_depth", "0"))))
+        check_xcts_reach(xcts_data, out.geometry, T(rat(opt("fit_depth", "0"))))
     catch err
         foreach(f -> mv(f, f * ".refused"; force=true), out.checkpoints_written)
         rethrow()

@@ -1112,7 +1112,8 @@ function evolve!(::Type{T}, case::GHCase{T}; forest=nothing, q::Integer, ops,
             # same geometry first, so that the holes' horizons can be found on it
             # (`reseed_holes!`, below); the fitted data are made on the geometry
             # the finds give, after it.
-            fill_exact!(U, dcase, zero(T); interior=with_variant(geom, :damped))
+            fill_exact!(U, dcase, zero(T); interior=with_variant(geom, :damped),
+                        layout=layout)
         end
         # **Several holes' horizons are found once on the initial data, and
         # their offsets from the holes kept (proposed in step B3).** The

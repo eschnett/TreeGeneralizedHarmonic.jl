@@ -253,3 +253,73 @@ end
         @test maximum(abs, Γ(g′, dg′)) ≤ 1e-13 * scale
     end
 end
+
+@testset "BlendedMetric is the data inside, the boundary's outside, harmonic between" begin
+    # Guards the blend of solved data into the case's background near the outer
+    # boundary (`BlendedMetric`, added 2026-12-12): where the weight is 0 or 1 the
+    # metric must be the one metric bit for bit (the other is never evaluated, and
+    # may be singular there); between, `g_ab` must be the blend, its spatial
+    # derivatives the blend's own (the weight's gradient included, or the data
+    # violate the constraints by the two metrics' difference over the shell), and
+    # `∂_t g_tb` must satisfy `C_a = 0`, or the start leaves the harmonic gauge.
+    T = Float64
+    Γ(g, dg) = (gu = inv(SMatrix{4,4,T}(g));
+                SVector{4,T}(sum(gu[b, c] * dg[a, c, b] for b in 1:4, c in 1:4) -
+                             sum(gu[b, c] * dg[b, c, a] for b in 1:4, c in 1:4) / 2
+                             for a in 1:4))
+    inner = boost(Harmonic{T}(1, 1 // 2), SVector{3,T}(1 // 10, -1 // 20, 0))
+    outer = Harmonic{T}(11 // 10, 0)
+    for box in (false, true)
+        m = BlendedMetric(inner, outer; r0=3, r1=6, box=box)
+        # The two ends, bit for bit.
+        for (x, bg) in ((SVector{4,T}(1 // 4, 1, -2, 3 // 2), inner),
+                        (SVector{4,T}(1 // 4, 13 // 2, 1, -1 // 2), outer))
+            g, dg = dmetric(m, x)
+            g0, dg0 = dmetric(bg, x)
+            @test g == g0 && dg == dg0
+        end
+        @test_throws "0 ≤ r0 < r1" BlendedMetric(inner, outer; r0=6, r1=3)
+        # Between: the blend, its derivatives, and the harmonic gauge's constraint.
+        for x in (SVector{4,T}(1 // 4, 4, 1, -1 // 2), SVector{4,T}(0, 2, -4, 7 // 2))
+            w, ∇w = blend_weight(m, SVector{3,T}(x[2], x[3], x[4]))
+            @test 0 < w < 1
+            ∇w_ad = ForwardDiff.gradient(y -> blend_weight(m, SVector{3}(y))[1],
+                                         SVector{3,T}(x[2], x[3], x[4]))
+            @test maximum(abs, ∇w - ∇w_ad) ≤ 1e-13 * maximum(abs, ∇w_ad)
+            gi, dgi = dmetric(inner, x)
+            go, dgo = dmetric(outer, x)
+            blend(y) = (p = SVector(x[1], y[1], y[2], y[3]);
+                        (1 - blend_weight(m, SVector{3}(y))[1]) * metric(inner, p) +
+                        blend_weight(m, SVector{3}(y))[1] * metric(outer, p))
+            ds_ad = reshape(ForwardDiff.jacobian(y -> vec(blend(y)),
+                                                 SVector{3,T}(x[2], x[3], x[4])), 4, 4, 3)
+            g, dg = dmetric(m, x)
+            @test maximum(abs, g - ((1 - w) * gi + w * go)) ≤ 1e-15 * maximum(abs, g)
+            scale = maximum(abs, ds_ad)
+            @test maximum(abs, dg[:, :, 2:4] - ds_ad) ≤ 1e-13 * scale
+            @test maximum(abs, dg[2:4, 2:4, 1] -
+                               ((1 - w) * dgi[2:4, 2:4, 1] + w * dgo[2:4, 2:4, 1])) ≤
+                  1e-13 * scale
+            @test maximum(abs, Γ(g, dg)) ≤ 1e-13 * scale
+        end
+    end
+    # The state at the ends is the end's own state, by its own rule: a harmonic
+    # pair's superposition takes `Π` from `C_a = 0` in its state, not in its
+    # `dmetric`, and the boundary's hook writes that state — so must the blend.
+    hs = head_on_holes(T; d=8, masses=(1, 1), chart=:harmonic,
+                       interior=TrackedSpec(T; r_0=T(7 // 20), r_1=T(37 // 50), margin=4))
+    pair = superposed_holes(T, hs; gauge_momentum=true)
+    mp = BlendedMetric(inner, pair; r0=8, r1=12)
+    TGH = TreeGeneralizedHarmonic
+    for (x, bg) in ((SVector{3,T}(1, 2, -3), inner), (SVector{3,T}(10, -6, 3), pair))
+        @test TGH._background_state(mp, zero(T), x) ===
+              TGH._background_state(bg, zero(T), x)
+    end
+    p = SVector{4,T}(0, 10, -6, 3)
+    @test maximum(abs, Γ(dmetric(pair, p)...)) > 1e-6     # the premise: not in dmetric
+    # The box blends along each axis: a point past `r1` along one axis is the
+    # outer metric's whatever its other coordinates, and the sphere's is not.
+    x = SVector{3,T}(13 // 2, 0, 0)
+    @test blend_weight(BlendedMetric(inner, outer; r0=3, r1=6, box=true), x)[1] == 1
+    @test blend_weight(BlendedMetric(inner, outer; r0=3, r1=7), x)[1] < 1
+end

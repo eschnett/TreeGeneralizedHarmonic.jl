@@ -143,6 +143,7 @@ The briefs of the finished steps are under
   - [Step B5 on TreeAMR 0.3 (2026-11-29)](#step-b5-on-treeamr-03-2026-11-29)
   - [A hole in the cube (2026-11-30 and 2026-12-01)](#a-hole-in-the-cube-2026-11-30-and-2026-12-01)
   - [The ball over MPI and on an H200 (2026-12-09)](#the-ball-over-mpi-and-on-an-h200-2026-12-09)
+  - [Solved data on the ball, and step S2's rows there (2026-12-10 to 2026-12-13)](#solved-data-on-the-ball-and-step-s2s-rows-there-2026-12-10-to-2026-12-13)
   - [The symmetric domains](#the-symmetric-domains)
 - [Possible extensions](CODE.md#possible-extensions)
   - [Extensions since built](#extensions-since-built)
@@ -3371,6 +3372,60 @@ recursion 34 levels deep, past what inference unrolls, which a device cannot
 run — and was rewritten as straight-line code, bit for bit the recursion's, and
 its rows ran in job 632205. The numbers are `CODE.md`'s, "The cube and the shells", "MPI and the device".
 
+### Solved data on the ball, and step S2's rows there (2026-12-10 to 2026-12-13)
+
+The second of step H5's prerequisites. Before building it Erik asked whether
+XCTS was still the right solver, given its `200–450 GB` — which is its LOR
+preconditioner and ILU factor during the solve, not its solution (`0.2 GB`, the
+pair's grid state at `1/48` being `1.1 GB`) — and whether solving on the
+package's own grid would be better; he decided to stay with XCTS (2026-12-10).
+XCTS solves `γ_ij` and `K_ij` on harmonic free data; the lapse and the shift
+are the case's, and `C_a = 0` at `t = 0` comes from `∂_t g_tb`, so harmonic
+coordinates lose nothing.
+
+The ball's refusal of `initial_data` and of `momentum = :gauge` was lifted, the
+sphere's hook built through the atlas, and `holes_forest` taught a layout; the
+cube's two outer rings of root blocks must stay unrefined, which set S2's ball
+to `(32, 64, 96)` of roots `(8, 4, 2)`. The rows were submitted on Trillium
+(jobs 3078146 and 3078147) and, at Erik's request, on Symmetry too; Symmetry's
+started first and Trillium's were cancelled. The starts (jobs 635351 and
+635353, on AMD nodes) gave the brick's areas, `12.82941`. Both runs on H200s
+(jobs 635352 and 635354) then lost their tracks at `0.75 M`: every find failed
+to compile. TreeAMR's point location chose its fold path by a run-time flag,
+so on a ball without folds it compiled a read of a sixth entry of five-element
+patch tables (`InvalidIRError` on CUDA, in every release since 0.3.1); the
+chain rule through the atlas, the next kernel, passed `nothing` for a Hessian
+its dead branch indexed. Both were fixed in TreeAMR 0.3.11 (TreeAMR's pull request
+#83, 2026-12-12). The rows were rerun from their starts with the fix applied to
+0.3.7 (jobs 636398 and 636399) and finished; the environment then moved to
+0.3.11.
+
+They and four `t = 0` starts in finer bands settled step S2's open item. S2
+had attributed the growth of `C_a` and `ℋ` beyond `4 M` with resolution to the
+brick's outer faces, which keep the superposition's data, without isolating
+it. The ball, with the boundary at `96`, grew the same, already at `t = 0`, since
+its sphere holds the superposition's data too. Erik asked whether it was just at the boundary
+(2026-12-12): the starts on Symmetry's AMD nodes (jobs 636577–636580) found it
+only in the cells next to the brick's faces and the ball's sphere, with `ℋ` at
+`10⁻⁸–10⁻¹¹` between `8 M` and the boundary (`CODE.md`, "Solved data for the
+pair"). Only the rise of the brick's `C_a` beyond `4 M` after `12 M` is the
+faces' position.
+
+Erik asked for the fix, the boundary frozen at the solved data's own values
+(2026-12-12). The boundary's hooks are pointwise functions of a ghost's
+position, which cannot hold values ghost by ghost without new machinery in
+TreeAMR and the values in every checkpoint, so the data were made to meet the
+boundary instead: `BlendedMetric` blends XCTS's data into the superposition
+short of it (2026-12-13). Its first measurement left `C_a ≈ 10⁻⁶` next to the
+boundary, not converging: at `w = 1` it returned the superposition's raw
+`dmetric`, whose `∂_t g_tb` does not make `C_a` vanish — a
+`SuperposedMetric{…,true}` applies that rule in its state — while the hook wrote
+the state. With the state at the ends the ends' own, `C_a` there fell to
+`10⁻¹²–10⁻¹³` and converges (jobs 636891–636895 before, 637121–637125 after). Erik
+asked for the rows from blended starts (2026-12-13; jobs 637345–637348): they
+converge at order four from `2 M` to `32 M`, and the whole region's `ℋ` `14×`
+from `1/48` to `1/96`, against `1.75×` unblended.
+
 ### The symmetric domains
 
 **The brick's half turn set aside (2026-11-30).** The design of 2026-10-25 put
@@ -6178,7 +6233,9 @@ and `1/96` to `20 M`, with finds every `M/4` and `margin = 6` at `1/48`
 - `C_a` and `ℋ` over the evolved region: **not met.** They converge within
   `4 M` of each hole; beyond that the band grows with resolution, attributed
   to the outer faces' mismatch (step S1's open item) but not isolated. Erik accepted the step with
-  it open and step H4 next (2026-11-18).
+  it open and step H4 next (2026-11-18). The growth is in the cells next to
+  the faces (2026-12-12; "Solved data on the ball, and step S2's rows
+  there").
 - The cost: `1.6×` step S1's single hole on the octant at the same spacing,
   in core-seconds per `M_A`, on Trillium's CPUs (step H1's own rows ran on an
   H200).

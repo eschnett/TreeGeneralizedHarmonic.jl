@@ -8,6 +8,7 @@
 using KernelAbstractions: @kernel, @index
 using ForwardDiff: ForwardDiff
 using SpacetimeMetrics: Minkowski
+import SpacetimeMetrics as SM_B5
 using StaticArrays: SVector
 using TreeGeneralizedHarmonic: _background_state, background_state, gh_rhs_kernel!,
                                gh_rhs_kernel_args
@@ -435,12 +436,10 @@ end
                                            ops=ops, t_end=5, chunk=T(1 // 8))
     end
     # Guards what evolve! on the ball still refuses (step B4's acceptance): the
-    # common horizon and the handover, which are not built through the atlas;
-    # data that take `Π` from `C_a = 0`, whose sphere hook is the brick's alone;
-    # and initial data other than the case's. Each would run as something it is
-    # not — a common find that reads the shells as a brick's, a sphere holding
-    # data that violate the gauge the interior keeps — so each is refused by
-    # name, before anything is filled.
+    # common horizon and the handover, which are not built through the atlas. A
+    # common find would read the shells as a brick's, so each is refused by name,
+    # before anything is filled. Data solved elsewhere and a pair's data that take
+    # `Π` from `C_a = 0` run there (added 2026-12-10).
     @testset "evolve! on the ball refuses what is not built there, by name" begin
         D = TreeGeneralizedHarmonic
         unit = TrackedSpec(T; r_0=T(3 // 5), r_1=T(7 // 5), margin=4)
@@ -451,10 +450,72 @@ end
         @test_throws "common_horizon" D.check_ball_run(
             pair; initial_data=nothing, common_horizon=CommonHorizon(T; d_c=10, N=12))
         @test_throws "handover = 1" D.check_ball_run(pair; initial_data=nothing, handover=1)
-        @test_throws "initial_data" D.check_ball_run(pair; initial_data=:xcts)
+        @test D.check_ball_run(pair; initial_data=:xcts) === nothing
         gauged = binary_case(T; holes=holes, halfwidth=12, chunk=T(1 // 10), horizon=hor,
                              momentum=:gauge)
-        @test_throws "momentum = :gauge" D.check_ball_run(gauged; initial_data=nothing)
+        @test D.check_ball_run(gauged; initial_data=nothing) === nothing
+    end
+
+    # Guards the sphere of a pair whose data take `Π` from `C_a = 0` (added
+    # 2026-12-10, for the solved harmonic pair on the ball): the hook writes the
+    # data's own rule at `t = 0` at the ghost's physical position, the brick's
+    # faces' (`dirichlet`), whatever the time. The superposition's own `Π` there
+    # would hold data that violate the gauge the interior keeps.
+    @testset "a pair's sphere holds the gauge-consistent data the brick's faces do" begin
+        D = TreeGeneralizedHarmonic
+        unit = TrackedSpec(T; r_0=T(3 // 5), r_1=T(7 // 5), margin=4)
+        holes = head_on_holes(T; d=6, masses=(1, 1), interior=unit)
+        hor = Horizon(T; every=1, N=12, spin=false)
+        gauged = binary_case(T; holes=holes, halfwidth=12, chunk=T(1 // 10), horizon=hor,
+                             momentum=:gauge)
+        layout = TMP_B5.ThirteenPatchBall(5, 9, 12, (2, 1, 1))
+        hook = D.ball_dirichlet(layout, gauged, T(1 // 3)).g.f.f
+        src = D.holes_data_source(T, gauged)
+        for (ξ, q) in (((0.5, 0.3, 1.7), 9), ((1.0, 1.2, 0.4), 13), ((0.0, 2.0, 2.0), 10))
+            x = TreeAMR.chart_map(layout, ξ, q)
+            v = hook(ξ, q, (0, 0, 0))
+            @test isequal(v, D.gauge_state_tuple(gauged.background, src, nothing, zero(T), x))
+            @test !isequal(v, D.state_tuple(gauged.background, zero(T), x))
+        end
+    end
+
+    # Guards a run on the ball started from data solved elsewhere (added
+    # 2026-12-10, the solved pair on the ball): the data metric must reach the
+    # fill through the atlas, the find and the fit at `t = 0` — a hole 2 %
+    # heavier is another start — and the start written by `t_end = 0` must be
+    # continued, on a host without the data, as the run that never stopped. A
+    # restart that differed would start another run from the same data.
+    # The full tier's: 240 s at one thread here (three runs of a fitted hole on
+    # 1280 blocks), over the gate's ten minutes for its file bounds-checked
+    # (`CODE.md`, "The suite's tiers").
+    @tier :full @testset "a run on the ball from other data continues from its t = 0 checkpoint" begin
+        D = TreeGeneralizedHarmonic
+        layout = TMP_B5.ThirteenPatchBall(2, 4, 6, (8, 1, 1))
+        forest = TMP_B5.layout_forest(T, layout; N=8)
+        chunk = T(1 // 20)
+        case = harmonic_kerr_case(T; halfwidth=6, chunk=chunk,
+                                  interior=FittedSpec(T; variant=:fitted, margin=4,
+                                                      n_L=6),
+                                  horizon=Horizon(T; every=1, N=12, spin=false))
+        ops = Operators(prolongation=4, restriction=4, glue=4)
+        heavy = SM_B5.Harmonic(T(51 // 50), zero(T))
+        common = (layout=layout, q=2, ops=ops, chunk=chunk)
+        ref = evolve!(T, case; forest=deepcopy(forest), common..., t_end=chunk,
+                      initial_data=heavy)
+        pre = joinpath(mktempdir(), "run")
+        ckw = (checkpoint_path_prefix=pre, checkpoint_every_chunks=1,
+               checkpoint_sync_to_disk=false)
+        start = evolve!(T, case; forest=deepcopy(forest), common..., t_end=zero(T),
+                        initial_data=heavy, ckw...)
+        @test start.nsteps == 0 && length(start.checkpoints_written) == 1
+        # The heavier hole's horizon, not the case's: the data reached the fill
+        # through the atlas and the find (the case's own is `M_irr = 1`).
+        @test start.records[1].horizon_success === true
+        @test isapprox(start.records[1].M_irr, 51 // 50; atol=1 // 500)
+        out = evolve!(T, case; common..., t_end=chunk, ckw...,
+                      restart_file=only(start.checkpoints_written))
+        @test isequal(out.u, ref.u)
+        @test isequal(out.records, ref.records)
     end
 
     # Guards the tracked hole in the cube end to end (added 2026-12-02): the finds

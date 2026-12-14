@@ -113,7 +113,7 @@ export TeukolskyWave, teukolsky_abc
 export BallGeometry, ball_geometry, ball_error!, ball_norms, ball_state_callback
 export shell_geometry, glue_frozen, dt_spacing, ball_case, ball_problem
 export background_state, state_tuple, case_state_tuple, state_callback
-export fill_exact!, add_noise!, with_background
+export fill_exact!, add_noise!, with_background, BlendedMetric, blend_weight
 
 # Gauge and constraint damping, as a function of position
 export ConstantDamping, GaussianDamping, damping_rate, damping_bounds
