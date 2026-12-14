@@ -147,6 +147,7 @@ The briefs of the finished steps are under
   - [The ball over MPI and on an H200 (2026-12-09)](#the-ball-over-mpi-and-on-an-h200-2026-12-09)
   - [Solved data on the ball, and step S2's rows there (2026-12-10 to 2026-12-13)](#solved-data-on-the-ball-and-step-s2s-rows-there-2026-12-10-to-2026-12-13)
   - [The graded radius (2026-12-13)](#the-graded-radius-2026-12-13)
+  - [The ball's refinement rule from TreeAMR (2026-12-14)](#the-balls-refinement-rule-from-treeamr-2026-12-14)
   - [The symmetric domains](#the-symmetric-domains)
 - [Possible extensions](CODE.md#possible-extensions)
   - [Extensions since built](#extensions-since-built)
@@ -3541,6 +3542,23 @@ Hessian would jump at the join. Here the ball reached the shells only through
 the atlas, so nothing in `src/` changed; the run scripts took `grading=` and
 `ball_grading=`, and the Teukolsky wave through the knee converged at order four
 on Symmetry (jobs 638008 and 638009; `CODE.md`, "The cube and the shells").
+
+### The ball's refinement rule from TreeAMR (2026-12-14)
+
+Step H5's orbiting pair on the ball reduced by the half turn about `z` and the
+mirror in `z` was refused by `holes_forest`: the package froze every block
+within one of its own widths of the cube's faces (`glue_frozen`), and a reduced
+cube's faces include the mirror plane and the seam, where the orbit's refinement
+must go. TreeAMR's `regrid!` keeps only the blocks on a kinked glued face and
+those the glue stencils read; a turned face and a mirror plane keep nothing. The
+rule was TreeAMR's, so TreeAMR 0.3.12 (its pull request #90) exports it,
+`kept_blocks(forest, U => schedule)`. Step GH-11 found the same on a bitant four
+days later and made `glue_kept` that call ("Building GH-11"); joined here
+(2026-12-30), the package's fixed ring `glue_frozen` went, and the refusal moved
+from `holes_forest` into `evolve!`, where the schedule that decides it exists
+(`check_refined_kept`). The run then stopped at the first fit, hole 1 being
+outside the kept half: `fitted_interior` now reads its layer's spacing about its
+image (`CODE.md`, "The symmetric domains").
 
 ### The symmetric domains
 

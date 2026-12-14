@@ -820,9 +820,9 @@ function refine_flags(τfs::FieldSet{T,3}, lb::AnyLevelBounds{T},
         end
     end
 
-    # On the ball (step B5) every block within reach of a glue stays at its
-    # level, before the margin and after it: `kept`, TreeAMR's own rule from the
-    # schedule (`glue_kept`), or without one `glue_frozen`'s ring.
+    # On the ball (step B5) every block TreeAMR's regrid! keeps stays at its level,
+    # before the margin and after it: `kept`, TreeAMR's `kept_blocks` from the
+    # schedule.
     flags = freeze_glue_flags(forest, flags, kept)
     marks = buffer > 0 ?
             freeze_glue_flags(forest, buffered_marks(lb, flags, buffer), kept) : flags

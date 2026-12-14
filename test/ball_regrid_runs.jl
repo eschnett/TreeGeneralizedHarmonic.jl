@@ -12,7 +12,7 @@
 # - `case=wave|hole`: `wave` is the Teukolsky wave of amplitude `A` (default
 #   `1/100`) and width `width` (default `1/4`) on the ball `(1, 2, 4)` of roots
 #   `(8, 1, 1)`, whose cube's middle `4³` roots may refine at `N = 8` (the outer
-#   two rings are on a glued face or read by the glue; `glue_kept`); `hole` is harmonic
+#   two rings are on a glued face or read by the glue; TreeAMR's `kept_blocks`); `hole` is harmonic
 #   Kerr of mass `1` at rest with the `:damped` sphere `r_0 = 1/4`, `r_1 = 3/4`,
 #   margin `4`, on the ball `(2, 4, 6)` of roots `(8, 1, 1)`, `h = 1/16` in the cube
 #   at `N = 8`, whose middle `4³` roots may refine there (`6³` at `N = 16`);

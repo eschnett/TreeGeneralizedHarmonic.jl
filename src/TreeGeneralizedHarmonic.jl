@@ -111,7 +111,7 @@ export minkowski_case, minkowski_octant_case, gauge_wave_case, shifted_minkowski
 export hole_case, kerr_schild_case, harmonic_kerr_case
 export TeukolskyWave, teukolsky_abc
 export BallGeometry, ball_geometry, ball_error!, ball_norms, ball_state_callback
-export shell_geometry, glue_frozen, dt_spacing, ball_case, ball_problem
+export shell_geometry, dt_spacing, ball_case, ball_problem
 export background_state, state_tuple, case_state_tuple, state_callback
 export fill_exact!, add_noise!, with_background, BlendedMetric, blend_weight
 

@@ -1601,7 +1601,9 @@ With `layout`, a TreeMultiPatch ball (added 2026-12-10, the solved pair on the
 ball), the forest is the ball's (`layout_forest`, whose roots are the layout's, so
 `roots` is not given), and only the cube's leaves are refined, by their physical
 boxes ([`leaf_box`](@ref)): the holes are in the cube, and the shells hold no
-refinement (`CODE.md`, "A hole in the cube").
+refinement (`CODE.md`, "A hole in the cube"). Whether a refined block is one the
+ball's regrid would keep at its level is asked once the run's schedule exists
+([`check_refined_kept`](@ref), in [`evolve!`](@ref)): TreeAMR's rule needs it.
 """
 function holes_forest(::Type{T}, case::GHCase; N, roots=nothing, radii,
                       levels::Integer=length(radii), shape::Symbol=:ball,
@@ -1656,18 +1658,6 @@ function holes_forest(::Type{T}, case::GHCase; N, roots=nothing, radii,
             "shell $ℓ would refine nothing."))
         refine!(forest, targets)
         balance!(forest)
-    end
-    # The ball's regrid keeps every block within reach of a glue at its level
-    # (`glue_frozen`), so a refined block there is one the run could never
-    # coarsen or follow: the balls must stay a root block inside the cube's faces.
-    if layout !== nothing
-        bad = count(k -> level(k) > 0 && glue_frozen(forest, k), forest.leaves)
-        bad == 0 || throw(ArgumentError(
-            "$bad refined blocks of the cube lie within one of their own widths of " *
-            "its faces, which are glued to the shells, where the ball never " *
-            "refines (glue_frozen): the balls of radii $radii about the holes reach " *
-            "too close to the cube's faces. Enlarge the cube (Lc and its roots, so " *
-            "that its spacing stays) or shrink the outer radii."))
     end
     return forest
 end
