@@ -397,8 +397,9 @@ if XCTS_FILE !== nothing
     # data, and its Dirichlet data are the case's own background. On a 17 × 17 grid of
     # each face of [−L, L]³, the largest |g_ab| and |∂_c g_ab| of their difference, and
     # the background's own largest |g_ab − η_ab| for scale.
-    isrank0 && (layout === nothing ? face_mismatch(case.background, initial_data, T(L)) :
-                sphere_mismatch(case.background, initial_data, Float64(ball[3])))
+    # The solved data's own, before any blend (which makes it zero by construction).
+    isrank0 && (layout === nothing ? face_mismatch(case.background, xcts_data, T(L)) :
+                sphere_mismatch(case.background, xcts_data, Float64(ball[3])))
 end
 forest0 = restarting ? nothing :
           holes_forest(T, case; N=N, roots=layout === nothing ? roots : nothing,
