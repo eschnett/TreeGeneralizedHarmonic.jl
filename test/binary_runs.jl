@@ -30,13 +30,15 @@
 # Options (`key=value`; the defaults are step B3's head-on row at `1/48`):
 #
 #   d=8 L=32 N=24 roots=8          the separation, the box [−L, L]³, the blocks
-#   ball=Lc,Rm,R1 ball_roots=n,m,m′
+#   ball=Lc,Rm,R1 ball_roots=n,m,m′ ball_grading=Rg,β
 #                                  (added 2026-12-10) the 13-patch ball instead of
 #                                  the box, the whole ball (TreeMultiPatch's
 #                                  ThirteenPatchBall): the holes and the balls of
 #                                  radii in the cube [−Lc, Lc]³, the outer sphere
-#                                  at R1, frozen at the case's t = 0 data; L and
-#                                  roots are then unused. The rows' bands and
+#                                  at R1, frozen at the case's t = 0 data, its outer
+#                                  shells' radius uniform out to about Rg and
+#                                  growing by e^β a root beyond with ball_grading
+#                                  (added 2026-12-13); L and roots are then unused. The rows' bands and
 #                                  lapse are folded at the points' physical
 #                                  positions through the atlas
 #   radii=16,8,4,2                 the balls about each hole, one per level (in M)
@@ -152,9 +154,13 @@ radii = [T(rat(r)) for r in split(opt("radii", "16,8,4,2"), ',')]
 # The ball (added 2026-12-10): the holes in its cube, its sphere far out.
 const TMP = TreeGeneralizedHarmonic.TreeMultiPatch
 ball = haskey(OPTIONS, "ball") ? Tuple(rat(x) for x in split(OPTIONS["ball"], ',')) : nothing
+# The outer shells' graded radius (added 2026-12-13; TreeMultiPatch 0.1.4).
+ball_grading = haskey(OPTIONS, "ball_grading") ?
+               Tuple(T(rat(x)) for x in split(OPTIONS["ball_grading"], ',')) : nothing
 layout = ball === nothing ? nothing :
          TMP.ThirteenPatchBall(T.(ball)...,
-                               Tuple(parse.(Int, split(opt("ball_roots", "2,1,6"), ','))))
+                               Tuple(parse.(Int, split(opt("ball_roots", "2,1,6"), ',')));
+                               grading=ball_grading)
 t_end = rat(opt("t_end", "2"))
 chunk = rat(opt("chunk", "1/4"))
 cfl = rat(opt("cfl", "1/2"))

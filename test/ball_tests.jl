@@ -632,13 +632,12 @@ end
     # pre-asymptotic at `N = 8 … 20`: their ghosts, interpolated in the inner
     # shells, converge at 4.1–5.8 there on their way to 6 (`CODE.md`, "The cube
     # and the shells").
-    teukolsky_b5(N, W) = begin
-        layout = ball_layout_b5(T)
+    teukolsky_b5(N, W; layout=ball_layout_b5(T), t=T(3 // 10)) = begin
         bg = TeukolskyWave(T; amplitude=1e-6, width=2)
         case = ball_case(T, bg; layout=layout, ε_KO=T(1 // 2), γ0=one(T), γ2=zero(T))
         p = ball_problem(T, case, layout; N=N, q=4, simd_width=W)
         u = statevector(p.U)
-        fill_exact!(p.U, case, T(3 // 10); layout=layout)
+        fill_exact!(p.U, case, t; layout=layout)
         gather!(u, p.U)
         (; p, u, bg, layout)
     end
@@ -681,18 +680,10 @@ end
         @test maximum(abs, da .- db) ≤ 1e-13 * maximum(abs, da)
     end
 
-    # Guards the shells' chain rule, their dissipation along the logical axes,
-    # the interpolated ghosts at every kind of glue and the hook: on every patch
-    # the right-hand side of the Teukolsky wave is its time derivative, `∂_t g`
-    # from `dmetric` and `∂_t Π` by a dual in `t`, to a truncation error that
-    # falls at order four — every copy of the points on a glue and beside a
-    # patch corner included. A wrong term of the chain rule leaves an error
-    # that does not converge; a ghost interpolated at too low an order, one
-    # that converges at order two.
-    @tier :gate @testset "the right-hand side of the Teukolsky wave converges at order 4" begin
-        t = T(3 // 10)
-        errs = map((8, 16)) do N
-            (; p, u, bg, layout) = teukolsky_b5(N, nothing)
+    # The right-hand side's error on each patch against the wave's own rate at
+    # `t`, relative to the largest rate, at `N = 8` and `16`.
+    teukolsky_rhs_errors(t, layout) = map((8, 16)) do N
+            (; p, u, bg, layout) = teukolsky_b5(N, nothing; layout=layout, t=t)
             du = similar(u)
             gh_rhs!(du, u, p, t)
             rate(ξ, q) = begin
@@ -711,11 +702,41 @@ end
             foreach_point((q, v) -> (worst[q] = max(worst[q], abs(v))), p, du .- ex)
             worst ./ maximum(abs, ex)
         end
+
+    # Guards the shells' chain rule, their dissipation along the logical axes,
+    # the interpolated ghosts at every kind of glue and the hook: on every patch
+    # the right-hand side of the Teukolsky wave is its time derivative, `∂_t g`
+    # from `dmetric` and `∂_t Π` by a dual in `t`, to a truncation error that
+    # falls at order four — every copy of the points on a glue and beside a
+    # patch corner included. A wrong term of the chain rule leaves an error
+    # that does not converge; a ghost interpolated at too low an order, one
+    # that converges at order two.
+    @tier :gate @testset "the right-hand side of the Teukolsky wave converges at order 4" begin
+        errs = teukolsky_rhs_errors(T(3 // 10), ball_layout_b5(T))
         order = log2.(errs[1] ./ errs[2])
         @info "Teukolsky right-hand side on the ball: error by patch at N = 8, 16, " *
               "relative to the largest ∂ₜu, and the order" errs order
         @test all(>(3.7), order)
         @test all(<(1e-4), errs[2])
+    end
+
+    # Guards the outer shells' graded radius (TreeMultiPatch 0.1.4, added
+    # 2026-12-13): the map's Hessian enters every point of a second-order system,
+    # so a profile whose second derivative jumped at the knee would leave an
+    # error there that does not shrink with the spacing. The wave sits on the
+    # knee at `t = 6`, and the outer shells, which hold it, must converge at
+    # order four.
+    @tier :gate @testset "the Teukolsky wave's right-hand side converges across a graded radius" begin
+        graded = TMP_B5.ThirteenPatchBall{T}(1, 5 // 2, 12, (2, 1, 4); grading=(6, 1))
+        errs = teukolsky_rhs_errors(T(6), graded)
+        order = log2.(errs[1][8:13] ./ errs[2][8:13])
+        @info "Teukolsky right-hand side on a graded ball at the knee: error by " *
+              "outer shell at N = 8, 16, relative to the largest ∂ₜu, and the order" errs order
+        @test all(>(3.7), order)
+        # The wave is where the radial spacing is twice the uniform one: its
+        # error is larger than at `t = 3/10` on the small ball (`1.6·10⁻⁴` at
+        # `N = 16`), and falls `14×` with the spacing.
+        @test all(<(2.5e-4), errs[2])
     end
 
     # Guards the gauge source on the ball (added 2026-12-02): a sampled source

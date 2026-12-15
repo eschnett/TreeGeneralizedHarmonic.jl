@@ -11,6 +11,8 @@
 #   space; its "error" is the state itself);
 # - the ball: `Lc` (1), `Rm` (5/2), `R1` (4), `roots` (`2,1,1`: the cube's per
 #   side, the inner and the outer shells' radial), `N` (8), `q` (4);
+#   `grading=Rg,β` (none; added 2026-12-13): the outer shells' radius uniform out
+#   to about `Rg` and growing by `e^β` a root beyond (TreeMultiPatch 0.1.4);
 # - the wave: `a` (`1e-6`), `width` (2), `center` (`0,0,0`: the wave's origin,
 #   displaced by `SpacetimeMetrics.translate`, so that a wave off the ball's
 #   centre carries higher multipoles about it); the noise: `noise` (`1e-6`),
@@ -87,7 +89,9 @@ else
     TreeGeneralizedHarmonic.CPU()
 end
 
-layout = TMP.ThirteenPatchBall{T}(Lc, Rm, R1, roots)
+grading = haskey(OPTS, "grading") ? Tuple(T.(numval.(split(OPTS["grading"], ",")))) :
+          nothing
+layout = TMP.ThirteenPatchBall{T}(Lc, Rm, R1, roots; grading=grading)
 center = T.(numval.(split(opt("center", "0,0,0"), ",")))
 wave = TeukolskyWave(T; amplitude=num("a", 1e-6), width=num("width", 2))
 bg = casename == "teukolsky" ?
@@ -177,8 +181,8 @@ if ck !== nothing
     end
 end
 npoints = statelength(p.U) ÷ p.U.nvars
-@printf("ball %s: Lc=%g Rm=%g R1=%g roots=%s N=%d, %d blocks, %d points, dt=%.4g, frozen=%s, %s\n",
-        casename, Lc, Rm, R1, string(roots), N, nblocks(p.U), npoints, dt0, frozen,
+@printf("ball %s: Lc=%g Rm=%g R1=%g roots=%s grading=%s N=%d, %d blocks, %d points, dt=%.4g, frozen=%s, %s\n",
+        casename, Lc, Rm, R1, string(roots), string(grading), N, nblocks(p.U), npoints, dt0, frozen,
         nameof(typeof(backend)))
 
 regions = (("cube", 1:1), ("inner", 2:7), ("outer", 8:13), ("ball", 1:13))
@@ -262,6 +266,7 @@ if outdir !== nothing
                      extra=Dict("setup" => Dict("case" => casename, "N" => N,
                                                 "roots" => collect(roots),
                                                 "Lc" => Lc, "Rm" => Rm, "R1" => R1,
+                                                "grading" => string(grading),
                                                 "frozen" => frozen, "cfl" => cfl,
                                                 "eps_KO" => ε_KO,
                                                 "points" => npoints,

@@ -1583,8 +1583,10 @@ superposition short of the sphere (`xcts_blend`) removes that at `t = 0`
 (2026-12-13), and the rows from a blended start converge at order four from
 `2 M` to `32 M`, leaving the blend's own `C_a ≈ 4·10⁻⁶`, the same at both
 spacings.
-Still to come: a graded radius in TreeMultiPatch, XCTS's solves with momenta,
-and the common horizon and the handover on the ball.
+The outer shells' graded radius is TreeMultiPatch 0.1.4's, and converges at
+order four through its knee (2026-12-13; `CODE.md`, "The cube and the shells",
+"The graded radius, measured"); XCTS solves with momenta (its `6e70ce4`).
+Still to come: the common horizon and the handover on the ball.
 
 **Changes:**
 
