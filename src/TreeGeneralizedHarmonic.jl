@@ -63,6 +63,7 @@ using AbstractSphericalHarmonics: EquiangularGrid, SphereGrid, ash_evaluate,
 using ApparentHorizonFinder: ADMVars, find_horizon, horizon_grid,
                              horizon_points
 import Adapt
+import KernelAbstractions
 using KernelAbstractions: @Const, @index, @kernel
 using KernelAbstractions: Backend, CPU, allocate, get_backend
 using KorzynskiSpin: horizon_spin
@@ -275,5 +276,17 @@ include("common.jl")
 include("driver.jl")
 # SimWatch status files (2026-10-02): host-side, for run scripts.
 include("simwatch.jl")
+
+# The lanes' vector builtins, made known to the CPU kernel's compiler each time the
+# package is loaded (`lanes.jl`, `register_lane_builtins!`; added 2026-12-16). A
+# failure leaves the scalar kernel, not a package that does not load.
+function __init__()
+    LANE_BUILTINS[] = try
+        register_lane_builtins!()
+    catch
+        false
+    end
+    return nothing
+end
 
 end
