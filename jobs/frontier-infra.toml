@@ -1,0 +1,70 @@
+# Frontier's settings for this package, measured: the right-hand-side kernel's
+# workgroup and block size on an MI250X GCD, with all eight GCDs of the node
+# busy (added 2026-12-16; AMDGPU 2.13, KernelAbstractions 0.10, TreeAMR 0.4).
+#
+# AMDGPU 2.11 and later bound the registers of a kernel built for a fixed
+# workgroup, which the probe of OLCF 6179956 found worth about 4× on this
+# kernel (`bench/rhs_amdgpu_probe.jl`'s header). TreeAMR 0.4's `map_blocks!`
+# builds the kernel without one, so the package's own path is still unbounded:
+# these runs say which workgroup the package should launch with, at which block
+# size, and what the path costs as it is. `jobs/frontier-infra-alone.toml` is
+# the same kernel and step alone on a node, and at other thread counts;
+# `jobs/frontier-mpi-bench.toml` the step over ranks, staged and device-aware.
+#
+#     simlaunch snapshot . --study <study> --note "<what for>"
+#     simlaunch submit <study> jobs/frontier-infra.toml --site frontier
+#
+# Eight runs side by side, one GCD and its seven cores each. Each probe writes
+# the kernels' assembly to `out/gcn-*.s` in its job directory, on Frontier;
+# `fetch` brings it back.
+name = "frontier-infra"
+julia = "1.13"                      # the package's floor (CLAUDE.md, "Repository facts")
+site = "frontier"
+env = "amdgpu"
+time = "1:00:00"
+resources = { gpus = 8 }
+mode = "parallel"
+threads = 7                         # a GCD's cores
+
+# The kernel by workgroup, on 512 blocks of 32³ (the H200 study's main mesh),
+# twice, on two GCDs: how far two GCDs of one node differ.
+[[run]]
+label = "probe-n32"
+cmd = "bench/rhs_amdgpu_probe.jl N=32 roots=8 out=out"
+
+[[run]]
+label = "probe-n32-b"
+cmd = "bench/rhs_amdgpu_probe.jl N=32 roots=8 out=out"
+
+# The block size: 512 blocks of 24³ and of 16³, whose closed boxes (25, 17
+# vertices an edge) fill a workgroup's lanes differently from 33's.
+[[run]]
+label = "probe-n24"
+cmd = "bench/rhs_amdgpu_probe.jl N=24 roots=8 out=out"
+
+[[run]]
+label = "probe-n16"
+cmd = "bench/rhs_amdgpu_probe.jl N=16 roots=8 out=out"
+
+# 64 blocks of 32³, 2.1·10⁶ points: where a launch's fixed cost starts to show.
+[[run]]
+label = "probe-n32-r4"
+cmd = "bench/rhs_amdgpu_probe.jl N=32 roots=4 out=out"
+
+# The package's path as it is: a right-hand side and an RK4 step over block
+# sizes and counts, in ns per point. A GCD has 64 GB, against an H200's 141.
+[[run]]
+label = "stepping-scan"
+cmd = "bench/stepping.jl"
+vars = { BENCH_BACKEND = "amdgpu", BENCH_MODE = "scan", BENCH_CASE = "wave,hole", BENCH_MAX_POINTS = "1.6e7" }
+
+# One right-hand side and one RK4 step by integrator, on the wave and the hole.
+[[run]]
+label = "stepping"
+cmd = "bench/stepping.jl"
+vars = { BENCH_BACKEND = "amdgpu", BENCH_MODE = "step", BENCH_CASE = "wave,hole" }
+
+# The kernel's cost per point with each gauge source (64 blocks of 32³).
+[[run]]
+label = "gauge-source-cost"
+cmd = "bench/gauge_source_cost.jl backend=amdgpu N=32 roots=4"
