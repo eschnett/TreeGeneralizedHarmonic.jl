@@ -3684,7 +3684,10 @@ threads, devices"):
   the Dirichlet data. `boosted_tests.jl`'s moving core, already a bound on the
   rate's amplified roundoff, measured 1.09e−6 on Trillium's Zen 5, about 114
   ulps of the state through `1/δ`, where KernelAbstractions 0.9 had 7.8e−8 on
-  GitHub's runners: its margin went from 16 to 512 ulps.
+  GitHub's runners: its margin went from 16 to 512 ulps. `admvars_tests.jl`'s
+  `K` in a consumer's kernel, formed at another call site than the host's,
+  measured 39 eps of its scale on GitHub's x86-64 runner (5.6 before): its
+  margin went from 32 to 256.
 - The first gate on Trillium (job 3138194) failed every test that made a
   field set: a compute node's home is read-only, PoCL could not make its
   cache in `~/.cache/pocl`, and it reported no device

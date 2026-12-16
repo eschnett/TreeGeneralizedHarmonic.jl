@@ -302,7 +302,9 @@ TreeGeneralizedHarmonic.Adapt.adapt_storage(::AdmToView, a::Array) =
         # In the consumer's kernel the metric is the host's bit for bit; `K`
         # is formed at another call site, which contracts differently, and
         # agrees to roundoff of its scale (measured: 5.6 eps; `CLAUDE.md`,
-        # "Two spellings…").
+        # "Two spellings…"). Since TreeAMR 0.4 the kernel is device code on
+        # the CPU too, whose every `muladd` is an `fma`: 39 eps on GitHub's
+        # x86-64 runner (2026-12-16), so the margin is 256 where it was 32.
         mw = fill!(similar(M.work), T(NaN))
         map_blocks!(admmetric_test_kernel!, M, mw, at, Val(4))
         msame, dK, sK = true, zero(T), zero(T)
@@ -316,7 +318,7 @@ TreeGeneralizedHarmonic.Adapt.adapt_storage(::AdmToView, a::Array) =
             sK = max(sK, maximum(abs, a.K))
         end
         @test msame
-        @test dK <= 32eps(T) * sK
+        @test dK <= 256eps(T) * sK
     end
 
     @testset "ADMMetric refuses another forest, another centering, a ghost" begin
