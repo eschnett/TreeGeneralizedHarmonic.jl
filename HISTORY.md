@@ -3649,6 +3649,52 @@ of `CODE.md` and `CLAUDE.md` were corrected to the pins `Project.toml` has:
 TreeIOHDF5 had left `[sources]` when it was registered, and `KorzynskiSpin`
 is registered (`1.1.0`), so its pin, like `SpacetimeMetrics'`, is a choice.
 
+On 2026-12-16 the package moved to **TreeAMR 0.4** and **KernelAbstractions
+0.10** (version **0.1.3**), with **TreeIOHDF5 0.2.13** and **TreeMultiPatch
+0.1.5**, the first releases of each that accept TreeAMR 0.4. TreeAMR's API did
+not change; its CPU backend did — KA 0.10's is PoCL, which compiles a CPU kernel
+as device code. TreeMultiPatch's `[sources]` pin went the same day: General has
+`0.1.5`, which is its `main`. What the port needed (`CODE.md`, "Precision,
+threads, devices"):
+
+- The right-hand side's SIMD lanes, the one kernel path only the CPU takes,
+  were refused twice. First they formed a pointer through Base, which a
+  PoCL device array and its `Const` wrapper do not support (the compiler
+  failed on `print`, from the conversion's error path); `lane_pointer` now
+  unwraps them. Then each `Vec` builtin (`_Z4sqrtDv4_d`) was refused as an
+  unknown function, because SPIRVIntrinsics 1.6.2's SIMD extension records
+  its names in a list the validator never reads; `__init__` copies them
+  across. The lanes still pay under PoCL and are still the scalar kernel bit
+  for bit on the gauge wave: 2.6–3.2× at `W = 8` on Trillium's Zen 5, 1.5×
+  at `W = 4` on the M3 (`CODE.md`, "The right-hand side on a CPU").
+- `stepping_tests.jl` and `ball_tests.jl` ran a kernel that called
+  `Threads.threadid()`; they check the partition against
+  `TreeAMR.threadchunks` instead.
+- Test code that had only run on the CPU: `SampledSlice`, GH-9's test adapter
+  (`initial_state_tests.jl`), carried host vectors into a kernel and is now
+  adapted (`Adapt.@adapt_structure`); a data closure in `gauge_source_tests.jl`
+  captured `T`, and the Teukolsky helper in `ball_tests.jl` a `Core.Box`.
+- Four comparisons of a kernel with the host were bit for bit and are now to
+  rounding, `agrees_to_rounding` (`test/helpers/common.jl`: eight ulps of the
+  largest value, a `NaN` only where the host has one): `initialdata_tests.jl`'s
+  `state_callback`, `prerequisite_tests.jl`'s background in a kernel,
+  `pointwise_tests.jl`'s algebra in a kernel, and `moving_tests.jl`'s boosted
+  Dirichlet data. Measured on the M3: at most 1.7 ulps of the scale (2.2e−16
+  against 0.58), larger relative to values near zero; on Trillium one ulp for
+  the Dirichlet data. `boosted_tests.jl`'s moving core, already a bound on the
+  rate's amplified roundoff, measured 1.09e−6 on Trillium's Zen 5, about 114
+  ulps of the state through `1/δ`, where KernelAbstractions 0.9 had 7.8e−8 on
+  GitHub's runners: its margin went from 16 to 512 ulps. `admvars_tests.jl`'s
+  `K` in a consumer's kernel, formed at another call site than the host's,
+  measured 39 eps of its scale on GitHub's x86-64 runner (5.6 before): its
+  margin went from 32 to 256.
+- The first gate on Trillium (job 3138194) failed every test that made a
+  field set: a compute node's home is read-only, PoCL could not make its
+  cache in `~/.cache/pocl`, and it reported no device
+  (`type Nothing has no field max_compute_units`). A probe job (3138204)
+  found the same call working with `POCL_CACHE_DIR` on scratch, which the
+  gate's Trillium table now sets.
+
 ### TreeAMR
 
 - **2026-10-19.** Threads, GPUs and MPI through the mesh: TreeAMR's M7 is
@@ -4207,7 +4253,10 @@ cell's suite. On 2026-12-06 CI took `TESTING.md`'s two runs: the quick tier in
 three jobs on every pull request and push, and the gate tier on a daily
 schedule (when `main` changed, and every Monday) in shares, with coverage on
 Linux without forced bounds checks rather than on macOS; the MPI job went into
-the quick tier's `--subprocesses` job.
+the quick tier's `--subprocesses` job. On 2026-12-16, with the move to TreeAMR
+0.4, both jobs keep PoCL's kernel cache (`~/.cache/pocl`) between runs, as
+TreeAMR's CI does: a fresh runner otherwise compiles every CPU kernel, which
+cost TreeAMR's test files up to 1.8×.
 
 ### Counts and times
 

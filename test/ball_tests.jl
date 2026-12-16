@@ -5,7 +5,6 @@
 # TreeMultiPatch and IMEXRungeKutta through the package's own bindings, as
 # `stepping_tests.jl` takes the integrator: both are dependencies of the package
 # and not of the test environment.
-using KernelAbstractions: @kernel, @index
 using ForwardDiff: ForwardDiff
 using SpacetimeMetrics: Minkowski
 import SpacetimeMetrics as SM_B5
@@ -34,11 +33,6 @@ function foreach_point(f, p, u)
     return nothing
 end
 
-@kernel function ball_owner_kernel!(tid)
-    I = @index(Global, NTuple)
-    tid[I[end]] = Threads.threadid()
-end
-
 @testset verbose = true "The cube and the shells" begin
     T = Float64
 
@@ -60,14 +54,9 @@ end
         for (c, r) in enumerate(chunks)
             @test part[c] == (first(r) - 1) * L + 1:last(r) * L
         end
-        tid = zeros(Int, nblocks(fs))
-        map_blocks!(ball_owner_kernel!, fs, tid)
-        offset = Threads.threadpoolsize(:interactive)
-        if Threads.nthreads() > 1
-            for (c, r) in enumerate(chunks), b in r
-                @test tid[b] == offset + c
-            end
-        end
+        # That `map_blocks!` runs chunk `c` on thread `c` is TreeAMR's claim,
+        # checked by its own tests: a kernel cannot name its thread, being
+        # device code under KernelAbstractions 0.10.
 
         # IMEXRungeKutta takes it, and its stage arithmetic by owner is the
         # broadcast's to the bit.
@@ -682,12 +671,17 @@ end
 
     # The right-hand side's error on each patch against the wave's own rate at
     # `t`, relative to the largest rate, at `N = 8` and `16`.
+    # The run's layout gets a name of its own: assigned to the argument's name, it
+    # was a `Core.Box` in the closure below, which a kernel refuses (TreeAMR 0.4,
+    # whose CPU is a device too).
     teukolsky_rhs_errors(t, layout) = map((8, 16)) do N
-            (; p, u, bg, layout) = teukolsky_b5(N, nothing; layout=layout, t=t)
+            res = teukolsky_b5(N, nothing; layout=layout, t=t)
+            (; p, u, bg) = res
+            lay = res.layout
             du = similar(u)
             gh_rhs!(du, u, p, t)
             rate(ξ, q) = begin
-                x = TreeAMR.chart_map(layout, ξ, q)
+                x = TreeAMR.chart_map(lay, ξ, q)
                 _, _, _, ∂ₜh = _background_state(bg, t, x)
                 ∂ₜΠ = ForwardDiff.derivative(t) do τ
                     SVector(background_state(bg, τ, (x[1] + 0τ, x[2] + 0τ,

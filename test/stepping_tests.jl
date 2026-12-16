@@ -15,12 +15,6 @@
 # package and not of the test environment, which does not need a second
 # name for it.
 const IRK = TreeGeneralizedHarmonic.IRK
-using KernelAbstractions: @kernel, @index
-
-@kernel function stepping_owner_kernel!(tid)
-    I = @index(Global, NTuple)
-    tid[I[end]] = Threads.threadid()
-end
 
 @testset verbose = true "The integrator (IMEXRungeKutta's RK4 by owner)" begin
     T = Float64
@@ -44,12 +38,15 @@ end
         L = (fs.forest.N + 1)^3 * fs.nvars        # a closed box (TreeAMR 0.3)
         @test all(r -> isempty(r) || (first(r) - 1) % L == 0 && length(r) % L == 0,
                   part)
-        tid = zeros(Int, nblocks(fs))
-        map_blocks!(stepping_owner_kernel!, fs, tid)
-        offset = Threads.threadpoolsize(:interactive)
+        # `map_blocks!` runs chunk `c` of `threadchunks` on default-pool
+        # thread `c` (TreeAMR's own tests check its launches; a kernel
+        # cannot name its thread, being device code under KernelAbstractions
+        # 0.10), and IMEXRungeKutta places range `c` on that thread too: so
+        # range `c` must hold the blocks of chunk `c`.
+        chunks = TreeAMR.threadchunks(nblocks(fs))
         if Threads.nthreads() > 1
             for (c, r) in enumerate(part), b in unique(cld.(r, L))
-                @test tid[b] == offset + c
+                @test b in chunks[c]
             end
         end
         # A device state takes the broadcast path, which a partition would

@@ -48,15 +48,19 @@ const TGHm = TreeGeneralizedHarmonic
         t = T(7 // 10)
         fill!(fs.work, zero(T))
         fill_ghosts!(fs, sched; boundary=dirichlet(case, t))
-        worst = zero(T)
+        worst, scale = zero(T), zero(T)
         for idx in ((1, 5, 5), (2, 5, 5), (G, 5, 5), (5, 1, 5), (5, 5, 2),
                     (8 + G + 2, 5, 5), (5, 8 + 2G + 1, 5), (8 + 2G + 1, 8 + 2G + 1, 1))
             vals = state_tuple(boosted, t, coordinates(fs, 1, idx))
             for w in 1:20
                 worst = max(worst, abs(fs.work[idx..., w, 1] - vals[w]))
+                scale = max(scale, abs(vals[w]))
             end
         end
-        @test worst == 0
+        # To rounding, where it was `0`: since TreeAMR 0.4 the hook runs in a
+        # kernel that is device code on the CPU too, whose math library and
+        # `fma`s are PoCL's (one ulp measured on Trillium).
+        @test worst ≤ 8 * eps(T) * scale
         # The claim is not a tautology: the boundary data moves by far more
         # than roundoff between t = 0 and t.
         x = coordinates(fs, 1, (1, 5, 5))

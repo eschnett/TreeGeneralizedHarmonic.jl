@@ -37,8 +37,15 @@ HYDRA_BOOTSTRAP = "fork"
 HYDRA_LAUNCHER = "fork"
 MPIR_CVAR_CH4_SHM_POSIX_RELEASE_GATHER_ENABLE = "0"
 
+# Trillium's home is read-only on a compute node, where PoCL, the CPU backend of
+# KernelAbstractions 0.10 (TreeAMR 0.4), keeps its kernel cache by default
+# (`~/.cache/pocl`): it then finds no device at all, and every test that makes a
+# field set fails ("type Nothing has no field `max_compute_units`", gate job
+# 3138194). The cache goes to scratch, where it also outlives the job. A site's
+# `vars` replace the job's, so they are repeated here.
 [site.trillium]                     # one node, 192 cores
 time = "20:00"
+vars = { TREEGH_TEST_TIER = "gate", TREE_TEST_VERBOSE = "1", HYDRA_BOOTSTRAP = "fork", HYDRA_LAUNCHER = "fork", MPIR_CVAR_CH4_SHM_POSIX_RELEASE_GATHER_ENABLE = "0", POCL_CACHE_DIR = "/scratch/eschnett/pocl-cache" }
 
 [site.fir]
 time = "20:00"

@@ -459,12 +459,15 @@ end
             z3 = zero(SMatrix{3,3,T})
             z = zero(SVector{3,T})
             I3 = SMatrix{3,3,T}(1, 0, 0, 0, 1, 0, 0, 0, 1)
-            k = 2π / Lbox
+            # The numbers the data take, made before the closure: a closure that
+            # names `T` captures a `Type`, which a kernel refuses (TreeAMR 0.4,
+            # whose CPU is a device too).
+            zT, εT, kT = zero(T), T(ε), T(2π / Lbox)
             fill_by_coordinates!(AllVariables(x -> begin
-                    α = 1 + ε * sin(k * x[1])
-                    r = gauge_consistent_momentum(src, x, zero(T), I3, z3, T(α), z,
+                    α = 1 + εT * sin(kT * x[1])
+                    r = gauge_consistent_momentum(src, x, zT, I3, z3, α, z,
                                                   (z3, z3, z3),
-                                                  SVector{3,T}(ε * k * cos(k * x[1]), 0, 0),
+                                                  SVector(εT * kT * cos(kT * x[1]), zT, zT),
                                                   (z, z, z))
                     (Tuple(r.h)..., Tuple(r.Π)...)
                 end), U)

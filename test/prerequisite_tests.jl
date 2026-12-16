@@ -11,7 +11,7 @@
 #
 #   1. a `SpacetimeMetrics` background, with its `dmetric` forward-mode
 #      pass, compiles and runs *inside a KernelAbstractions kernel* and
-#      fills a field set with bit-for-bit what a host loop computes; and
+#      fills a field set with what a host loop computes, to rounding; and
 #   2. the pinned TreeAMR and SpacetimeMetrics still export the names this
 #      package is written against; and
 #   3. the pinned `ApparentHorizonFinder` still finds Kerr's horizon from
@@ -108,8 +108,9 @@ prereq_backgrounds(::Type{T}) where {T} =
     # inside kernels and there is no host-side path for either. It guards
     # the quieter failure too: a launch that runs but fills the field set
     # with *different numbers* than the host does would put a floor under
-    # every error this package measures, so the comparison is bit-for-bit
-    # and not a tolerance.
+    # every error this package measures, so the comparison is to a few ulps
+    # of the largest value — rounding, and bit for bit until TreeAMR 0.4,
+    # whose CPU kernel is device code with PoCL's math library.
     forest = prereq_forest(T)
     @test nleaves(forest) == 15                    # 8 roots, one of them refined
     @test maxlevel(forest) == 1
@@ -145,9 +146,10 @@ prereq_backgrounds(::Type{T}) where {T} =
             end
         end
 
-        # `isequal` rather than `==`: bit-for-bit, and it would report a
-        # `NaN` rather than swallowing it.
-        @test isequal(fs.work, ref)
+        # To rounding, and a `NaN` reported rather than swallowed: since
+        # TreeAMR 0.4 the CPU launch is device code, whose math library and
+        # `fma`s are PoCL's (`agrees_to_rounding`), where it was bit for bit.
+        @test agrees_to_rounding(fs.work, ref)
         @test all(isfinite, fs.work)               # the box holds no hole
         @test any(!iszero, fs.work)                # and something was filled
         @test eltype(fs.work) === T                # no promotion on the way in

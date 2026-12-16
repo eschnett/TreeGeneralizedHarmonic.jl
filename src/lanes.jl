@@ -23,6 +23,7 @@ one, though a NEON register holds two) — halved until it is at most the block 
 function default_simd_width(::Type{T}, backend, N::Integer) where {T}
     backend isa CPU || return 1
     (T === Float64 || T === Float32) || return 1
+    LANE_BUILTINS[] || return 1
     W = simd_vector_bytes() ÷ sizeof(T)
     while W > N
         W ÷= 2
@@ -47,6 +48,11 @@ function check_simd_width(W::Integer, ::Type{T}, backend, N::Integer) where {T}
         "simd_width = $W asks for SIMD lanes, which only the CPU kernel has; on a " *
         "device every point is a thread of its own. Pass simd_width = 1, or leave " *
         "it to default_simd_width."))
+    LANE_BUILTINS[] || throw(ArgumentError(
+        "simd_width = $W asks for SIMD lanes, whose math the CPU kernel's compiler " *
+        "was not told about at load time (register_lane_builtins!: SPIRVIntrinsics' " *
+        "SIMD extension was not found), so a lane kernel would not compile. Pass " *
+        "simd_width = 1."))
     (T === Float64 || T === Float32) || throw(ArgumentError(
         "simd_width = $W asks for SIMD lanes of $T, and SIMD.jl has lanes only for " *
         "hardware floating-point types. Pass simd_width = 1 for $T."))
@@ -54,6 +60,28 @@ function check_simd_width(W::Integer, ::Type{T}, backend, N::Integer) where {T}
         "simd_width = $W is wider than a block's row of N = $N points: a group of " *
         "lanes would reach past the row it belongs to."))
     return Int(W)
+end
+
+# The lanes' math, made known to the CPU kernel's compiler (KernelAbstractions 0.10,
+# added 2026-12-16). The CPU kernel is device code (PoCL), where `sqrt`, `log`, `exp`,
+# `abs`, `min` and the rest of a `Vec` are OpenCL's vector builtins (`sqrt(double4)`
+# is `_Z4sqrtDv4_d`), supplied by SPIRVIntrinsics' SIMD extension. That extension
+# records their names in a list of its own, which the compiler's validator never
+# reads (SPIRVIntrinsics 1.6.2), so every lane kernel was refused as calling an
+# unknown function. `__init__` copies the names into the list the validator reads;
+# where that cannot be done the kernel is the scalar one (`default_simd_width`).
+const LANE_BUILTINS = Ref(false)
+
+function register_lane_builtins!()
+    S = KernelAbstractions.POCL.SPIRVIntrinsics
+    ext = Base.get_extension(S, :SPIRVIntrinsicsSIMDExt)
+    ext === nothing && return false
+    known = S.known_intrinsics
+    have = Set(known)
+    for name in ext.known_intrinsics
+        name in have || push!(known, name)
+    end
+    return true
 end
 
 """
@@ -80,16 +108,27 @@ const _ContiguousSegment = SubArray{<:Any,1,<:DenseArray,<:Tuple{AbstractUnitRan
 const LaneArray = Union{DenseArray,_ContiguousSegment,
                         Base.ReshapedArray{<:Any,<:Any,<:_ContiguousSegment}}
 
+# The address of `a[i]`, down to the array that holds the memory (KernelAbstractions
+# 0.10, added 2026-12-16). The CPU kernel is device code (PoCL): an array argument
+# arrives as its device array, whose `pointer` is an `LLVMPtr`, and a `@Const` one as
+# `KernelAbstractions.POCL.Const`, which has no `pointer`. Base forms the pointer of a
+# view or a reshape through `Ptr`, which a device array has not, so a segment is
+# unwrapped here to its parent and the parent's offset.
+@inline lane_pointer(a::DenseArray, i::Int) = pointer(a, i)
+@inline lane_pointer(a::KernelAbstractions.POCL.Const, i::Int) = lane_pointer(a.a, i)
+@inline lane_pointer(a::_ContiguousSegment, i::Int) = lane_pointer(parent(a), a.offset1 + i)
+@inline lane_pointer(a::Base.ReshapedArray, i::Int) = lane_pointer(parent(a), i)
+
 @inline function Base.getindex(l::Lanes{W}, i::Int) where {W}
     a = l.a
-    return GC.@preserve a vload(Vec{W,eltype(a)}, pointer(a, i))
+    return GC.@preserve a vload(Vec{W,eltype(a)}, lane_pointer(a, i))
 end
 @inline function Base.getindex(l::Lanes{W}, I::Vararg{Int,M}) where {W,M}
     return @inbounds l[LinearIndices(l.a)[I...]]
 end
 @inline function Base.setindex!(l::Lanes{W}, v::Vec{W}, i::Int) where {W}
     a = l.a
-    GC.@preserve a vstore(v, pointer(a, i))
+    GC.@preserve a vstore(v, lane_pointer(a, i))
     return l
 end
 
@@ -97,9 +136,6 @@ end
 # an algebraic gauge source — as it is.
 @inline lanes(::Val{W}, a::LaneArray) where {W} = Lanes{W}(a)
 @inline lanes(::Val{W}, x) where {W} = x
-# KernelAbstractions passes a `@Const` argument on the CPU as Julia's read-only
-# `Const` wrapper, which has no `pointer`; its array is its one field.
-@inline lanes(::Val{W}, a::Base.Experimental.Const) where {W} = Lanes{W}(a.a)
 
 """
     is_lane_leader(i, N, W) -> Bool
