@@ -5,7 +5,6 @@
 # TreeMultiPatch and IMEXRungeKutta through the package's own bindings, as
 # `stepping_tests.jl` takes the integrator: both are dependencies of the package
 # and not of the test environment.
-using KernelAbstractions: @kernel, @index
 using ForwardDiff: ForwardDiff
 using SpacetimeMetrics: Minkowski
 import SpacetimeMetrics as SM_B5
@@ -34,11 +33,6 @@ function foreach_point(f, p, u)
     return nothing
 end
 
-@kernel function ball_owner_kernel!(tid)
-    I = @index(Global, NTuple)
-    tid[I[end]] = Threads.threadid()
-end
-
 @testset verbose = true "The cube and the shells" begin
     T = Float64
 
@@ -60,14 +54,9 @@ end
         for (c, r) in enumerate(chunks)
             @test part[c] == (first(r) - 1) * L + 1:last(r) * L
         end
-        tid = zeros(Int, nblocks(fs))
-        map_blocks!(ball_owner_kernel!, fs, tid)
-        offset = Threads.threadpoolsize(:interactive)
-        if Threads.nthreads() > 1
-            for (c, r) in enumerate(chunks), b in r
-                @test tid[b] == offset + c
-            end
-        end
+        # That `map_blocks!` runs chunk `c` on thread `c` is TreeAMR's claim,
+        # checked by its own tests: a kernel cannot name its thread, being
+        # device code under KernelAbstractions 0.10.
 
         # IMEXRungeKutta takes it, and its stage arithmetic by owner is the
         # broadcast's to the bit.
