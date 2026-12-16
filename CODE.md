@@ -4548,7 +4548,7 @@ break it:
   bit: PoCL's `muladd` is an `fma` and its `sin` its own. PoCL
   keeps compiled kernels in `~/.cache/pocl` (`POCL_CACHE_DIR`); where the home
   is read-only in a job, as on Trillium, it finds no device at all, so every
-  SimLaunch job sets the cache on the study's scratch, and CI keeps the cache
+  SimLaunch job sets the cache on the site's scratch, and CI keeps the cache
   between runs, as TreeAMR's does.
 - **Every per-block pass runs on the block's owner thread, and this
   package adds none of its own.** TreeAMR gives
