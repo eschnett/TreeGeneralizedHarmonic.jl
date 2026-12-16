@@ -671,12 +671,17 @@ end
 
     # The right-hand side's error on each patch against the wave's own rate at
     # `t`, relative to the largest rate, at `N = 8` and `16`.
+    # The run's layout gets a name of its own: assigned to the argument's name, it
+    # was a `Core.Box` in the closure below, which a kernel refuses (TreeAMR 0.4,
+    # whose CPU is a device too).
     teukolsky_rhs_errors(t, layout) = map((8, 16)) do N
-            (; p, u, bg, layout) = teukolsky_b5(N, nothing; layout=layout, t=t)
+            res = teukolsky_b5(N, nothing; layout=layout, t=t)
+            (; p, u, bg) = res
+            lay = res.layout
             du = similar(u)
             gh_rhs!(du, u, p, t)
             rate(ξ, q) = begin
-                x = TreeAMR.chart_map(layout, ξ, q)
+                x = TreeAMR.chart_map(lay, ξ, q)
                 _, _, _, ∂ₜh = _background_state(bg, t, x)
                 ∂ₜΠ = ForwardDiff.derivative(t) do τ
                     SVector(background_state(bg, τ, (x[1] + 0τ, x[2] + 0τ,

@@ -89,10 +89,11 @@ end
     # Guards the callback path `CODE.md` relies on everywhere: the initial
     # data, the error reference and the Dirichlet hook are all this
     # closure, evaluated inside a kernel. It captures a background and a
-    # time, both `isbits`, and it must produce bit-for-bit what the same
-    # function produces on the host — a launch that ran but computed
-    # something slightly different would put a floor under every error this
-    # package measures.
+    # time, both `isbits`, and it must produce what the same function
+    # produces on the host, to rounding (bit for bit until TreeAMR 0.4, whose
+    # CPU kernel is device code) — a launch that ran but computed something
+    # slightly different would put a floor under every error this package
+    # measures.
     T = Float64
     q = 4
     G = q ÷ 2 + 1
@@ -114,9 +115,10 @@ end
     end
     # One comparison of the whole array, not one per point: the ghosts are
     # untouched on both sides (`fill_by_coordinates!` writes the owned
-    # points only), so `isequal` covers the claim — and it reports a `NaN`
-    # rather than swallowing it.
-    @test isequal(fs.work, ref)
+    # points only), so one comparison covers the claim — and it reports a
+    # `NaN` rather than swallowing it. To rounding, not bit for bit, since
+    # TreeAMR 0.4: the launch's `sin` is PoCL's (`agrees_to_rounding`).
+    @test agrees_to_rounding(fs.work, ref)
     @test any(!iszero, fs.work)
 end
 

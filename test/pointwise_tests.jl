@@ -333,7 +333,8 @@ end
 # Everything at one point, in one call, so that the kernel below is trivial
 # and the host loop it is compared against runs exactly the same arithmetic.
 # The claim is about the *launch*, not about the algebra, which the testsets
-# above cover; hence one shared function and a bit-for-bit comparison.
+# above cover; hence one shared function and a comparison to rounding (bit for
+# bit until TreeAMR 0.4, whose CPU kernel is device code with PoCL's `fma`s).
 
 # `h`, `Π`, `∂h`, `∂Π`, `∂∂h`, `H_b`, `∂_a H_b` in, and out the two halves
 # of the expanded right-hand side, the flux form's five returns, the
@@ -455,7 +456,9 @@ end
         end
     end
 
-    @test isequal(out, ref)
+    # To rounding since TreeAMR 0.4: the CPU launch is device code, whose `fma`s
+    # and math library are PoCL's (`agrees_to_rounding`).
+    @test agrees_to_rounding(out, ref)
     @test all(isfinite, out)                  # no hole is inside the shell
     @test eltype(out) === T
 end

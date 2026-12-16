@@ -4518,6 +4518,38 @@ break it:
   and `CLAUDE.md`, "Things that will bite", say every reduction that
   crosses blocks is TreeAMR's `mesh_mapreduce` or `mesh_fold`, never a host
   fold over `block_mapreduce`'s per-block vector.
+- **The CPU is a device** (TreeAMR 0.4, KernelAbstractions 0.10). KA
+  0.10's CPU backend is PoCL: a kernel on the CPU is compiled as device code,
+  as on a GPU, where 0.9 ran it as plain Julia. So every function TreeAMR
+  calls inside a kernel follows device rules on every backend (TreeAMR's
+  `docs/src/migration04.md`): no `Threads.threadid()`, no captured `Type`,
+  `Symbol` or array, no reduction over a range, no allocation or C call; and
+  a kernel's `sin`, `exp` or `log` is PoCL's, which may round differently
+  from the host's. `src/` met these already, having run on CUDA since step 9,
+  except for the one path only the CPU takes, the right-hand side's SIMD lanes
+  ([The right-hand side on a CPU](#the-right-hand-side-on-a-cpu)), which needed
+  two things. An array argument arrives as PoCL's device array, whose
+  `pointer` is an `LLVMPtr`, and a `@Const` one as `KernelAbstractions.POCL.Const`,
+  which has no `pointer`, and Base forms a view's or a reshape's pointer
+  through `Ptr`; `lane_pointer` unwraps each down to the device array and its
+  offset. And a `Vec`'s `sqrt`, `log`, `exp`, `abs`, `min` are OpenCL's vector
+  builtins (`sqrt(double4)` is `_Z4sqrtDv4_d`), which SPIRVIntrinsics' SIMD
+  extension supplies but records in a list of its own that the compiler's
+  validator never reads (SPIRVIntrinsics 1.6.2), so the lane kernel was refused
+  as calling an unknown function; `__init__` copies those names into the list
+  the validator reads (`register_lane_builtins!`), and where it cannot, the
+  kernel is the scalar one (`default_simd_width` returns `1`). **(open)** The
+  copy is a workaround for an upstream bug, and goes when SPIRVIntrinsics
+  registers its extension's builtins itself. Two test kernels that named
+  their thread (`stepping_tests.jl`, `ball_tests.jl`) now check the partition
+  against `TreeAMR.threadchunks` instead, as TreeAMR's own tests do, and a test
+  that compares a kernel with the host does so to rounding
+  (`agrees_to_rounding`, eight ulps of the largest value), where it was bit for
+  bit: PoCL's `muladd` is an `fma` and its `sin` its own. PoCL
+  keeps compiled kernels in `~/.cache/pocl` (`POCL_CACHE_DIR`); where the home
+  is read-only in a job, as on Trillium, it finds no device at all, so the
+  gate's Trillium table sets the cache on scratch, and CI keeps the cache
+  between runs, as TreeAMR's does.
 - **Every per-block pass runs on the block's owner thread, and this
   package adds none of its own.** TreeAMR gives
   block `b` to the thread whose chunk of `threadchunks(nblocks)` holds it,
@@ -5261,7 +5293,7 @@ says that TreeAMR's `[compat]` selects **0.1.1**.
 | `src/evolution.jl` | the fused RHS kernel in streaming order, the linear-index stencil contractions it evaluates, `GHProblem` with the **six** `Val`s (the SIMD width the sixth) and the per-chunk geometry, `gh_rhs!` (whose `matter` adds the kernel's seventh, `HASMATTER`, GH-3) and its two halves `prepare!` and `rhs!` (GH-4), the speed kernel, `max_speed` with its checked method `max_speed(p, u, t)`, `gh_dt`, and `convergence_rate` — TreeWave's, in the file TreeWave keeps it in. The streaming body is split out of the kernel into `gh_rhs_at_point`, an `@inline` plain function, because `F` must not be evaluated in the frozen core and **KernelAbstractions refuses a `return` statement anywhere in a kernel body** — so the core branch cannot be an early exit and has to be an `if` around the whole computation; and the file has `gh_paste_kernel!` with `gh_step_limiter!` and `paste_interior!`, the `:pasted` variant's one write to the state |
 | `src/teukolsky.jl` | step B5's wave: `TeukolskyWave`, the linearised `ℓ = 2`, `m = 0` quadrupole, regular at the origin, with the series in `r²` near it ([The Teukolsky wave](#the-teukolsky-wave)) |
 | `src/ball.jl` | the cube and the shells (step B5): `BallGeometry` and `ball_geometry`, `ball_case` and `ball_problem`, the shells' chain rule (`shell_geometry`, `gh_shell_head`, `gh_shell_pi`, `gh_shell_point!`, `gh_shell_lanes!`), the ball's kernel `gh_ball_rhs_kernel!`, the hook through the atlas (`ball_dirichlet`), the error kernel and the `√g`-weighted norms (`ball_error!`, `ball_norms`), `ball_state_callback`, a hole in the cube (`BallCorners`, `check_interior_in_cube`), what `evolve!` refuses on the ball (`check_ball_run`) and the record's spacing (`record_spacing`), the refinement rule `glue_frozen` and the cube's indicator (`gh_ball_tau_kernel!`, `ball_tau!`, `ball_field_scale`) ([The cube and the shells](#the-cube-and-the-shells)) |
-| `src/lanes.jl` | the right-hand-side kernel's SIMD lanes on the CPU: `default_simd_width` and `check_simd_width`, `Lanes` (an array read and written `W` consecutive elements at a time, with the `Const` wrapper unwrapped; a dense array or a contiguous segment of a state vector, `LaneArray`, GH-4), `is_lane_leader` (every `W`-th item, and the overlapping last group of a row), and the `Vec` methods of `pointwise.jl`'s `_anynonzero` and `_select`; the kernel's group is `evolution.jl`'s `gh_rhs_lanes!` |
+| `src/lanes.jl` | the right-hand-side kernel's SIMD lanes on the CPU: `default_simd_width` and `check_simd_width`, `Lanes` (an array read and written `W` consecutive elements at a time through `lane_pointer`, which unwraps PoCL's `Const` and a segment down to the device array; a dense array or a contiguous segment of a state vector, `LaneArray`, GH-4), `register_lane_builtins!` (the vector builtins PoCL's compiler must know, which `__init__` registers), `is_lane_leader` (every `W`-th item, and the overlapping last group of a row), and the `Vec` methods of `pointwise.jl`'s `_anynonzero` and `_select`; the kernel's group is `evolution.jl`'s `gh_rhs_lanes!` |
 | `src/gauge.jl` | sampling prescribed sources into `Hsrc` and reading them back at a point (`gauge_at`, the kernel's half of the packing); `isharmonic` as a table over the background types and `isstatic` as an exact measurement, with the reason each is what it is; the two `γ0` profiles and the `ε_KO(r)` profile `HorizonDissipation`, with `dissipation_rate` the identity on a number; the algebraic sources — `KerrSchildSource`, `CompositeKerrSchildSource` of `TrackedHole`s, `DampedHarmonicSource`, `RolledGaugeSource`, `effective_source` — and `gauge_consistent_momentum` |
 | `src/boundaries.jl` | the time-dependent Dirichlet hook, and the declarations TreeAMR's symmetries ask of every field set: the parities of the reflecting faces (`state_parity`, `even_parity`), on a brick or a reduced ball's patches, and the signed maps of a quarter turn (`state_rotation`, `identity_rotation`), a brick's rotating seam or a reduced ball's turned glue, and of a reduced ball's half turn (`state_halfturn`, `identity_halfturn`) |
 | `src/bounds.jl` | the range projection: `StateBounds` and the proposed `default_bounds`/`default_gate`, `check_bounds_gate`, the pointwise `bounds_project` over an explicit-scalar ADM split and a Jacobi `sym_eigen3`, `gh_bounds_kernel!`, `BoundsAccounting`, `apply_bounds!` and `gh_stage_limiter!`; the validity monitor (`state_validity`, `validity_rows`); and `evolved_nonfinite`, the masked finiteness check. Included after `interior.jl` and before `initialdata.jl`, whose `GHCase` carries a `StateBounds` |
@@ -5286,28 +5318,30 @@ says that TreeAMR's `[compat]` selects **0.1.1**.
 paragraph below, and `CLAUDE.md`'s "Things that will bite", name more
 `[sources]` pins than two.
 
-Dependencies: `TreeAMR` (registered, `[compat]` `0.3`: its M20 and the closed blocks of M22) and
+Dependencies: `TreeAMR` (registered, `[compat]` `0.4`: its M20 and the closed blocks of M22, and from
+0.4 KernelAbstractions 0.10, whose CPU backend is PoCL — see [Precision, threads,
+devices](#precision-threads-devices)) and
 `SpacetimeMetrics` (pinned to GitHub `main` by `[sources]`),
-`KernelAbstractions`, `StaticArrays`
+`KernelAbstractions` (`0.10`), `StaticArrays`
 (kernel-safe, and what `SpacetimeMetrics` speaks),
 `IMEXRungeKutta` (unregistered, pinned to GitHub `main` by `[sources]`; neither
 `OrdinaryDiffEqLowOrderRK` nor `SciMLBase` is a dependency of the package or
 of its tests), `LinearAlgebra` (`det`, `dot`
 and `tr` on `StaticArrays`, which the pointwise algebra uses; a standard
 library), `TreeIOHDF5` (TreeAMR's companion package for checkpoints, registered,
-`[compat]` `0.2`, which checkpoints the closed boxes of [the cube and the
+`[compat]` `0.2.13`, the first that accepts TreeAMR 0.4, which checkpoints the closed boxes of [the cube and the
 shells](#the-cube-and-the-shells) as of a brick), `TreeMultiPatch` (the balls' maps and
-their atlas, step B5; unregistered, pinned to GitHub `main` by `[sources]`),
+their atlas, step B5; registered, `[compat]` `0.1.5`, the first on TreeAMR 0.4),
 `ApparentHorizonFinder` and `KorzynskiSpin` (from G4,
 both pinned to GitHub `main` by `[sources]` like `SpacetimeMetrics` and both
 listed in `test/Project.toml` as well, because `prerequisite_tests.jl`
 holds them to the same standard: a moving `main` that dropped a name must
 fail at the top of the suite). The `[sources]` entries would by themselves put the Julia floor at 1.11, and
-three of them are necessary rather than chosen — `IMEXRungeKutta` and
-`TreeMultiPatch` are not in General at all, and `ApparentHorizonFinder` `2.1`
-is not released there (General has `2.0.0`); `KorzynskiSpin` (`1.1.0`) and
-`SpacetimeMetrics` (`1.7.0`) are, so their pins are choices (the status of
-2026-11-25). Vendoring a package or
+two of them are necessary rather than chosen — `IMEXRungeKutta` is not in
+General at all, and `ApparentHorizonFinder` `2.1` is not released there
+(General has `2.0.0`); `KorzynskiSpin` (`1.1.0`) and `SpacetimeMetrics`
+(`1.7.0`) are, so their pins are choices (the status of 2026-12-16, when
+`TreeMultiPatch`'s pin went: General has `0.1.5`, its `main`). Vendoring a package or
 adding a local-path source would hide that instead of stating it.
 
 **The Julia floor is 1.13** (`julia = "1.13"`), and CI runs 1.13 only,

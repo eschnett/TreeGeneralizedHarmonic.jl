@@ -350,8 +350,13 @@ const TGHb = TreeGeneralizedHarmonic
         # "Two spellings of one expression are not bit-identical"). One ulp of
         # the state becomes `eps · |state| / δ` in the rate: measured 7.8e−8 on
         # GitHub's Linux runners against `0` on Apple silicon (2026-10-21).
+        # Since TreeAMR 0.4 the kernel is device code on the CPU too, with
+        # PoCL's math library and an `fma` for every `muladd`: 1.09e−6 on
+        # Trillium's Zen 5 (2026-12-16), about 114 ulps of the state, so the
+        # margin is 512 where it was 16. A wrong rate term is of the size of
+        # `ratescale` (73 here), seven orders above.
         δ = TGHb.layer_rate_step(moving)
-        @test worst ≤ 16 * eps(T) * (off + ratescale + statescale / δ)
+        @test worst ≤ 512 * eps(T) * (off + ratescale + statescale / δ)
         gh_rhs!(du, u, p_rest, t)
         scatter!(D, du)
         rest_pts = core_points(resting, t)

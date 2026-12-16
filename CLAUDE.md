@@ -116,9 +116,9 @@ TREEGH_TEST_TIER=gate julia --project=test test/runtests.jl
 ```
 
 The clean-checkout check, which is what the `[sources]` pins exist for: a
-tree with no `Manifest.toml` resolves the five pinned packages from
-GitHub and TreeAMR and TreeIOHDF5 from the General registry (HDF5 with its
-binary library through TreeIOHDF5), and passes. It is a real check —
+tree with no `Manifest.toml` resolves the four pinned packages from
+GitHub and TreeAMR, TreeIOHDF5 and TreeMultiPatch from the General registry
+(HDF5 with its binary library through TreeIOHDF5), and passes. It is a real check —
 every source is public, so it works anonymously, which is what CI does:
 
 ```bash
@@ -788,11 +788,11 @@ the cluster mechanics (modules, SLURM, NUMA, precompilation).
 Carried over from TreeAMR, TreeWave and TreeHydro where they apply, plus
 what is specific to a GR code. Each is in `CODE.md` with its reason.
 
-- **Five dependencies are pinned to GitHub `main`, and TreeAMR comes
+- **Four dependencies are pinned to GitHub `main`, and TreeAMR comes
   from the registry**. `SpacetimeMetrics`, `ApparentHorizonFinder`,
-  `KorzynskiSpin`, `IMEXRungeKutta` and `TreeMultiPatch` are
-  what `Project.toml`'s `[sources]` entries resolve, and TreeAMR and
-  TreeIOHDF5 are General's releases — so `~/src/jl/…` is *not*
+  `KorzynskiSpin` and `IMEXRungeKutta` are
+  what `Project.toml`'s `[sources]` entries resolve, and TreeAMR,
+  TreeIOHDF5 and TreeMultiPatch are General's releases — so `~/src/jl/…` is *not*
   what the tests see; an unpushed change there is invisible here, a pushed
   change to TreeAMR's `main` is invisible too until it is *released*, and
   the local SpacetimeMetrics checkout has been behind `main` before. Read
@@ -807,11 +807,25 @@ what is specific to a GR code. Each is in `CODE.md` with its reason.
   See `CODE.md`, "File layout".
 - **Most `[sources]` pins are necessary, not chosen.** A
   pin goes only when its package is in General at the bound asked for:
-  `IMEXRungeKutta` and `TreeMultiPatch` are not registered at all, and
+  `IMEXRungeKutta` is not registered at all, and
   `ApparentHorizonFinder` **2.1** is not released (General carries
   `2.0.0`, and `[compat]` here asks for `2.1`).
   See `CODE.md`, "File layout".
 
+- **The CPU is a device (TreeAMR 0.4, KernelAbstractions 0.10).** Every
+  function TreeAMR calls inside a kernel — `map_blocks!` kernels, the
+  coordinate functions, the hooks, the folds' maps — is compiled by PoCL as
+  device code on the CPU too: no `Threads.threadid()`, no captured `Type`,
+  `Symbol` or array, no reduction over a range, no allocation, no C call, and
+  a kernel's `sin` or `exp` rounds as PoCL's library does, not as the host's.
+  The right-hand side's SIMD lanes work under PoCL only because
+  `lane_pointer` unwraps a device array, a `POCL.Const` and a segment, and
+  `__init__` registers SPIRVIntrinsics' vector builtins
+  (`register_lane_builtins!`), which its SIMD extension leaves unknown to the
+  validator. PoCL keeps its kernels in `~/.cache/pocl`, and where the home is
+  read-only in a job (Trillium) it finds no device at all: set
+  `POCL_CACHE_DIR` to scratch there (`jobs/gate.toml`'s Trillium table).
+  See `CODE.md`, "Precision, threads, devices".
 - **TreeIOHDF5 `main` can be ahead of the TreeAMR it admits**.
   A copy of an older commit on
   TreeAMR 0.2.4 still needs the 0.1.3 pin.

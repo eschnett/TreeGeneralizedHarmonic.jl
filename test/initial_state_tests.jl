@@ -24,6 +24,9 @@ struct SampledSlice{M,O,H,T}
     spacings::H
     t::T
 end
+# Its arrays reach the kernel as a device's: the struct is adapted as a kernel
+# argument is (TreeAMR 0.4's CPU is a device too), as `BoundADMMetric` is.
+GH9.Adapt.@adapt_structure SampledSlice
 (s::SampledSlice)(::FieldSet) = s
 @inline function (s::SampledSlice)(n::NTuple{3,Int}, b)
     x = GH9.point_position(s.origins, s.spacings, b, n)
