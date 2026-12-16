@@ -3664,9 +3664,9 @@ threads, devices"):
   unwraps them. Then each `Vec` builtin (`_Z4sqrtDv4_d`) was refused as an
   unknown function, because SPIRVIntrinsics 1.6.2's SIMD extension records
   its names in a list the validator never reads; `__init__` copies them
-  across. On the development machine's M3 at one thread the lanes still pay
-  (8 blocks of `16³`, the gauge wave: `gh_rhs!` 734 ns a point at `W = 4`
-  against 1082 at `W = 1`), and the two are bit for bit equal there.
+  across. The lanes still pay under PoCL and are still the scalar kernel bit
+  for bit on the gauge wave: 2.6–3.2× at `W = 8` on Trillium's Zen 5, 1.5×
+  at `W = 4` on the M3 (`CODE.md`, "The right-hand side on a CPU").
 - `stepping_tests.jl` and `ball_tests.jl` ran a kernel that called
   `Threads.threadid()`; they check the partition against
   `TreeAMR.threadchunks` instead.

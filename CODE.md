@@ -6994,6 +6994,28 @@ launch is over `(N/W, N, N, nblocks)`.
   a Zen 2 core. The lever is an x86 one, and a measurement on the laptop understates
   it.
 
+**Under PoCL (TreeAMR 0.4, KernelAbstractions 0.10).** The CPU kernel is device
+code since 0.4, and the lanes compile there through `lane_pointer` and the
+registered vector builtins ([Precision, threads, devices](#precision-threads-devices)).
+They still pay, and are still the scalar kernel bit for bit on the gauge wave at
+every width. Measured on one Trillium node (two EPYC 9655, Zen 5, AVX-512), `q = 4`,
+the gauge wave, `16³` blocks, the minimum of ten calls, ns a point (wall time, not
+per thread), with `rhs!` the kernel and the unify after it (job 3138269,
+2026-12-16):
+
+| | `W = 1` | `W = 4` | `W = 8` |
+|---|---|---|---|
+| `rhs!`, 8 blocks, 1 thread | 808 | 316 | 254 |
+| `gh_rhs!`, 8 blocks, 1 thread | 917 | 424 | 357 |
+| `rhs!`, 64 blocks, 1 thread | 858 | 375 | 316 |
+| `rhs!`, 64 blocks, 16 threads | 66.7 | 30.1 | 25.8 |
+| `gh_rhs!`, 64 blocks, 16 threads | 99.8 | 65.3 | 65.4 |
+
+Eight lanes are 2.6–3.2× the scalar kernel, about what four were on Zen 2 and Zen 3
+under KernelAbstractions 0.9, so the default width (eight `Float64` with AVX-512)
+stands. On the development machine's M3 at one thread, `gh_rhs!` is 734 ns a point at
+`W = 4` against 1082 at `W = 1` (8 blocks).
+
 **The stencils' zero weights.** The first-derivative weights at `q = 4` are `(1/12,
 −2/3, 0, 2/3, −1/12)`: a fifth of an `axis_stencil`'s products and 9 of a
 `mixed_stencil`'s 25 multiply by zero, and IEEE arithmetic forbids the compiler to
