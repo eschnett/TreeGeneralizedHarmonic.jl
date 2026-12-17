@@ -3693,7 +3693,12 @@ threads, devices"):
   cache in `~/.cache/pocl`, and it reported no device
   (`type Nothing has no field max_compute_units`). A probe job (3138204)
   found the same call working with `POCL_CACHE_DIR` on scratch, which the
-  gate's Trillium table now sets.
+  gate's Trillium table then set. From 2026-12-16 SimLaunch sets it for every
+  job and every `prepare`, on every site (SimLaunch's pull request #10, from
+  this package's report; one cache a study there, one a site's scratch from its
+  pull request #11, `<scratch root>/.pocl/<arch>`, so that a new gate study
+  starts warm), and the table, which kept this package's kernels apart from
+  the site's cache, went.
 
 ### TreeAMR
 

@@ -823,8 +823,10 @@ what is specific to a GR code. Each is in `CODE.md` with its reason.
   `__init__` registers SPIRVIntrinsics' vector builtins
   (`register_lane_builtins!`), which its SIMD extension leaves unknown to the
   validator. PoCL keeps its kernels in `~/.cache/pocl`, and where the home is
-  read-only in a job (Trillium) it finds no device at all: set
-  `POCL_CACHE_DIR` to scratch there (`jobs/gate.toml`'s Trillium table).
+  read-only in a job (Trillium) it finds no device at all: SimLaunch's jobs
+  set `POCL_CACHE_DIR` to one cache on the site's scratch; a job of your own
+  must set one too. PoCL's cache key leaves out
+  `POCL_VECTORIZER_FORCE_VECTOR_WIDTH`: a run that sets it names its own cache.
   See `CODE.md`, "Precision, threads, devices".
 - **TreeIOHDF5 `main` can be ahead of the TreeAMR it admits**.
   A copy of an older commit on

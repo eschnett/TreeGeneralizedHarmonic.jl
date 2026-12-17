@@ -12,9 +12,10 @@
 # short job is backfilled sooner. The node's cores are shared out through
 # `TREE_TEST_CORES`, by which each run sizes itself (`test/test_groups.jl`):
 # the numbers below are for a node of 192 cores (Trillium, Fir, Nibi), which
-# holds one process per test file in the first run. Symmetry's nodes have 64,
-# a third of what this asks for, so the spec names no Symmetry site; a gate
-# there would be a spec of its own with smaller budgets and a longer limit.
+# holds one process per test file in the first run. Symmetry's AMD nodes have
+# 64, a third of what this asks for: there the three runs go one after another,
+# each on the whole node with its cores oversubscribed by half, under a limit
+# of three hours, the fallback when the Alliance sites are down.
 # There is no `jobs/gate-gpu.toml`: the suite has no device test.
 name = "gate"
 description = "TreeGeneralizedHarmonic's gate tier: bounds-checked, threaded, and under the site's MPI"
@@ -37,15 +38,15 @@ HYDRA_BOOTSTRAP = "fork"
 HYDRA_LAUNCHER = "fork"
 MPIR_CVAR_CH4_SHM_POSIX_RELEASE_GATHER_ENABLE = "0"
 
-# Trillium's home is read-only on a compute node, where PoCL, the CPU backend of
-# KernelAbstractions 0.10 (TreeAMR 0.4), keeps its kernel cache by default
-# (`~/.cache/pocl`): it then finds no device at all, and every test that makes a
-# field set fails ("type Nothing has no field `max_compute_units`", gate job
-# 3138194). The cache goes to scratch, where it also outlives the job. A site's
-# `vars` replace the job's, so they are repeated here.
 [site.trillium]                     # one node, 192 cores
 time = "20:00"
-vars = { TREEGH_TEST_TIER = "gate", TREE_TEST_VERBOSE = "1", HYDRA_BOOTSTRAP = "fork", HYDRA_LAUNCHER = "fork", MPIR_CVAR_CH4_SHM_POSIX_RELEASE_GATHER_ENABLE = "0", POCL_CACHE_DIR = "/scratch/eschnett/pocl-cache" }
+
+[site.symmetry]                     # one AMD node, 64 cores
+julia = "1.13"                      # the project's floor; the site's default is a
+                                    # 1.14 beta (an Alliance site's MPI recipe names
+                                    # its own Julia, which cannot be combined with it)
+mode = "sequential"
+time = "3:00:00"
 
 [site.fir]
 time = "20:00"
