@@ -12,9 +12,10 @@
 # short job is backfilled sooner. The node's cores are shared out through
 # `TREE_TEST_CORES`, by which each run sizes itself (`test/test_groups.jl`):
 # the numbers below are for a node of 192 cores (Trillium, Fir, Nibi), which
-# holds one process per test file in the first run. Symmetry's nodes have 64,
-# a third of what this asks for, so the spec names no Symmetry site; a gate
-# there would be a spec of its own with smaller budgets and a longer limit.
+# holds one process per test file in the first run. Symmetry's AMD nodes have
+# 64, a third of what this asks for: there the three runs go one after another,
+# each on the whole node with its cores oversubscribed by half, under a limit
+# of three hours, the fallback when the Alliance sites are down.
 # There is no `jobs/gate-gpu.toml`: the suite has no device test.
 name = "gate"
 description = "TreeGeneralizedHarmonic's gate tier: bounds-checked, threaded, and under the site's MPI"
@@ -39,6 +40,13 @@ MPIR_CVAR_CH4_SHM_POSIX_RELEASE_GATHER_ENABLE = "0"
 
 [site.trillium]                     # one node, 192 cores
 time = "20:00"
+
+[site.symmetry]                     # one AMD node, 64 cores
+julia = "1.13"                      # the project's floor; the site's default is a
+                                    # 1.14 beta (an Alliance site's MPI recipe names
+                                    # its own Julia, which cannot be combined with it)
+mode = "sequential"
+time = "3:00:00"
 
 [site.fir]
 time = "20:00"
