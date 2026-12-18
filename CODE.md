@@ -97,6 +97,7 @@ research project; the inherited documents live in `notes/`.
   - [The analysis cadence on an H200](#the-analysis-cadence-on-an-h200)
   - [The right-hand side on an H200](#the-right-hand-side-on-an-h200)
   - [The right-hand side on a CPU](#the-right-hand-side-on-a-cpu)
+  - [The right-hand side on an MI250X](#the-right-hand-side-on-an-mi250x)
 - [Binary black holes (proposed)](#binary-black-holes-proposed)
   - [What the single holes hand over](#what-the-single-holes-hand-over)
   - [A case without a background](#a-case-without-a-background)
@@ -7338,6 +7339,45 @@ code.)
 inferred from the native code and the clock.
 
 **On the CPU the kernel's algebra runs on SIMD lanes.** Bit-identity across thread counts is unaffected — a block is one thread's.
+
+### The right-hand side on an MI250X
+
+On an AMD GPU the right-hand-side kernel is launched with a fixed workgroup of
+`(64, 1, 1, 1)`, one wavefront along a block's first axis
+([`default_workgroupsize`](#the-right-hand-side-on-an-mi250x), `GHProblem`'s
+`workgroupsize`), which TreeAMR's `map_blocks!` builds the kernel for. Only a
+kernel built for its workgroup gets a launch bound from AMDGPU.jl, and without
+one its compiler budgets registers for a workgroup of 1024: 128 a lane on
+gfx90a, against the 486 the kernel uses. Every other backend keeps its own
+choice; the H200's kernel was tuned under CUDA's.
+
+**Measured** on Frontier (OLCF job 6188839: AMDGPU.jl 2.13.1 on the system's
+ROCm 7.0.2, KernelAbstractions 0.10.9, TreeAMR 0.4.0; one MI250X GCD; the gauge
+wave of `bench/rhs_amdgpu_probe.jl`, 512 blocks of `32³`, ns per owned point):
+
+| Kernel | ns/pt | VGPRs | spilled | occupancy |
+|---|---|---|---|---|
+| the backend's choice, unbounded | 26.0 | 128 | 913 | 4 |
+| the same, `(32, 4, 1, 1)` passed at the launch | 57.4 | 128 | 913 | 4 |
+| built for `(64, 1, 1, 1)` | **9.2** | 486 | 0 | 1 |
+| built for 64–256 lanes, other shapes | 9.8–12.1 | 486 | 0 | 1 |
+| built for 512 lanes | 17–19 | 256 | 369 | 2 |
+| built for 1024 lanes | 51–53 | 128 | 851 | 4 |
+
+Every launch computes the unbounded kernel's `du` bit for bit. At `24³` the best
+fixed workgroup gave 9.8 and at `16³` 14.7; scatter and ghost fill add 1.9 ns a
+point at `32³`, 2.5 at `24³` and 4.1 at `16³`, so blocks of `24³` to `32³` are
+the GCD's. A step is four right-hand sides and 2 % more. The other seven GCDs
+of the node busy or idle, and the host at 1, 7 or 56 threads, changed nothing
+(job 6188841).
+
+**(open)** The H200 runs the kernel at 1.05–1.4 ns a point; a GCD with the bound
+is 7–9× slower, where the hardware is 2–3× apart. Two causes are measured: one
+wavefront per SIMD (486 registers), and the closed box — `map_blocks!` launches
+over `(N + 1)³` points a block, so workgroups whose sides are powers of two
+leave 32–50 % of their lanes without a point. The launch over `N³` of the first
+probe (OLCF job 6179956), every lane busy, ran at about 5.3 ns a point: a launch
+flat over a block's points, in TreeAMR, would recover most of that.
 
 ## Binary black holes (proposed)
 

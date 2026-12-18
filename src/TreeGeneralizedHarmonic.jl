@@ -174,7 +174,7 @@ export dirichlet, has_outer_face, state_parity, even_parity, state_rotation,
 
 # Evolution
 export GHProblem, gh_rhs!, gh_dt, max_speed, convergence_rate
-export default_simd_width
+export default_simd_width, default_workgroupsize
 export gh_step_limiter!, paste_interior!
 
 # The time integrator (IMEXRungeKutta's RK4 by block owner, 2026-09-26)

@@ -111,6 +111,8 @@ row("gh_rhs!", timeit(() -> gh_rhs!(du, u, p, zero(T))))
 row("scatter! (TreeAMR)", timeit(() -> scatter!(p.U, u)))
 row("fill_ghosts! (TreeAMR)", timeit(() -> fill_ghosts!(p.U, p.schedule)))
 row("kernel, map_blocks! (KA default)", timeit(first_launch))
+row("kernel, map_blocks! (the package's, $(something(p.workgroupsize, "default")))",
+    timeit(() -> map_blocks!(TGH.gh_rhs_kernel!, p.U, refargs...; workgroupsize=p.workgroupsize)))
 flush(stdout)
 
 # On a CPU `sweep=1` runs the second part too, without assembly: a check that

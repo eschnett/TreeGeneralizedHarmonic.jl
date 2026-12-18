@@ -138,7 +138,8 @@ for (tag, lv) in sort!(unique(pairs); by=first)
                                        TreeAMR.unpack_stage!(U, r, bufs, be)))
 end
 row("kernel", timed(() -> map_blocks!(TGH.gh_rhs_kernel!, U,
-                                      TGH.gh_rhs_kernel_args(p, du, t)...)))
+                                      TGH.gh_rhs_kernel_args(p, du, t)...;
+                                      workgroupsize=p.workgroupsize)))
 row("rhs", timed(() -> gh_rhs!(du, u, p, t)))
 integ = gh_integrator(p, copy(u), (t, t + 1000dt); dt=dt)
 row("step", timed(() -> TGH.IRK.step!(integ)))

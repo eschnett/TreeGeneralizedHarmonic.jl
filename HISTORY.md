@@ -125,6 +125,7 @@ The briefs of the finished steps are under
   - [The right-hand side on an H200](CODE.md#the-right-hand-side-on-an-h200)
   - [The right-hand side on a CPU](CODE.md#the-right-hand-side-on-a-cpu)
   - [The run scripts](#the-run-scripts)
+  - [The right-hand side on an MI250X](#the-right-hand-side-on-an-mi250x)
 - [Binary black holes](#binary-black-holes)
   - [The design proposed on 2026-10-25](#the-design-proposed-on-2026-10-25)
   - [Steps B1–B3 and the review (2026-10-25 to 2026-10-30)](#steps-b1b3-and-the-review-2026-10-25-to-2026-10-30)
@@ -1781,6 +1782,23 @@ along `x` on the quadrant (and `test/boosted_study.jl` reads such runs), from
 production row is the default `4/M` (the moving layer's target rate), and
 `rho=8` is no longer needed. From 2026-10-22 a production run takes
 `chunk=1 split=0`.
+
+### The right-hand side on an MI250X
+
+Frontier's first device job (OLCF 6178724, 2026-12-13, AMDGPU.jl 2.8,
+KernelAbstractions 0.9) ran the kernel at 21–39 ns a point on a GCD against the
+H200's 1.05–1.74. A probe that compiled it under each launch bound through
+GPUCompiler's target (OLCF 6179956, 2026-12-14) found the cause: unbounded, the
+backend budgeted registers for a workgroup of 1024 and spilled about 790; under a
+bound of 128 or 64 it ran at about 5.3 ns, over `N³` rather than the closed box.
+AMDGPU.jl 2.11 bounds a KernelAbstractions kernel built for a fixed workgroup;
+after the move to KernelAbstractions 0.10 the infrastructure job of 2026-12-16
+(OLCF 6188839, 6188841; `jobs/frontier-infra*.toml`) measured the shapes, and
+TreeAMR 0.4.1's `map_blocks!(…; workgroupsize)`, which handed the size to the
+launch, at 57 ns — worse than unbounded. On 2026-12-18 Erik decided both halves:
+TreeAMR builds the kernel for the size it is given, and this package launches the
+right-hand side with `(64, 1, 1, 1)` on an AMD GPU (`CODE.md`, "The right-hand
+side on an MI250X").
 
 ## Binary black holes
 

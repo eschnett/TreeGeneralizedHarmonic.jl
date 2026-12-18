@@ -723,7 +723,8 @@ function ball_rhs!(du, p, t, at)
     # physical `BallCorners`.
     rest = args[6:end]
     map_blocks!(gh_ball_rhs_kernel!, p.U, args[1], args[2], args[3], g.corigins,
-                g.cspacings, g.corigins, g.cspacings, g.patches, g.layout, rest...)
+                g.cspacings, g.corigins, g.cspacings, g.patches, g.layout, rest...;
+                workgroupsize=p.workgroupsize)
     return nothing
 end
 

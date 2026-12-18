@@ -88,7 +88,8 @@ for name in SOURCES, W in widths
     best = Inf
     for _ in 1:REPS
         t0 = time_ns()
-        map_blocks!(TGH.gh_rhs_kernel!, p.U, args...)
+        # as `rhs!` launches it, with the problem's workgroup
+        map_blocks!(TGH.gh_rhs_kernel!, p.U, args...; workgroupsize=p.workgroupsize)
         sync()
         best = min(best, (time_ns() - t0) / 1e9)
     end
