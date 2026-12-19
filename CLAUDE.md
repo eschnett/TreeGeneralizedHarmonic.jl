@@ -891,11 +891,14 @@ what is specific to a GR code. Each is in `CODE.md` with its reason.
   See `CODE.md`, "Time integration".
 - **A script's verbs are `public`, not exported, and `rhs!` reads what
   `prepare!` left.** `prepare!`, `rhs!`, `stage_limit!`, `step_limit!`,
-  `initial_state!` and `evolved_sets` share TreeGRRMHD's names: qualify
-  them. Anything that scatters between `prepare!` and `rhs!` (`max_speed`, a
-  monitor, `gh_dt`, `initial_state!`) makes `rhs!` evaluate another state,
-  and nothing checks. A segment must be a contiguous view, since the CPU
-  lanes store through a pointer. See `CODE.md`, "The verbs (GH-4)".
+  `initial_state!`, `evolved_sets`, `flags`, `regrid_pairs` and `rebuild`
+  share TreeGRRMHD's names: qualify them. Anything that scatters between
+  `prepare!` and `rhs!` (`max_speed`, a monitor, `flags`, `constraint_norms`,
+  `gh_dt`, `initial_state!`) makes `rhs!` evaluate another state, and
+  nothing checks. A segment must be a contiguous view, since the CPU lanes
+  store through a pointer. `evolve!`'s regrid is GH-7's verbs: a change to
+  it is a change to them. See `CODE.md`, "The verbs (GH-4)" and "The regrid
+  and the constraints of a segment (GH-7)".
 - **The RHS never mutates `u`, and the state has exactly three writers**. Both limiters
   are **integrator keywords**, passed by `gh_integrator` (`src/stepping.jl`)
   and nowhere else. **Under IMEXRungeKutta the two are
@@ -1231,7 +1234,9 @@ what is specific to a GR code. Each is in `CODE.md` with its reason.
   with `ε_KO = 0` is not a bug in the stencils (`CODE.md`, "Lineage: what is inherited and what changes").
 - **The interface-order rule.** This system takes second derivatives,
   so prolongation order `p = q + 2` (order 6 at `q = 4`), or the global
-  rate drops by one. Never give `ops` a default that hides it; TreeAMR
+  rate drops by one. Never give `ops` a default that hides it — the one
+  default there is, `GHProblem(forest, case)`'s, is `gh_operators(q)`, the
+  rule itself; TreeAMR
   refuses `G` below `p/2 − 1` and this package's `G = q/2 + 1` clears it (`CODE.md`, "The interface-order rule, and what it costs a second-order system").
 - **Don't name a keyword `maxlevel`.** It shadows TreeAMR's exported
   `maxlevel(forest)` inside the function body. Use `maxlevel_cap`.

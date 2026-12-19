@@ -151,13 +151,18 @@ contravariant shift and `K` the NR sign. Only those four fields are read.
 holds (`CODE.md`, "Every state is unified"). `u` may be a segment of a multi-set state
 vector, and `adm` must not read this problem's field set, which this overwrites.
 
+**On the ball** (GH-11, added 2026-12-18) the adapter answers at the owned
+vertices of every block, in Cartesian components, and the gradient of step 3 is
+the right-hand side's there: along a shell's logical axes, with the chain rule of
+its patch's map, and the cube's at its physical spacing. The sphere's points hold
+the hook's `h` after the fill of step 2, as every state on the ball does there,
+and their `Π` is solved as everywhere else.
+
 **Refused:** a problem with an interior, whose core rule evaluates the case's
-background inside the core, where sampled data have nothing; and the cube and the
-shells, whose logical coordinates need the chart's derivatives. Public, not
+background inside the core, where sampled data have nothing. Public, not
 exported.
 """
 function initial_state!(u, p::GHProblem{T}, adm, t) where {T}
-    refuse_on_ball(p, "initial_state! from 3+1 data")
     p.interior === nothing || throw(ArgumentError(
         "initial_state! from 3+1 data refuses a problem with an interior: the core " *
         "rule writes the case's analytic background inside the core, where sampled " *
@@ -172,8 +177,15 @@ function initial_state!(u, p::GHProblem{T}, adm, t) where {T}
     else
         fill_ghosts!(p.U, p.schedule)
     end
-    map_blocks!(slice_momentum_kernel!, p.U, p.U.work, at, gauge_work(p.Hsrc, tt),
-                p.origins, p.spacings, tt, p.valG, p.valq, p.valH)
+    g = p.ball
+    if g === nothing
+        map_blocks!(slice_momentum_kernel!, p.U, p.U.work, at, gauge_work(p.Hsrc, tt),
+                    p.origins, p.spacings, tt, p.valG, p.valq, p.valH)
+    else
+        map_blocks!(slice_momentum_ball_kernel!, p.U, p.U.work, at,
+                    gauge_work(p.Hsrc, tt), p.origins, g.corigins, g.cspacings,
+                    g.patches, g.layout, tt, p.valG, p.valq, p.valH)
+    end
     gather!(u, p.U)
     unify_state!(u, p)
     stage_limit!(u, p, tt)
@@ -235,6 +247,56 @@ end
     end
 end
 
+# GH-9's third step on the ball (GH-11, added 2026-12-18): a cube block's gradient
+# is the brick's at the cube's physical spacing, a shell block's along its logical
+# axes with the chain rule of its patch's map, spelled as the shells' right-hand
+# side spells it (`gh_shell_head`), so that the solve is exact for the monitor's
+# discrete `C_a` on every patch. The position is physical on every patch
+# (`BallCorners`), for the gauge source.
+@kernel function slice_momentum_ball_kernel!(work, at, Hwork, @Const(origins),
+                                             @Const(corigins), @Const(cspacings),
+                                             @Const(patches), layout, t, ::Val{G},
+                                             ::Val{q}, ::Val{HASH}) where {G,q,HASH}
+    I = @index(Global, NTuple)
+    b = I[4]
+    inner = (I[1], I[2], I[3])
+    T = eltype(work)
+    inv_h = inv(cspacings[b])
+    w1 = derivative_weights(T, Val(q), Val(1))
+    st, sv, sb = work_strides(work)
+    var = 1 + (b - 1) * sb +
+          (I[1] + G[1] - 1) * st[1] + (I[2] + G[2] - 1) * st[2] +
+          (I[3] + G[3] - 1) * st[3]
+    hv = SVector{NC,T}(ntuple(v -> (@inbounds work[var + (v - 1) * sv]), Val(NC)))
+    Dh = ntuple(Val(3)) do d
+        inv_h * SVector{NC,T}(ntuple(Val(NC)) do v
+            axis_stencil(w1, work, var + (v - 1) * sv, st[d])
+        end)
+    end
+    pch = Int(patches[b])
+    ∂h = pch == 1 ? Dh :
+         _slice_chain_rule(Dh, _inv3(TreeAMR.chart_jacobian(layout,
+                                                            point_position(corigins,
+                                                                           cspacings,
+                                                                           b, I),
+                                                            pch)))
+    K = SMatrix{3,3,T}(at(inner, b).K)
+    x = point_position(origins, cspacings, b, I)
+    Hl, _ = gauge_source(T, Hwork, inner, b, Val(HASH), x, t, hv,
+                         zero(SVector{NC,T}), ∂h)
+    Π = slice_momentum(hv, ∂h, K, SVector{4,T}(Hl))
+    ntuple(Val(NC)) do v
+        work[var + (NC + v - 1) * sv] = Π[v]
+        nothing
+    end
+end
+
+# `∂_i h = (∂ξ^a/∂x^i) D_a h`, as `gh_shell_head` forms it.
+@inline _slice_chain_rule(Dh, jinv) =
+    (_scale(jinv[1][1], Dh[1]) + _scale(jinv[2][1], Dh[2]) + _scale(jinv[3][1], Dh[3]),
+     _scale(jinv[1][2], Dh[1]) + _scale(jinv[2][2], Dh[2]) + _scale(jinv[3][2], Dh[3]),
+     _scale(jinv[1][3], Dh[1]) + _scale(jinv[2][3], Dh[2]) + _scale(jinv[3][3], Dh[3]))
+
 """
     evolved_sets(p::GHProblem) -> Tuple
 
@@ -244,6 +306,93 @@ state vector (TreeAMR's `statevector(sets)`, AMR-1). GH-4, added 2026-11-09.
 Public, not exported.
 """
 evolved_sets(p::GHProblem) = (p.U,)
+
+# --- the regrid and the constraints of a segment (GH-7) ---------------------------
+
+"""
+    flags(p::GHProblem, u, t; buffer = 0, travel = 0) -> Vector
+
+The refinement flags of the state `u` at `t`, one per local block, for TreeAMR's
+`regrid!`: [`gh_indicator!`](@ref)'s `flags` (GH-7 of the coupling contract with
+TreeGRRMHD; `CODE.md`, "The regrid and the constraints of a segment (GH-7)").
+`u` may be a segment of a multi-set state vector. Like every monitor it scatters
+`u` and fills the ghosts, so it invalidates a preceding [`prepare!`](@ref).
+`buffer` and `travel` are `gh_indicator!`'s. A script that also wants the
+indicator's `τ_max` or centroid calls `gh_indicator!` itself, as `evolve!` does.
+Public, not exported.
+"""
+flags(p::GHProblem{T}, u, t; buffer::Integer=0, travel=zero(T)) where {T} =
+    gh_indicator!(p, u, t; buffer=buffer, travel=travel).flags
+
+"""
+    regrid_pairs(p::GHProblem, t; case = p.case) -> Tuple
+
+What TreeAMR's `regrid!` over several field sets takes for this problem, to be
+concatenated with the other package's pairs into one call (GH-7): the state's
+set with its schedule and the outer hook at `t`, `(p.U => (p.schedule, hook),)`,
+or `(p.U => p.schedule,)` where the case has no outer face. The hook is the one
+the right-hand side fills with ([`gh_boundary`](@ref)): a brick's Dirichlet
+faces, the ball's sphere. `case` replaces the problem's for the hook, which is
+how `evolve!` regrids a pair whose chunk carries its tracks' case.
+
+The problem's other sets — the monitors' `diag`, a sampled gauge source — are not
+moved: [`rebuild`](@ref) makes them anew on the new mesh, and resizing them
+through the transfer would be work thrown away. Public, not exported.
+"""
+function regrid_pairs(p::GHProblem, t; case=p.case)
+    hook = _gh_boundary(p.ball, case, t)
+    return hook === nothing ? (p.U => p.schedule,) : (p.U => (p.schedule, hook),)
+end
+
+"""
+    rebuild(p::GHProblem, t; case = p.case, interior = p.interior, target, fits,
+            t_target = p.t_target) -> GHProblem
+
+The problem on the mesh TreeAMR's `regrid!` just made (GH-7): a new schedule with
+`p`'s operators (and on the ball its atlas), the gauge source resampled at `t`,
+the monitors' set and the per-block metadata made anew, and every other setting
+of `p` carried over — the accounting, the target's rate, the trailing ramp, the
+exact target, the SIMD width, the layout and the sphere's `frozen`. A `:fitted`
+problem's target cache is made anew on the new mesh, empty: its fits are kept,
+and it is filled at the next refill (`refill_target`).
+
+It does not form a state: `statevector`, the gather, the fill that unifies the
+transferred copies ([`settle!`](@ref)) and [`stage_limit!`](@ref) are the
+script's, over the whole state vector, as `evolve!` does them. The keywords
+replace what is carried, for a caller whose geometry, case or target moved with
+the mesh (`evolve!`'s tracked geometry). Public, not exported.
+"""
+function rebuild(p::GHProblem{T,G,q,HASH,DISS,INT,W}, t; case=p.case,
+                 interior=p.interior,
+                 target=p.target === nothing ? nothing : target_cache(p.U),
+                 fits=p.fits, t_target=p.t_target) where {T,G,q,HASH,DISS,INT,W}
+    layout = ball_layout(p.ball)
+    schedule = GhostSchedule(p.U, p.schedule.operators; atlas=layout)
+    return GHProblem(p.U, schedule, case; q=q, t=T(t), interior=interior,
+                     accounting=p.accounting, target=target, fits=fits,
+                     t_target=T(t_target), target_rate=p.target_rate, trail=p.trail,
+                     target_exact=p.target_exact, simd_width=W, layout=layout,
+                     frozen=p.ball === nothing ? false : p.ball.frozen)
+end
+
+"""
+    constraint_norms(p::GHProblem, u, t; matter = nothing,
+                     mask = interior_mask(p.interior, t)) -> NamedTuple
+
+The constraints of the state `u` at `t`, as [`constraint_norms`](@ref)`(p)` reads
+them — `gauge_l2`, `gauge_linf`, `ham_l2`, `ham_linf`, `mom_l2`, `mom_linf` —
+after [`gh_constraint!`](@ref) and [`adm_constraint!`](@ref) with `matter` (GH-7):
+with a matter adapter the ADM rows are `ℋ − 16πρ` and `ℳ_i − 8πS_i`. `u` may be a
+segment; like every monitor this scatters it and invalidates a preceding
+[`prepare!`](@ref). On the ball the norms weigh a point by its physical volume
+and take a glued point once. Public; `constraint_norms` is exported.
+"""
+function constraint_norms(p::GHProblem{T}, u, t; matter=nothing,
+                          mask=interior_mask(p.interior, T(t))) where {T}
+    gh_constraint!(p, u, t; mask=mask)
+    adm_constraint!(p, u, t; mask=mask, matter=matter)
+    return constraint_norms(p)
+end
 
 """
     ProblemRef(p)

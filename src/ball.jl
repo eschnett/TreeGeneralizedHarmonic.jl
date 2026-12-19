@@ -393,13 +393,7 @@ device, as for a brick's [`GHProblem`](@ref) (`CODE.md`, "Running distributed").
 function ball_problem(::Type{T}, case::GHCase{T}, layout; N, q, frozen::Bool=false,
                       simd_width=nothing, comm=nothing, backend=CPU()) where {T}
     forest = TreeMultiPatch.layout_forest(T, layout; N=N, comm=comm)
-    U = FieldSet{T}(forest, 2NC; G=q ÷ 2 + 1, centering=vertexcentered(3),
-                    glue=:interpolate, parity=state_parity(forest),
-                    rotation=state_rotation(forest), halfturn=state_halfturn(forest),
-                    backend=backend)
-    ops = Operators(prolongation=q + 2, restriction=q + 2, glue=q + 2)
-    schedule = GhostSchedule(U, ops; atlas=layout)
-    return GHProblem(U, schedule, case; q=q, layout=layout, frozen=frozen,
+    return GHProblem(forest, case; q=q, layout=layout, backend=backend, frozen=frozen,
                      simd_width=simd_width)
 end
 
@@ -1208,30 +1202,23 @@ end
     glue_kept(U::FieldSet, schedule) -> Vector{Bool}
 
 Which of this rank's blocks TreeAMR's `regrid!` keeps at their level on a forest
-of patches whose set is interpolated across the glues, exactly as it decides it
-(added 2026-12-01): every block on a glued face — every shell block, and every
-cube block touching the cube's faces — and every block the schedule's glue
-stencils read, their sources and the neighbors that fill the ghosts those read
-(TreeAMR's `glue_read_leaves`). How deep the second reaches depends on `N` and
-the shells' spacing: on the ball `(1, 3, 4)` of roots `(6, 1, 1)` it is the
-cube's second ring of blocks at `N = 8` and none of it at `N = 16`, so a fixed
-ring ([`glue_frozen`](@ref)) is wrong both ways. `regrid!` drops the flags of
-these blocks silently, so a mark that asks for them is lost.
-"""
-function glue_kept(U::FieldSet, schedule)
-    forest = U.forest
-    read = Set(TreeAMR.glue_read_leaves(forest, (U => schedule,)))
-    range = blockrange(forest)
-    return [let k = forest.leaves[range[b]]
-                patch(forest, k) != 1 || _touches_cube_face(forest, k) ||
-                    range[b] in read
-            end for b in 1:nblocks(U)]
-end
+of patches whose set is interpolated across the glues: TreeAMR's own answer,
+`kept_blocks(forest, (U => schedule,))` (TreeAMR 0.3.12; amended 2026-12-18,
+GH-11) — every block on a kinked glued face, and every block the glue's stencils
+read, their sources and the neighbors that fill the ghosts those read. How deep
+the second reaches depends on `N` and the shells' spacing: on the ball `(1, 3, 4)`
+of roots `(6, 1, 1)` it is the cube's second ring of blocks at `N = 8` and none of
+it at `N = 16`, so a fixed ring ([`glue_frozen`](@ref)) is wrong both ways.
+`regrid!` drops the flags of these blocks silently, so a mark that asks for them
+is lost.
 
-function _touches_cube_face(forest, k)
-    ext = block_extent(Float64, forest, k)
-    return any(d -> ext[d][1] ≤ 0 || ext[d][2] ≥ forest.roots[d], 1:3)
-end
+A mirror plane and a turned face of a reduced ball keep nothing, so a refinement
+may cross them. Until 2026-12-18 this function asked its own face test, which
+kept every cube block touching the forest's root boundary — on a reduced ball the
+mirror planes too, the plane `z = 0` of a bitant among them, where its holes are
+(`HISTORY.md`, "Building GH-11").
+"""
+glue_kept(U::FieldSet, schedule) = TreeAMR.kept_blocks(U.forest, (U => schedule,))
 
 # The flags of `refine_flags` with every kept leaf of a forest of patches kept,
 # bare; a brick's flags as they are. `flags` is this rank's, one per local block,

@@ -67,6 +67,9 @@ and the composition, the tracks of several holes — was taken onto step H4's
 branch on 2026-11-14 without the controlled source line (`HISTORY.md`, "Steps
 B1–B3's code taken for step H4 (2026-11-14)"), and reaches `main` with H4.
 
+**Step GH-11 is proposed** (2026-12-18): TreeGRRMHD's request for the
+coupling's verbs on the cube and the shells, with GH-7's on the brick first.
+
 The steps map onto the milestones G0–G6 ("Milestones" below), split so that every
 step ends in a green test suite and a `CODE.md` update, and so that each
 is a brief a single agent with a fresh context can carry. The order is
@@ -129,6 +132,8 @@ the dependency order.
 - [Step S2 — Two holes far apart](#step-s2--two-holes-far-apart)
 - [Step H4 — Two holes with no source](#step-h4--two-holes-with-no-source)
 - [Step H5 — The orbit in harmonic gauge](#step-h5--the-orbit-in-harmonic-gauge)
+- [Step GH-11 — The coupling on a ball](#step-gh-11--the-coupling-on-a-ball)
+  - [Sharp edges for step GH-11](#sharp-edges-for-step-gh-11)
 
 ## Milestones
 
@@ -1606,3 +1611,163 @@ Still to come: the common horizon and the handover on the ball.
 
 What follows — the roll-on at `d_g`, the plunge, the handover and the
 waveform — is B7's and B9's on this route.
+
+## Step GH-11 — The coupling on a ball
+
+Proposed 2026-12-18. TreeGRRMHD's request GH-11, "The coupling on a ball" (its
+`CODE.md`, "Upstream requests", as rewritten on 2026-12-18 against this
+package's `main` at 6816fc3 and TreeAMR 0.4.1; until that lands on its `main`,
+on its branch `eschnett-claude/gh-11-treeamr-wording-37a8da`), asks for what its
+coupled script calls on the cube and the shells in place of `evolve!`, so that a
+star with its matter runs on the ball (its rung P6, "Every patch: the ladder").
+The design is this package's `CODE.md`, "The coupling contract with TreeGRRMHD"
+(GH-1, GH-3, GH-4, GH-9) and "The cube and the shells". It depends on no other
+open step. GH-7, which TreeGRRMHD marks "wanted" and works around on a brick
+(its `coupled/gh7.jl`), is built first, since GH-11 asks for GH-7's verbs on
+the ball.
+
+**What the request marks built, and the step leaves alone:** the matter
+adapter in the shells' kernel (`gh_shell_head`, never tested with matter), the
+step's spacing (`dt_spacing`, exported, which the contract now names), every
+gauge source on the ball, `adm_constraint!(…; matter)` with the `√g`-weighted
+norms, and `evolve!`'s regrid and checkpoints with the atlas. A coupled
+script's checkpoint is its own, as on a brick.
+
+**What it asks for, and is missing:**
+
+- `GHProblem(forest, case; q, layout)` on the script's forest (today
+  `ball_problem` makes its own forest, and a brick's set is made inside
+  `evolve!`);
+- `ADMMetric` in the shells, whose `K` today is differentiated along the
+  logical axes with the logical spacing and no chain rule — wrong, and not
+  refused;
+- GH-7's verbs, `flags`, `regrid_pairs`, `rebuild` and `constraint_norms(p, u,
+  t; matter)`, on the brick and on the ball;
+- GH-9's `initial_state!(u, p, adm, t)` on the ball (`refuse_on_ball` today).
+
+### Sharp edges for step GH-11
+
+- **Both adapters are device code** on every backend, the CPU included
+  (TreeAMR 0.4; `CLAUDE.md`, "The CPU is a device"). The bound `ADMMetric`'s
+  shell branch runs inside TreeGRRMHD's kernels under PoCL: `isbits`, no
+  captured `Type` or array, no allocation, the layout's `chart_jacobian` as the
+  right-hand side's shells already call it. A `@boundscheck` stays integers
+  only, as `_owned_out_of_range` is.
+- **The cube's adapter is the brick's to rounding, not bit for bit.** The
+  request claims it "to rounding (two kernels' arithmetic)": on a device two
+  call sites of one function need not round alike (`CLAUDE.md`, "Two spellings
+  of one expression are not bit-identical"). The brick's own adapter keeps its
+  bits (`admvars_tests.jl`).
+- **The kept blocks are TreeAMR's.** `regrid!` keeps what TreeAMR 0.3.12's
+  `kept_blocks(forest, pairs)` says, over **every** set of the regrid, the
+  matter's included. `glue_kept` reimplements it from `glue_read_leaves` with a
+  face test of its own (`_touches_cube_face`), which on a reduced ball also
+  keeps the cube's blocks on a mirror plane, where `kept_blocks` keeps nothing.
+  `flags` is TreeGH's alone and answers for TreeGH's set; the union is
+  `regrid!`'s, which drops what it keeps whatever the flags say.
+- **The test's matter samples at logical positions on a ball.**
+  `test/helpers/plummer_star.jl`'s `SampledMatter` reads `coordinates(fs, b,
+  …)`, which a forest of patches gives in logical coordinates; on the ball it
+  takes the layout and samples at the physical positions (`chart_map`, or the
+  problem's `state_positions`).
+- **GH-9's fill on the ball is the sphere's.** The sampled data must agree with
+  the case's background at the sphere, or be blended into it short of the
+  sphere (`BlendedMetric`, `CODE.md`, "Solved data for the pair"); the star at
+  the cube's centre has the case's metric everywhere, so the acceptance does
+  not meet this.
+
+**Changes**, in this order; each piece ends with the suite green:
+
+1. *(Done 2026-12-18:* `CODE.md`, "The regrid and the constraints of a
+   segment (GH-7)"; `HISTORY.md`, "Building GH-7 (2026-12-18)".*)*
+   **GH-7 on the brick.** `flags(p, u, t; buffer = 0, travel = 0)`,
+   `regrid_pairs(p, t)`, `rebuild(p, t)` and `constraint_norms(p, u, t; matter
+   = nothing, mask)`, `public`, with the semantics of TreeGRRMHD's GH-7. The
+   pieces are `evolve!`'s own (`driver.jl`'s `regrid_forest` and `rebuild`):
+   `regrid_pairs` returns the state's pair with the problem's outer hook at
+   `t` (`evolve!`'s local `outer_hook`, made a function of the problem) and
+   every other set of `p` that lives on the forest `=> nothing` (`diag`, a
+   sampled `Hsrc`); `rebuild` is `rebuild(stop)` without `statevector`,
+   `settle!` and `stage_limit!`, which the script runs on the whole state
+   vector. `evolve!`'s regrid is then rewritten through them, so that there is
+   one code path.
+2. *(Done 2026-12-18:* `CODE.md`, "The problem on a given forest (GH-11)";
+   `HISTORY.md`, "Building GH-11".*)*
+   **`GHProblem(forest, case; q, layout = nothing, …)`** builds its vertex set
+   and schedule on the given forest — on a ball interpolated across the glues,
+   with the layout as the schedule's atlas, the glue at order `q + 2` and the
+   sphere's hook — as `ball_problem` does on a forest of its own and `evolve!`
+   on a brick. `ball_problem` and `evolve!` call it.
+3. *(Done 2026-12-18:* `CODE.md`, "The vertex metric on the ball (GH-11)";
+   `HISTORY.md`, "Building GH-11".*)*
+   **`ADMMetric` on the ball.** First a refusal by name of a ball problem's
+   adapter, so that nothing reads a wrong `K` while the rest is built. Then the
+   bound adapter carries the ball's `patches`, `layout` and logical corners: a
+   cube block answers as today, a shell block takes the logical first
+   derivatives with the same stencil and `∂_i h = K^a_i D_a h`
+   (`shell_geometry`'s `K`; no Hessian, since `K_ij` needs first derivatives
+   only) into the same `_extrinsic_curvature`. A brick's adapter stays its type
+   and its bits.
+4. *(Done 2026-12-18:* `CODE.md`, "The regrid and the constraints of a segment
+   (GH-7)"; `HISTORY.md`, "Building GH-11".*)*
+   **GH-7 on the ball.** `regrid_pairs` carries the sphere's hook
+   (`ball_dirichlet(p.ball, case, t)`, which carries `frozen`), `rebuild`
+   passes `p.ball.layout` to the new schedule and problem, and `flags` keeps
+   what TreeAMR's `kept_blocks` keeps: `glue_kept` becomes a call of
+   `kept_blocks(forest, (U => schedule,))`. That changes `evolve!`'s marks on
+   a reduced ball, where the two differ (above): measure on
+   `symmetric_ball_tests.jl` and say so, or keep the mirror planes' blocks by
+   name if a refinement there turns out to need it.
+5. *(Done 2026-12-18:* `CODE.md`, "The initial state from 3+1 data (GH-9)";
+   `HISTORY.md`, "Building GH-11".*)*
+   **GH-9 on the ball.** Lift the refusal. `slice_momentum_kernel!` gets a
+   shell branch with piece 3's chain rule, and `x` from the problem's physical
+   positions (`BallCorners`); the fill between the two kernels is the one
+   `prepare!` runs on the ball. The refusal of an interior stays.
+6. **Documents.** `CODE.md`'s "The coupling contract with TreeGRRMHD" gains a
+   section for GH-7 and one for GH-11; "The verbs (GH-4)" loses its "not
+   built" list; "The cube and the shells" says what the coupling has there.
+   `HISTORY.md` records the step.
+
+**Accept** (GH-11's upstream acceptance, and GH-7's and GH-9's):
+
+- **GH-7, brick:** `evolve!` rewritten through the verbs is bit-identical to
+  today's on a refined hole fixture — state, mesh, record — and on a segment of
+  a two-set state vector each verb is the standalone call
+  (`test/verbs_tests.jl`).
+- **The adapter on the ball**, with an analytic metric: at the cube's interior
+  vertices `ADMMetric` is the brick's adapter on `[−Lc, Lc]³` at the same
+  leaves to rounding, and `K` against the analytic `K` converges at order `q`
+  on the cube's glued faces and on every patch. The copies of a glued vertex
+  agree in `α`, `β`, `γ` exactly and in `K` to truncation. The adapter is
+  called from a kernel, on the CPU's PoCL device.
+- *(Done 2026-12-18:* `CODE.md`, "The matter on the ball (GH-11)"; `ℋ` beside
+  the straddling star bounded by `q − 1`, pre-asymptotic.*)* **A static star on
+  the ball** (`test/helpers/plummer_star.jl`, its matter sampled at physical
+  positions) at the cube's centre: `du` and `ℋ − 16πρ`,
+  `ℳ_i − 8πS_i` vanish at order `q` on every patch; again with the star
+  displaced so that it straddles the cube's face and the inner shells.
+- **GH-7 on the ball:** a regrid through the verbs is `evolve!`'s on the ball
+  bit for bit (the refined Teukolsky wave of `test/ball_regrid_runs.jl`, cut
+  down), `flags` keeps exactly `kept_blocks`, and `constraint_norms(p, u, t;
+  matter)` is `adm_constraint!` and `constraint_norms(p)` in sequence.
+- **GH-9 on the ball:** `initial_state!` from `ADMMetric` of an exact state
+  gives `h` to roundoff and `Π` converging at order `q` on every patch, and
+  `C_a = 0` to roundoff at `t = 0`, as on the brick
+  (`test/initial_state_tests.jl`'s claims, on the ball).
+- The quick tier locally and the gate.
+
+**Price before adding rows.** `ball_tests.jl` is 110 s in the quick tier and
+550 s in the gate already, most of it compilation; the matter is a new
+specialisation (`HASMATTER`) of the ball's right-hand side and of its ADM
+monitor (18 s to compile, 4 s a further specialisation). Put the cheapest
+instance of each claim in the quick tier — one ball, `N = 8`, `q = 4`, the
+cube adapter against the brick's and the centred star — and the convergence
+rows and the displaced star in the gate.
+
+**Not changed:** the brick's kernels, adapters and runs, bit for bit (the
+`verbs_tests.jl` and `admvars_tests.jl` hashes); `evolve!`'s runs on the full
+ball, bit for bit; no interior on the ball's shells.
+
+**Downstream:** TreeGRRMHD's rung P6, the coupled star on a ball against the
+brick, and its `coupled/gh7.jl` workaround removed.

@@ -1120,11 +1120,7 @@ function GHProblem(U::FieldSet{T,3}, schedule, case::GHCase{T}; q::Integer,
     # and a fold with `primaries = true` takes a glued point once, at the lowest
     # patch's copy (TreeAMR 0.3, "Closed blocks across a kinked glue").
     # Over the whole forest, so that every rank refuses alike.
-    patched = any(k -> patch(U.forest, k) != 1, U.forest.leaves)
-    patched && layout === nothing && throw(ArgumentError(
-        "this field set's forest has patches, whose positions only the atlas " *
-        "knows: pass `layout`, the TreeMultiPatch layout the forest was built " *
-        "from (CODE.md, \"The cube and the shells\")."))
+    check_layout_given(U.forest, layout)
     if layout !== nothing
         U.glue === :interpolate || throw(ArgumentError(
             "on a forest of patches the state is filled across a glue by " *
@@ -1185,6 +1181,78 @@ function GHProblem(U::FieldSet{T,3}, schedule, case::GHCase{T}; q::Integer,
         accounting, target, fits, T(t_target), target_rate, T(trail),
         target_exact, hasdirichlet, Val(U.G),
         Val(Int(q)), Val(HASH), Val(DISS), Val(INT), Val(W), ball)
+end
+
+# A forest of patches needs its atlas: the positions are logical without it.
+# Over the whole forest, so that every rank refuses alike.
+function check_layout_given(forest, layout)
+    patched = any(k -> patch(forest, k) != 1, forest.leaves)
+    patched && layout === nothing && throw(ArgumentError(
+        "this field set's forest has patches, whose positions only the atlas " *
+        "knows: pass `layout`, the TreeMultiPatch layout the forest was built " *
+        "from (CODE.md, \"The cube and the shells\")."))
+    return nothing
+end
+
+"""
+    gh_fields(T, forest; q, layout = nothing, backend = CPU()) -> FieldSet
+
+The state's field set on `forest`: `h` and `Π`, twenty variables at the vertices,
+`G = q/2 + 1` ghost layers, the state's parities, quarter turns and half turns
+on a forest with mirrors or turns ([`state_parity`](@ref),
+[`state_rotation`](@ref), [`state_halfturn`](@ref)), and on a forest of patches
+(`layout` given) filled across its glues by interpolation, which a finite
+difference beside a kinked glue needs (`CODE.md`, "The cube and the shells").
+The one place the state's set is made: [`GHProblem`](@ref)`(forest, case)`,
+[`ball_problem`](@ref) and `evolve!` call it.
+"""
+function gh_fields(::Type{T}, forest; q::Integer, layout=nothing,
+                   backend=CPU()) where {T}
+    return FieldSet{T}(forest, 2NC; G=q ÷ 2 + 1, centering=vertexcentered(3),
+                       parity=state_parity(forest), rotation=state_rotation(forest),
+                       halfturn=state_halfturn(forest), backend=backend,
+                       glue=layout === nothing ? :copy : :interpolate)
+end
+
+"""
+    gh_operators(q; layout = nothing) -> Operators
+
+The transfer operators the interface-order rule asks of a second-order system at
+order `q`: prolongation and restriction at `q + 2`, and on a forest of patches the
+interpolation across a glue at `q + 2` too, exact to degree `q + 1` as a second
+derivative of order `q` needs (`CODE.md`, "The interface-order rule, and what it
+costs a second-order system"; "The cube and the shells"). The default of
+[`GHProblem`](@ref)`(forest, case)`'s `ops`: the rule itself, not a value that
+hides it.
+"""
+gh_operators(q::Integer; layout=nothing) =
+    layout === nothing ? Operators(prolongation=q + 2, restriction=q + 2) :
+    Operators(prolongation=q + 2, restriction=q + 2, glue=q + 2)
+
+"""
+    GHProblem(forest, case; q, layout = nothing, ops = gh_operators(q; layout),
+              backend = CPU(), kwargs...) -> GHProblem
+
+The problem of `case` on a forest the caller built and owns, with its state's
+field set and its schedule made here ([`gh_fields`](@ref); the schedule with
+`ops` and, on a forest of patches, `layout` as its atlas): what a script that
+owns the loop calls on the forest it shares with another package's sets
+(GH-11 of the coupling contract with TreeGRRMHD; `CODE.md`, "The problem on a
+given forest (GH-11)"). `layout` is the TreeMultiPatch layout the forest was
+built from (`layout_forest`), or `nothing` for a brick. Every other keyword is
+the field-set form's, [`GHProblem`](@ref)`(U, schedule, case)`. The forest is
+the caller's: a regrid of it moves the problem's set with the caller's
+([`regrid_pairs`](@ref), [`rebuild`](@ref)).
+"""
+function GHProblem(forest::Forest, case::GHCase{T}; q::Integer, layout=nothing,
+                   ops=gh_operators(q; layout=layout), backend=CPU(),
+                   kwargs...) where {T}
+    # Before the set and its schedule, whose fill a forest of patches without its
+    # atlas would refuse less clearly.
+    check_layout_given(forest, layout)
+    U = gh_fields(T, forest; q=q, layout=layout, backend=backend)
+    return GHProblem(U, GhostSchedule(U, ops; atlas=layout), case; q=q, layout=layout,
+                     kwargs...)
 end
 
 """

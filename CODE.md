@@ -75,6 +75,10 @@ research project; the inherited documents live in `notes/`.
   - [What this package provides (GH-1)](#what-this-package-provides-gh-1)
   - [What this package takes (GH-3)](#what-this-package-takes-gh-3)
   - [The verbs (GH-4)](#the-verbs-gh-4)
+  - [The regrid and the constraints of a segment (GH-7)](#the-regrid-and-the-constraints-of-a-segment-gh-7)
+  - [The problem on a given forest (GH-11)](#the-problem-on-a-given-forest-gh-11)
+  - [The vertex metric on the ball (GH-11)](#the-vertex-metric-on-the-ball-gh-11)
+  - [The matter on the ball (GH-11)](#the-matter-on-the-ball-gh-11)
   - [The initial state from 3+1 data (GH-9)](#the-initial-state-from-31-data-gh-9)
   - [Why 3+1 variables at the vertices](#why-31-variables-at-the-vertices)
 - [Public access to the vertex metric](#public-access-to-the-vertex-metric)
@@ -4260,13 +4264,11 @@ package's verbs of the same names ([history](HISTORY.md#building-gh-4-2026-11-09
   own.
 - **What the script does not get here.** TreeGRRMHD's step-11 sketch also
   names the following, which are not built:
-  - a `GHProblem(forest, case; q)` that builds its own field set and
-    schedule;
-  - a `GHCase` from a bare metric;
-  - `constraint_norms(p, u, t)`;
-  - the regrid branch's `flags`, `regrid_pairs` and `rebuild`.
+  - a `GHCase` from a bare metric.
 
-  These wait for step 11 to need them (**open**).
+  It waits for step 11 to need it (**open**). The regrid branch's verbs and the
+  constraints of a segment are GH-7's, [below](#the-regrid-and-the-constraints-of-a-segment-gh-7),
+  and the problem on the script's own forest is GH-11's, [below](#the-problem-on-a-given-forest-gh-11).
 - **`initial_state!(u, p, adm, t)`**, the same verb with a metric adapter, starts
   from 3+1 data sampled at the owned vertices: [The initial state from 3+1
   data (GH-9)](#the-initial-state-from-31-data-gh-9).
@@ -4309,6 +4311,192 @@ claims, quick tier):
 - **The full suite on Symmetry** (job 594412, EPYC 7543, four threads)
   passes 5744 of 5744 in 27m48, with this file in 12 s.
 
+### The regrid and the constraints of a segment (GH-7)
+
+```julia
+fl = GH.flags(gh, ug, t; buffer, travel)     # the indicator's flags, on a segment
+regrid!(forest, (GH.regrid_pairs(gh, t)..., MHD.regrid_pairs(mhd, t)...); flags = fl)
+gh = GH.rebuild(gh, t)                       # the problem on the new mesh
+c = GH.constraint_norms(gh, ug, t; matter)   # the record's constraint rows
+```
+
+What a script that owns the loop calls to regrid this package's set beside
+another package's in one `regrid!`, and to monitor the constraints of its
+segment: TreeGRRMHD's GH-7, with its names ([history](HISTORY.md#building-gh-7-2026-12-18)).
+`evolve!`'s regrid is these verbs, so the script's regrid and the driver's are
+one code path.
+
+- **`flags(p, u, t; buffer = 0, travel = 0)`** is `gh_indicator!`'s `flags`, one
+  per local block. Like every monitor it scatters `u` and fills the ghosts, so
+  it invalidates a preceding `prepare!`; it also leaves the working array
+  holding `u`, which is what `regrid!` moves. A script that wants the
+  indicator's `τ_max` or centroid calls `gh_indicator!`, as `evolve!` does for
+  its record.
+- **`regrid_pairs(p, t; case = p.case)`** is `(p.U => (p.schedule, hook),)`,
+  the hook the right-hand side fills with at `t` (`gh_boundary`: a brick's
+  Dirichlet faces, the ball's sphere), or `(p.U => p.schedule,)` where the case
+  has no outer face. TreeAMR's `fs => (schedule, hook)` replaces `boundary` for
+  that set's fill, so the hook travels with the set and the other package's
+  sets keep theirs. The problem's other sets, `diag` and a sampled `Hsrc`, are
+  not in it, though GH-7's request named them `=> nothing`: `rebuild` makes
+  them anew, and resizing them through the transfer is work thrown away, as
+  `evolve!` has always skipped it. `case` replaces the problem's for the hook,
+  which is how `evolve!` regrids a pair whose chunk carries its tracks' case.
+- **`rebuild(p, t)`** is the problem on the new mesh: a schedule with `p`'s
+  operators and, on the ball, its atlas; the gauge source resampled at `t`; the
+  monitors' set and the per-block metadata anew; every other setting carried
+  over — the accounting, the target's rate, the trailing ramp, the exact target,
+  the SIMD width, the layout and the sphere's `frozen`. A `:fitted` problem
+  gets an empty target cache on the new mesh and keeps its fits. It forms no
+  state: `statevector`, `gather!`, the fill that unifies the transferred copies
+  (`settle!`) and `stage_limit!` are the script's, over its whole vector, as
+  in `evolve!`. Its keywords (`case`, `interior`, `target`, `fits`,
+  `t_target`) replace what is carried, for `evolve!`'s tracked geometry, which
+  is rebuilt in the new mesh's spacings.
+- **On the ball** (GH-11, 2026-12-18) the same verbs carry the atlas:
+  `regrid_pairs`' hook is the sphere's (`ball_dirichlet(p.ball, case, t)`, which
+  carries `frozen`), `rebuild` passes the layout to the new schedule and
+  problem, since TreeAMR's `regrid!` takes no atlas, and `flags` keeps what
+  TreeAMR's `kept_blocks` keeps — for this package's set; a script's single
+  `regrid!` keeps the union over every set it moves, whatever the flags say.
+  Measured (`ball_tests.jl`, gate tier): one `regrid!` over this package's
+  pairs and a cell-centered set of three variables, on the Teukolsky wave of
+  the ball `(1, 2, 4)` of roots `(8, 1, 1)`, moves both, and the state after
+  `rebuild` and `settle!` is the set regridded alone with the sphere's hook as
+  `boundary`, bit for bit; `evolve!` regridding on that ball is `main`'s before
+  GH-7 bit for bit.
+- **`constraint_norms(p, u, t; matter = nothing, mask)`** is `gh_constraint!`,
+  `adm_constraint!` with the matter, and `constraint_norms(p)`: the gauge rows
+  and, with a matter adapter, `ℋ − 16πρ` and `ℳ_i − 8πS_i`. It scatters `u`.
+- **Public, not exported**, as GH-4's verbs; `constraint_norms` was exported
+  already, and this is a method of it.
+
+**Measured** (2026-12-18, `test/verbs_tests.jl`, one testset of 13 claims, quick
+tier, 32 s alone at one thread, most of it the ADM monitor's compilation):
+
+- **On a segment** of a two-set vector, at an offset, `flags` is the indicator
+  on a vector of its own and `constraint_norms` the two monitors and the norms,
+  bit for bit.
+- **One `regrid!` over both packages' sets** — the adaptive hole fixture's
+  mesh, a root block in a corner refined by hand, beside a cell-centered set
+  of three variables — moves both, and this package's state after `rebuild`
+  and `settle!` is the set regridded alone with the hook as `boundary` and a
+  problem built by hand, bit for bit. `rebuild` keeps the problem's type, its
+  case, interior, accounting and SIMD width, and makes the schedule and `diag`
+  anew.
+- **`evolve!` through the verbs is the `evolve!` before them**, bit for bit —
+  the state, the mesh and every record — on the adaptive hole fixture
+  regridding once (127 → 120 blocks, `checkpoint_tests.jl`'s), and on the
+  fitted harmonic head-on pair at `d = 8` with `coarsen_tol = 3/10`, which
+  regrids once from 1296 blocks to 400 with its chunk's case swapped for the
+  run's, its tracked geometry rebuilt and its fitted targets made anew (both to
+  `3/20 M`, `q = 2`, against `main` at 6816fc3 in a worktree of its own).
+
+### The problem on a given forest (GH-11)
+
+```julia
+forest = layout_forest(T, layout; N)         # or gh_forest(T, case; N, roots)
+gh = GH.GHProblem(forest, case; q, layout)   # layout = nothing on a brick
+```
+
+A script that owns the loop builds the forest itself, puts its own sets on it,
+and asks for this package's problem on the same forest, so that one `regrid!`
+moves every set ([GH-7](#the-regrid-and-the-constraints-of-a-segment-gh-7)). The
+first piece of TreeGRRMHD's GH-11 (`PLAN.md`, "Step GH-11 — The coupling on a
+ball").
+
+- **The state's set** is `gh_fields(T, forest; q, layout, backend)`: twenty
+  variables at the vertices, `G = q/2 + 1`, the state's parities and turns on a
+  forest with mirrors or turns, and on a forest of patches `glue =
+  :interpolate`. It is the one place the set is made: `ball_problem` and
+  `evolve!` call it too.
+- **The schedule** takes `ops`, by default `gh_operators(q; layout)` — the
+  [interface-order rule](#the-interface-order-rule-and-what-it-costs-a-second-order-system)
+  itself, prolongation and restriction at `q + 2` and on a forest of patches the
+  glue at `q + 2` — and `layout` as its atlas.
+- **A forest of patches without its layout is refused**, by name, before the set
+  is made: its positions are logical, and only the atlas places them.
+- Every other keyword is the field-set form's, `GHProblem(U, schedule, case)`;
+  `ball_problem(T, case, layout; N, q)` is this on `layout_forest(T, layout; N)`.
+
+**Measured** (2026-12-18): on the gauge wave the problem is the field-set
+form's — its type, its initial state and its right-hand side bit for bit
+(`verbs_tests.jl`, five claims, quick tier); on the thirteen-patch ball it has
+`ball_problem`'s type, operators and `hmin`, and a forest of patches without
+its layout is refused (`ball_tests.jl`, five claims, quick tier). Both cost
+under a second beside the testsets around them.
+
+### The vertex metric on the ball (GH-11)
+
+```julia
+at = GH.ADMMetric(GH.prepare!(gh, ug, t))(Mv)   # Mv on the ball's forest
+(; α, β, γ, K) = at(n, b)                       # every block, every patch
+```
+
+GH-1's adapter answers at the owned vertices of every block of the cube and the
+shells, in Cartesian components (`src/admvars.jl`): the second piece of
+TreeGRRMHD's GH-11 that was missing ([history](HISTORY.md#building-gh-11-from-2026-12-18)).
+
+- **On a brick nothing changed**: `ADMMetric(p)` carries `nothing` for the ball
+  and binds to the same kernel object, `BoundADMMetric`, as before.
+- **On the ball** it binds to `BoundBallADMMetric`, which branches per block on
+  its patch. A cube block calls the brick's `adm_vars` with the cube's physical
+  spacing. A shell block takes the same stencil along its logical axes and the
+  chain rule `∂_i h = (∂ξ^a/∂x^i) D_a h`, with the inverse of `chart_jacobian`
+  at the vertex's logical position, into the same `_extrinsic_curvature`: the
+  shells' right-hand side's gradient, spelled the same way. `K_ij` needs first
+  derivatives only, so the map's Hessian does not enter.
+- **The copies of a glued vertex** agree in `α`, `β` and `γ` exactly, the state
+  being unified, and in `K` to the two patches' stencils' truncation.
+- **Until 2026-12-18 a shell's `K` was wrong, and not refused**: the adapter
+  differentiated along the logical axes with the logical spacing and applied
+  no chain rule.
+
+**Measured** (2026-12-18, `ball_tests.jl`; the hole outside the ball of "The
+cube and the shells", unified, at `t = 1/3`):
+
+- **The cube's blocks are the brick's**, to rounding: `adm_vars` at the cube's
+  physical spacing, inlined at another call site. On the M3 the contract's
+  fields and `√γ` are its bits and `γu` is `8.7·10⁻¹⁹` off in near-zero
+  entries; on Symmetry's Zen nodes the two round apart (gate job 644053), so
+  the test bounds the metric by `8 ε` and `K` by `256 ε` of its scale.
+- **`K` against `ExtrinsicCurvature`** at `N = 8`, relative to its scale on each
+  patch: `2.8·10⁻⁶` in the cube and `1.3·10⁻⁴`–`1.4·10⁻³` in the shells;
+  without the chain rule, the adapter of before, `0.86`–`2.2` in every shell.
+  From `N = 8` to `16` it falls at order `3.81`–`3.93` in the shells and `5.85`
+  in the cube (gate tier).
+- **The metric** is the analytic one to `2.2·10⁻¹⁶` at every owned vertex, the
+  copies of a glued vertex hold one `α`, `β`, `γ` bit for bit and one `K` to
+  `6.0·10⁻⁶`, and a consumer's kernel reads the host's metric bit for bit and
+  its `K` to `0.6 ε` of its scale.
+
+### The matter on the ball (GH-11)
+
+The right-hand side's matter term and the ADM monitor's are on every patch: the
+shells' kernel adds `matter_source` from the adapter's `(ρ, S_i, S_ij)` at every
+copy of every point (`gh_shell_head`), in Cartesian components, and the monitor's
+ball kernel subtracts `16πρ` and `8πS_i`, as on a brick ([What this package takes
+(GH-3)](#what-this-package-takes-gh-3)). Both were built in step B5 and first ran
+with matter on 2026-12-18, GH-11's acceptance.
+
+**Measured** (2026-12-18, `test/matter_tests.jl`, gate tier; the tilted Plummer
+star, `M = 1/10`, `R = 1`, `λ = 3/10`, on the ball `(1, 5/2, 4)` of roots
+`(2, 1, 1)`, `q = 4`, the exact state with its matter sampled at the vertices'
+physical positions; each patch's largest value, `N = 8` to `16`):
+
+| star | `du` | `ℋ − 16πρ` | `ℳ_i − 8πS_i` |
+|---|---|---|---|
+| at the cube's centre | order 3.93 in the cube, 3.58–3.93 in the shells | 3.93, 3.53–3.89 | 3.88, 3.76–3.81 |
+| centred on the cube's face, at `(1, 1/3, −1/5)` | 5.0, 3.88–4.85 | 3.96, 3.42–3.91 | 3.91, 3.65–3.89 |
+
+- **Without the matter** each stays at the matter's own size at `N = 16` — `du`
+  `0.54`, `ℋ` `1.2`, `ℳ_i` `0.045` over the ball, against `3·10⁻⁵`–`6·10⁻⁴` with
+  it.
+- **`ℋ` beside the straddling star is pre-asymptotic on three inner shells**
+  (patches 5–7, the order 3.42–3.46 from `N = 8` to `16`): it rises to 3.64–3.77
+  from `N = 20` to `24`. The test bounds `ℋ`'s order by `q − 1` and the rest by
+  `q − 1/2`.
+
 ### The initial state from 3+1 data (GH-9)
 
 ```julia
@@ -4349,10 +4537,21 @@ Sampled data have neither, so the derivatives are the scheme's.
 - **`u` comes back unified.** Each block computed its own `Π` at a shared
   vertex; `unify_state!` gives the copies the value the fill would, as every
   stored state holds ([Every state is unified](#every-state-is-unified)).
+- **On the ball** (GH-11, 2026-12-18) the start runs on every patch. Step 3's
+  gradient is the right-hand side's there: a cube block's at the cube's
+  physical spacing, a shell block's along its logical axes with the chain rule
+  of its patch's map, spelled as `gh_shell_head` spells it
+  (`slice_momentum_ball_kernel!`). The sphere's points hold the hook's `h`
+  after step 2's fill, as every state on the ball does, and their `Π` is
+  solved as everywhere else; every later fill prescribes the hook's state
+  there.
+- **`C_a = 0` to roundoff away from the blocks' faces**, on the ball as on a
+  brick. On a glued face the unified copies hold the mean of the two patches'
+  solves, which each patch's monitor differentiates with its own stencil, and
+  on the sphere the fill prescribes the hook's state: both are the exact
+  state's own `C_a` there, the stencils' truncation.
 - **Refused:** a problem with an interior, whose core rule writes the case's
-  background inside the core, where sampled data have nothing; and the cube
-  and the shells (`refuse_on_ball`), whose logical coordinates need the
-  chart's derivatives.
+  background inside the core, where sampled data have nothing.
 
 **Measured** (2026-11-30, `test/initial_state_tests.jl`, three testsets and 14
 claims, quick tier, 14 s at four threads on the development machine):
@@ -4366,6 +4565,19 @@ claims, quick tier, 14 s at four threads on the development machine):
   `1.4 × 10⁻¹⁶` on Kerr-Schild `a = 0` with the sampled source and `1.2 ×
   10⁻¹⁶` with `KerrSchildSource`, against `1.4 × 10⁻⁵`, `4.8 × 10⁻⁵` and `4.8 ×
   10⁻⁵` for the analytic state.
+
+**Measured on the ball** (2026-12-18, `test/initial_state_tests.jl`, two
+testsets, quick and gate; the spinning harmonic hole boosted at `1/5` outside the
+ball `(1, 5/2, 4)` of roots `(2, 1, 1)`, its slice at `t = 1/3`):
+
+- `h` is the exact state's to `1.7·10⁻¹⁶`.
+- `Π` against the exact state at `N = 8`, relative to its scale: `3.2·10⁻⁶` in
+  the cube, `1.7·10⁻⁴`–`6·10⁻³` in the shells; from `N = 8` to `16` it falls at
+  order `5.41` in the cube and `3.71`–`3.94` in the shells.
+- `C_a` at `N = 8`: `3.7·10⁻¹⁷` away from the blocks' faces; on them
+  `3.47·10⁻⁵`, the exact state's own value there to rounding (its largest, on the
+  sphere; bit for bit on the M3, `3.5·10⁻¹⁷` apart on Zen),
+  against the exact state's `2.9·10⁻⁵` away from them.
 
 ### Why 3+1 variables at the vertices
 
@@ -8525,11 +8737,14 @@ blocks and nowhere else:
   level; the travelling margin is in the cube's physical cells. The
   initial-data cycle and the regrid fill through the atlas with the sphere's
   hook (`ball_dirichlet(layout, case, t)`).
-- **The marks keep exactly what TreeAMR's `regrid!` keeps** (`glue_kept`, from
-  the schedule): every block on a glued face — every shell block and the
-  cube's outer ring — and every block the glue's stencils read, their sources
-  and the neighbors that fill the ghosts those read (TreeAMR's
-  `glue_read_leaves`). `regrid!` drops the flags of these blocks silently, so
+- **The marks keep exactly what TreeAMR's `regrid!` keeps** (`glue_kept`, which
+  is TreeAMR's `kept_blocks` of the state's pair): every block on a kinked
+  glued face — every shell block and the cube's outer ring — and every block
+  the glue's stencils read, their sources and the neighbors that fill the
+  ghosts those read. A mirror plane or a turned face of a reduced ball keeps
+  nothing, so a refinement may cross it; until 2026-12-18 `glue_kept` asked a
+  face test of its own, which kept every cube block on a reduced ball's mirror
+  planes too ([history](HISTORY.md#building-gh-11-from-2026-12-18)). `regrid!` drops the flags of these blocks silently, so
   a mark that asks for one is lost, and the first runs, whose marks kept
   `glue_frozen`'s fixed ring of two blocks, refined nothing at all. How deep
   the guard reaches is set by the inner shells' radial spacing, not the

@@ -91,6 +91,8 @@ The briefs of the finished steps are under
   - [Building GH-3 (2026-11-09)](#building-gh-3-2026-11-09)
   - [Building GH-4 (2026-11-09)](#building-gh-4-2026-11-09)
   - [Building GH-9 (2026-11-30)](#building-gh-9-2026-11-30)
+  - [Building GH-7 (2026-12-18)](#building-gh-7-2026-12-18)
+  - [Building GH-11 (from 2026-12-18)](#building-gh-11-from-2026-12-18)
 - [Public access to the vertex metric](CODE.md#public-access-to-the-vertex-metric)
 - [Precision, threads, devices](CODE.md#precision-threads-devices)
   - [The thread workload](#the-thread-workload)
@@ -1270,6 +1272,109 @@ parts are `initial_state!(u, p, adm, t)` and its two kernels in
   through a git clone of General because the package server's snapshot of 19:17
   UTC did not yet have `0.2.1`. The numbers under "The initial state from 3+1
   data (GH-9)" came out the same, bit for bit.
+
+### Building GH-7 (2026-12-18)
+
+GH-7, the regrid verbs and the constraints of a segment, was requested by
+TreeGRRMHD with its step 11 (its `CODE.md`, "GH-7", "wanted; workaround") and
+worked around there in `coupled/gh7.jl` from TreeGH's exports. It was built
+2026-12-18 as the first piece of step GH-11 (`PLAN.md`), since GH-11 asks for
+the same verbs on the ball. The parts are `flags`, `regrid_pairs`, `rebuild`
+and the method `constraint_norms(p, u, t)` in `src/stepping.jl`, and
+`evolve!`'s regrid (`regrid_forest`, and its rebuild, renamed
+`rebuild_problem`) routed through them.
+
+- **Where it departs from the request.** `regrid_pairs` leaves out `diag` and
+  a sampled `Hsrc`, which the request named `=> nothing`: `rebuild` makes both
+  anew, and `evolve!` has never moved them. `constraint_norms` runs
+  `gh_constraint!` as well as `adm_constraint!`, as the workaround does, since
+  the gauge rows are `gh_constraint!`'s. `rebuild` and `regrid_pairs` take
+  keywords that replace what they carry (`case`, and for `rebuild` the
+  interior, the target, the fits and `t_target`): `evolve!` regrids a pair with
+  the run's case where its chunk carries the tracks' (`case_at`), and rebuilds a
+  tracked geometry in the new mesh's spacings.
+- **The hook travels with the set**, `fs => (schedule, hook)`, where `evolve!`
+  passed it as `regrid!`'s `boundary`: TreeAMR fills a set that brings its own
+  hook with it, so the two are one fill, and in a script's single `regrid!` the
+  other package's sets keep their own.
+- **Bit for bit against the `evolve!` before it**, compared by a script against
+  a worktree of `main` (6816fc3): the adaptive hole fixture, the fitted
+  harmonic pair (both under "The regrid and the constraints of a segment
+  (GH-7)" in `CODE.md`) and a single fitted hole, whose mesh did not move.
+- **A stack overflow on the development machine, older than GH-7.** The single
+  fitted hole's run (`fit_tests.jl`'s adaptive `:fitted` case, to `3/20 M`)
+  overflowed the stack in `gpu_fit_target_kernel!` under PoCL on `main` and on
+  the branch alike, at one thread and at two (`StackOverflowError`, or a
+  `ReadOnlyMemoryError` on a worker thread); with `ulimit -s 65520` it ran.
+  Not diagnosed: the suite runs that case in its gate tier, on Linux.
+
+### Building GH-11 (from 2026-12-18)
+
+GH-11, the coupling on a ball, was requested by TreeGRRMHD for its rung P6, and
+rewritten on 2026-12-18 against this package's `main` (6816fc3) and TreeAMR
+0.4.1. It is built piece by piece as `PLAN.md`'s step GH-11; its first piece
+was GH-7 on the brick, above.
+
+- **Piece 2, the problem on a given forest** (2026-12-18):
+  `GHProblem(forest, case; q, layout, ops, backend, kwargs...)` and the helpers
+  `gh_fields` and `gh_operators` in `src/evolution.jl`. `ball_problem` and
+  `evolve!`'s state set go through them, so the set is made in one place. The
+  layout check moved into `check_layout_given`, which the new form calls before
+  it builds the set. `ops` defaults to the interface-order rule's operators
+  (`gh_operators`), the first default of `ops` in this package: GH-11's API
+  names no `ops`, and a default equal to the rule does not hide it.
+
+- **Piece 3, `ADMMetric` in the shells** (2026-12-18): the adapter's kernel object
+  on the ball, `BoundBallADMMetric`, and `adm_vars`' chart method in
+  `src/admvars.jl`. The plan first meant to refuse a ball's adapter by name and
+  build the chain rule after; both landed in one piece, so the refusal was never
+  needed. Before it a shell's `K` was the logical derivative's, off by `0.86`–`2.2`
+  of its scale on the test's hole, and nothing refused it. The brick's adapter is
+  unchanged but for a fifth type parameter, `nothing` there.
+
+- **Piece 4, GH-7 on the ball** (2026-12-18). The hook and the atlas were the
+  ball's already in piece 1, which read them from the problem. What changed is
+  `glue_kept`, now TreeAMR's `kept_blocks` (TreeAMR 0.3.12) of the state's pair
+  rather than `glue_read_leaves` with a face test of its own, which kept every
+  cube block touching the forest's root boundary. On a full ball the two are the
+  same blocks (four balls compared, from 56 to 1280 blocks at `N = 8` and `16`).
+  On a reduced ball the face test also kept the cube's blocks on the mirror
+  planes and the turned faces, which keep nothing in TreeAMR: of the ball
+  `(2, 4, 6)` of roots `(8, 1, 1)` at `N = 8`, 12 blocks more on the half bitant,
+  16 on the bitant, 7 on the octant and 12 on the quadrant. On a bitant the plane
+  `z = 0` is such a face, and a pair's holes orbit in it, so a following mesh
+  there could not refine or coarsen the cube's blocks on the plane of the orbit.
+  No test refined a reduced ball, and no number recorded here changes.
+- **`evolve!` on the full ball is `main`'s bit for bit** (6816fc3, compared by a
+  script against a worktree of it): the Teukolsky wave of `ball_regrid_runs.jl`
+  on the ball `(1, 2, 4)` of roots `(8, 1, 1)` at `N = 8`, adaptive, in chunks of
+  `1/8` to `3/8`, regridding once to 1728 blocks — state, mesh and records; 29
+  minutes a run at two threads. The `ball_tests.jl` gate tier passes in 493 s
+  with the verbs' testset on the ball (8 claims) and `flags` against
+  `kept_blocks` in the indicator's.
+- **Piece 5, GH-9 on the ball** (2026-12-18). The refusal (`refuse_on_ball`) is
+  gone; the start's third step has a ball kernel, `slice_momentum_ball_kernel!`,
+  whose gradient is the right-hand side's on each patch. On a brick `C_a = 0` to
+  roundoff at every vertex; on the ball only away from the blocks' faces, and the
+  test's claim was narrowed when the first run said so: on a glued face the
+  unified copies hold the mean of two patches' solves, which each monitor
+  differentiates with its own stencil, and on the sphere every fill prescribes
+  the hook's state. Both are the exact state's `C_a` there, `3.47·10⁻⁵` at
+  `N = 8` on the test's hole, and no worse.
+- **The static star on the ball** (2026-12-18), GH-11's acceptance: two testsets
+  in `test/matter_tests.jl`. The fixture's `SampledMatter` sampled at
+  `coordinates`, which are logical on a forest of patches, and takes `layout` to
+  sample at the physical positions; `PlummerStar` takes a centre as a field, not
+  through `SpacetimeMetrics.translate`, which would be a second metric type and a
+  second 75 s of `EinsteinTensor`. The first run asked order `q − 1/2` of every
+  row and failed on `ℋ` beside the straddling star (3.42–3.46 on three inner
+  shells); runs at `N = 12` and at `N = 16, 20, 24` showed the order still rising
+  (to 3.64–3.77), and the bound for `ℋ` became `q − 1`.
+- **The first gate on Symmetry failed two claims made bit for bit on the M3**
+  (2026-12-19, job 644053 on `5dca761`; the bounds-checked and threaded runs, the
+  MPI run passed): the cube's `ADMMetric` against `adm_vars`, one function inlined
+  at two call sites, and GH-9's `C_a` on the blocks' faces against the exact
+  state's, `3.5·10⁻¹⁷` apart on Zen. Both became claims to rounding.
 
 ## Public access to the vertex metric
 
@@ -3609,10 +3714,14 @@ rate](SINGULARITY_HANDLING.md#the-moving-damped-layers-target-rate-2026-10-21)).
 ## Releases and dependencies
 
 The package's own version became **0.1.1** on 2026-11-05 with `adm_vars`
-(the vertex metric for TreeGRRMHD), and **0.1.2** on 2026-11-30 with GH-9's
-`initial_state!(u, p, adm, t)`, which Erik asked for. Neither is
-registered: TreeGRRMHD's `coupled/` environment takes `main` through
-`[sources]`, with no `[compat]` bound on this package.
+(the vertex metric for TreeGRRMHD), **0.1.2** on 2026-11-30 with GH-9's
+`initial_state!(u, p, adm, t)`, which Erik asked for, **0.1.3** on 2026-12-16
+with TreeAMR 0.4 and KernelAbstractions 0.10, and **0.1.4** on 2026-12-19 with
+GH-7's verbs and GH-11's coupling on the ball (`flags`, `regrid_pairs`,
+`rebuild`, `constraint_norms(p, u, t)`, `GHProblem(forest, case)`, `ADMMetric`
+and GH-9's start on every patch). None is registered: TreeGRRMHD's `coupled/`
+environment takes `main` through `[sources]`, with no `[compat]` bound on this
+package.
 
 On 2026-10-01 the package moved to **TreeAMR 0.1.4**, and two of its
 features came into use: `mesh_mapreduce` for every reduction that crosses

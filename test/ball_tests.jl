@@ -19,6 +19,59 @@ const IRK_B5 = TreeGeneralizedHarmonic.IRK
 # corner ghosts at `N = 8` reach `√3 (1 + 6/16) = 2.38`) and the outer one at `4`.
 ball_layout_b5(T) = TMP_B5.ThirteenPatchBall{T}(1, 5 // 2, 4, (2, 1, 1))
 
+using KernelAbstractions: @index, @kernel
+
+# What a consumer does with GH-1's adapter on the ball (GH-11): one `map_blocks!`
+# over the owned vertices of a 16-variable set of its own, every patch.
+@kernel function ball_adm_kernel!(mw, at, ::Val{GM}) where {GM}
+    i, j, k, b = @index(Global, NTuple)
+    a = at((i, j, k), b)
+    I = (i + GM, j + GM, k + GM)
+    mw[I..., 1, b] = a.α
+    mw[I..., 2, b] = a.β[1]
+    mw[I..., 3, b] = a.β[2]
+    mw[I..., 4, b] = a.β[3]
+    mw[I..., 5, b] = a.γ[1, 1]
+    mw[I..., 6, b] = a.γ[1, 2]
+    mw[I..., 7, b] = a.γ[1, 3]
+    mw[I..., 8, b] = a.γ[2, 2]
+    mw[I..., 9, b] = a.γ[2, 3]
+    mw[I..., 10, b] = a.γ[3, 3]
+    mw[I..., 11, b] = a.K[1, 1]
+    mw[I..., 12, b] = a.K[1, 2]
+    mw[I..., 13, b] = a.K[1, 3]
+    mw[I..., 14, b] = a.K[2, 2]
+    mw[I..., 15, b] = a.K[2, 3]
+    mw[I..., 16, b] = a.K[3, 3]
+end
+
+# GH-1's adapter on the ball against the analytic metric, at every owned vertex of
+# every block: the largest error of `α`, `β`, `γ` over all patches, and the largest
+# error and scale of `K` on each patch. The groups of copies of a glued vertex by
+# their physical position, each member's metric with its patch.
+function ball_adm_errors(p, at, bg, t)
+    T = eltype(p.U.work)
+    D = TreeGeneralizedHarmonic
+    pat = block_patches(p.U.forest)
+    N = p.U.forest.N
+    errm = zero(T)
+    errK, scaleK = zeros(T, 13), zeros(T, 13)
+    copies = Dict{NTuple{3,Float64},Vector{Any}}()
+    for b in 1:nblocks(p.U), k in 1:(N + 1), j in 1:(N + 1), i in 1:(N + 1)
+        a = at((i, j, k), b)
+        x = D.point_position(p.origins, p.spacings, b, (i, j, k))
+        pt = SVector{4,T}(t, x...)
+        α, β, γ = SM_B5.adm_decompose(bg, pt)
+        Kx = SM_B5.ExtrinsicCurvature(bg, pt)
+        errm = max(errm, abs(a.α - α), maximum(abs, a.β - β), maximum(abs, a.γ - γ))
+        q = pat[b]
+        errK[q] = max(errK[q], maximum(abs, a.K - Kx))
+        scaleK[q] = max(scaleK[q], maximum(abs, Kx))
+        push!(get!(copies, round.(x; digits=9), Any[]), (q, a))
+    end
+    return (; errm, errK, scaleK, copies)
+end
+
 # The entries of a state on the ball with their patch: `f(patch, value)` for
 # every copy of every point of every block's closed box. A point on a glued face
 # has a copy on each patch holding it, evolved by that patch's own stencils, so
@@ -100,6 +153,26 @@ end
         @test all(iszero, worst)
     end
 
+    # Guards GH-11's constructor on a forest of patches (added 2026-12-18): a script
+    # builds the forest from the layout itself and asks for the problem on it, which
+    # must be `ball_problem`'s — the set interpolated across the glues, the
+    # schedule with the atlas and the glue's order — and refuse the forest without
+    # its layout, whose positions are logical, by name.
+    @testset "GHProblem on a forest of patches is ball_problem's, and needs the layout" begin
+        layout = ball_layout_b5(T)
+        case = ball_case(T, Minkowski(); layout=layout, ε_KO=T(1 // 2), γ0=one(T),
+                         γ2=zero(T))
+        forest = TMP_B5.layout_forest(T, layout; N=8)
+        p = GHProblem(forest, case; q=4, layout=layout)
+        pb = ball_problem(T, case, layout; N=8, q=4)
+        @test typeof(p) === typeof(pb) && p.U.forest === forest
+        @test p.U.glue === :interpolate && p.ball isa BallGeometry
+        @test p.schedule.operators == pb.schedule.operators
+        @test p.ball.hmin == pb.ball.hmin
+        @test_throws "only the atlas knows" GHProblem(TMP_B5.layout_forest(T, layout; N=8),
+                                                      case; q=4)
+    end
+
     # The constraint monitors on the ball (holes in the cube): a spinning harmonic
     # hole of mass one, boosted at `1/5` and centred at `(9, 4, −3)`, outside the
     # ball of radius 4 — an exact vacuum solution in harmonic coordinates, so
@@ -142,6 +215,92 @@ end
                     t, p.valG, p.valq, p.valH, nothing, Val(false))
         s = [D.DIAG_HAM; D.DIAG_MOM:(D.DIAG_MOM + 2); D.DIAG_MASK]
         @test isequal(p.diag.work[:, :, :, s, cube], dk[:, :, :, s, cube])
+    end
+
+    # Guards GH-1's adapter on the ball (GH-11, added 2026-12-18): a cube block
+    # answers as the brick's adapter does, at the cube's physical spacing, and a
+    # shell block's `K` takes the chain rule of its map — without it a shell's `K`
+    # is a logical derivative, off by the map's Jacobian, which looks like a
+    # metric. On the hole outside the ball, unified, at `N = 8`: the metric is the
+    # analytic one to roundoff at every owned vertex, `K` the analytic one to its
+    # truncation on every patch, the copies of a glued vertex hold one metric
+    # exactly and one `K` to truncation, and a consumer's kernel reads the host's
+    # metric bit for bit and its `K` to roundoff (two call sites; TreeAMR 0.4's
+    # CPU is a device).
+    @testset "ADMMetric on the ball: the cube's blocks are the brick's, the shells' K takes the map's chain rule" begin
+        D = TreeGeneralizedHarmonic
+        t = T(1 // 3)
+        (; p, u) = hole_outside_b4(8)
+        D.unify_state!(u, p)
+        G = 3
+        M = FieldSet{T}(p.U.forest, 16; G=G, centering=vertexcentered(3),
+                        glue=:interpolate)
+        at = ADMMetric(D.prepare!(p, u, t))(M)
+        @test at isa D.BoundBallADMMetric
+        pat = block_patches(p.U.forest)
+        N = p.U.forest.N
+        # The brick's `adm_vars` at the cube's physical spacing, to rounding: the
+        # same function inlined at another call site, which rounds alike on the
+        # M3 (the contract's fields bit for bit, `γu` to 8.7e−19) and not on
+        # Symmetry's Zen nodes (gate job 644053; `CLAUDE.md`, "Two spellings…").
+        dm, dK, sK = zero(T), zero(T), zero(T)
+        for b in findall(==(1), pat), k in 1:(N + 1), j in 1:(N + 1), i in 1:(N + 1)
+            a = at((i, j, k), b)
+            r = adm_vars(p.U.work, (i + G, j + G, k + G), b, inv(p.ball.cspacings[b]),
+                         Val(4))
+            dm = max(dm, abs(a.α - r.α), maximum(abs, a.β - r.β),
+                     maximum(abs, a.γ - r.γ), abs(a.sqrtγ - r.sqrtγ),
+                     maximum(abs, a.γu - r.γu))
+            dK = max(dK, maximum(abs, a.K - r.K))
+            sK = max(sK, maximum(abs, r.K))
+        end
+        @test dm <= 8eps(T)
+        @test dK <= 256eps(T) * sK
+        (; errm, errK, scaleK, copies) = ball_adm_errors(p, at, p.case.background, t)
+        @test errm < 64eps(T)
+        # Measured at N = 8: `K` off by 2.8e−6 of its scale in the cube and at most
+        # 1.4e−3 in the shells; without the chain rule 0.86–2.2 in every shell.
+        @test all(errK ./ scaleK .< 1 // 100)
+        glued = filter(c -> length(unique(first.(c))) > 1, collect(values(copies)))
+        @test length(glued) > 100
+        @test all(c -> all(m -> isequal((m[2].α, m[2].β, m[2].γ),
+                                        (c[1][2].α, c[1][2].β, c[1][2].γ)), c), glued)
+        dKg = maximum(c -> maximum(m -> maximum(abs, m[2].K - c[1][2].K), c), glued)
+        @test dKg < maximum(errK) * 2
+        mw = fill!(similar(M.work), T(NaN))
+        map_blocks!(ball_adm_kernel!, M, mw, at, Val(G))
+        msame, dK, sK = true, zero(T), zero(T)
+        for b in 1:nblocks(M), k in 1:(N + 1), j in 1:(N + 1), i in 1:(N + 1)
+            a = at((i, j, k), b)
+            v = mw[i + G, j + G, k + G, :, b]
+            msame &= v[1:10] == [a.α; a.β; a.γ[1, 1]; a.γ[1, 2]; a.γ[1, 3];
+                                 a.γ[2, 2]; a.γ[2, 3]; a.γ[3, 3]]
+            dK = max(dK, maximum(abs, v[11:16] - [a.K[1, 1], a.K[1, 2], a.K[1, 3],
+                                                  a.K[2, 2], a.K[2, 3], a.K[3, 3]]))
+            sK = max(sK, maximum(abs, a.K))
+        end
+        @test msame
+        @test dK <= 256eps(T) * sK
+        @info "ADMMetric on the ball, N = 8 (GH-11)" errm relK = errK ./ scaleK dKg dK / (eps(T) * sK)
+    end
+
+    # Guards the shells' chain rule in the adapter by its order: `K` against the
+    # analytic one falls at order four from `N = 8` to `16` on every patch, as the
+    # monitors' do (the testset below).
+    @tier :gate @testset "ADMMetric's K on the ball converges at order 4 on every patch" begin
+        D = TreeGeneralizedHarmonic
+        t = T(1 // 3)
+        errs = map((8, 16)) do N
+            (; p, u) = hole_outside_b4(N)
+            D.unify_state!(u, p)
+            M = FieldSet{T}(p.U.forest, 16; G=3, centering=vertexcentered(3),
+                            glue=:interpolate)
+            at = ADMMetric(D.prepare!(p, u, t))(M)
+            ball_adm_errors(p, at, p.case.background, t).errK
+        end
+        order = log2.(errs[1] ./ errs[2])
+        @info "ADMMetric's K on the ball: order by patch (GH-11)" order errs
+        @test all(order .> 3.5)
     end
 
     # Guards the shells' chain rule in the monitors — the inverse Jacobian in
@@ -599,6 +758,9 @@ end
         @test ind.centroid !== nothing && maximum(abs, ind.centroid) < T(1 // 8)
         forest = p.U.forest
         kept = D.glue_kept(p.U, p.schedule)
+        # TreeAMR's answer, which GH-7's `flags` keeps (2026-12-18).
+        @test kept == kept_blocks(forest, (p.U => p.schedule,))
+        @test D.flags(p, u, zero(T); buffer=1) == ind.flags
         read = Set(TreeAMR.glue_read_leaves(forest, (p.U => p.schedule,)))
         @test all(kept[collect(read)])
         @test count(.!kept) == 64
@@ -612,6 +774,68 @@ end
         @test regrid!(forest, U2 => sch; flags=ind.flags, buffer=0)
         refined = Set(parentkey(k) for k in forest.leaves if level(k) == 1)
         @test refined == Set(old[asked])
+    end
+
+    # Guards GH-7's verbs on the ball (GH-11, added 2026-12-18): one `regrid!` over
+    # this package's pairs and another set's, on the indicator's flags, moves both,
+    # and this package's state after `rebuild` and `settle!` is its set regridded
+    # alone with the sphere's hook as `boundary` and a problem built by hand, bit
+    # for bit — the hook the sphere's, the schedule the atlas's, the glue's order
+    # carried. And `constraint_norms` of the state is the two monitors and the
+    # norms in sequence. A rebuild that dropped the atlas or the sphere's hook
+    # changes the state next to the sphere or across a glue.
+    @tier :gate @testset "GH-7's verbs regrid the ball beside another set, as evolve! does" begin
+        D = TreeGeneralizedHarmonic
+        layout = TMP_B5.ThirteenPatchBall{T}(1, 2, 4, (8, 1, 1))
+        bg = TeukolskyWave(T; amplitude=T(1 // 100), width=T(1 // 4))
+        case = with_refinement(ball_case(T, bg; layout=layout, ε_KO=T(1 // 2),
+                                         γ0=one(T), γ2=zero(T)),
+                               Refinement(T; refine_tol=T(2 // 5),
+                                          coarsen_tol=T(1 // 10), maxlevel_cap=1,
+                                          floor_margin=zero(T), ceiling_cells=1))
+        t = T(1 // 20)
+        forest = TMP_B5.layout_forest(T, layout; N=8)
+        forest_ref = deepcopy(forest)
+        p = GHProblem(forest, case; q=4, layout=layout)
+        other = FieldSet{T}(forest, 3; G=3, centering=cellcentered(3), glue=:interpolate)
+        sets = (other, p.U)
+        u = statevector(sets)
+        view(u, staterange(sets, 1)) .= range(-1, 1; length=length(staterange(sets, 1)))
+        useg = view(u, staterange(sets, 2))
+        D.initial_state!(useg, p, t)
+        u1 = copy(useg)
+        c = constraint_norms(p, useg, t)
+        gh_constraint!(p, u1, t)
+        adm_constraint!(p, u1, t)
+        @test isequal(c, constraint_norms(p))
+        fl = D.flags(p, useg, t; buffer=1)
+        @test count(==(Refine), fl) > 0
+        scatter!(other, view(u, staterange(sets, 1)))
+        ops_other = Operators(prolongation=6, restriction=6, glue=6)
+        @test regrid!(forest, (D.regrid_pairs(p, t)...,
+                               other => GhostSchedule(other, ops_other; atlas=layout));
+                      flags=fl, buffer=0)
+        p2 = D.rebuild(p, t)
+        u2 = statevector((other, p.U))
+        ug = view(u2, staterange((other, p.U), 2))
+        gather!(ug, p.U)
+        D.settle!(p2, ug, t)
+        @test nblocks(other) == nblocks(p.U) && nleaves(forest) > nleaves(forest_ref)
+        @test p2.ball.layout === layout && typeof(p2) === typeof(p)
+
+        # The state's set alone, as `evolve!` regridded it before GH-7.
+        pr = GHProblem(forest_ref, case; q=4, layout=layout)
+        scatter!(pr.U, u1)
+        @test regrid!(forest_ref, pr.U => pr.schedule; flags=fl, buffer=0,
+                      boundary=D.ball_dirichlet(layout, case, t))
+        @test forest_ref.leaves == forest.leaves
+        pr2 = GHProblem(pr.U, GhostSchedule(pr.U, D.gh_operators(4; layout=layout);
+                                            atlas=layout), case; q=4, t=t,
+                        layout=layout)
+        ur = statevector(pr.U)
+        gather!(ur, pr.U)
+        D.settle!(pr2, ur, t)
+        @test isequal(ug, ur)
     end
 
     # The Teukolsky wave on the ball at `t = 3/10`, amplitude `10⁻⁶` (so that its
