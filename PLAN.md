@@ -1741,8 +1741,10 @@ script's checkpoint is its own, as on a brick.
   on the cube's glued faces and on every patch. The copies of a glued vertex
   agree in `α`, `β`, `γ` exactly and in `K` to truncation. The adapter is
   called from a kernel, on the CPU's PoCL device.
-- **A static star on the ball** (`test/helpers/plummer_star.jl`, its matter
-  sampled at physical positions) at the cube's centre: `du` and `ℋ − 16πρ`,
+- *(Done 2026-12-18:* `CODE.md`, "The matter on the ball (GH-11)"; `ℋ` beside
+  the straddling star bounded by `q − 1`, pre-asymptotic.*)* **A static star on
+  the ball** (`test/helpers/plummer_star.jl`, its matter sampled at physical
+  positions) at the cube's centre: `du` and `ℋ − 16πρ`,
   `ℳ_i − 8πS_i` vanish at order `q` on every patch; again with the star
   displaced so that it straddles the cube's face and the inner shells.
 - **GH-7 on the ball:** a regrid through the verbs is `evolve!`'s on the ball

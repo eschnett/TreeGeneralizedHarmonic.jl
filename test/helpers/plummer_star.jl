@@ -29,14 +29,25 @@ import SpacetimeMetrics
 #
 # `isbits`, generic in the number type so that the duals differentiate it, and not
 # harmonic, so the problem samples its gauge source.
+#
+# `c` is the centre (added 2026-12-18, for the star that straddles the ball's glue,
+# `matter_tests.jl`): a field and not a wrapper such as `SpacetimeMetrics.translate`,
+# which would be another type and another 75 s. At the default `c = 0`, `x − 0` is
+# `x`, so the star at the origin is the one of before, bit for bit.
 struct PlummerStar{T} <: SpacetimeMetrics.AbstractMetric
     M::T
     R::T
     λ::T
+    cx::T
+    cy::T
+    cz::T
 end
 
+PlummerStar{T}(M, R, λ; c=(0, 0, 0)) where {T} =
+    PlummerStar{T}(T(M), T(R), T(λ), T(c[1]), T(c[2]), T(c[3]))
+
 function SpacetimeMetrics.metric(m::PlummerStar, x::AbstractVector)
-    X, Y, Z = x[2], x[3], x[4]
+    X, Y, Z = x[2] - m.cx, x[3] - m.cy, x[4] - m.cz
     s2 = X * X + Y * Y + Z * Z + m.R * m.R
     s = sqrt(s2)
     s3 = s2 * s
@@ -65,14 +76,19 @@ struct SampledMatter{F,W}
     work::W
 end
 
-function SampledMatter(::Type{T}, forest, bg; t=zero(T)) where {T}
+# On a forest of patches (`layout`, the TreeMultiPatch layout it was built from;
+# added 2026-12-18) TreeAMR's coordinates are logical, and the matter is sampled at
+# the vertex's physical position through the atlas, as the state is.
+function SampledMatter(::Type{T}, forest, bg; t=zero(T), layout=nothing) where {T}
     fs = FieldSet{T}(forest, 10; G=0, centering=vertexcentered(3))
     # Every own vertex: a block's closed box, `1:N+1` (TreeAMR 0.3), which
     # is where the right-hand side asks.
     M = forest.N + 1
     c8π = 8 * T(π)
     for b in 1:nblocks(fs), k in 1:M, j in 1:M, i in 1:M
-        x = coordinates(fs, b, (i, j, k))
+        ξ = coordinates(fs, b, (i, j, k))
+        x = layout === nothing ? ξ :
+            TreeAMR.chart_map(layout, Tuple(ξ), patch(forest, blockkey(fs, b)))
         p = SVector{4,T}(T(t), x[1], x[2], x[3])
         g = SpacetimeMetrics.metric(bg, p)
         Tab = SpacetimeMetrics.EinsteinTensor(bg, p) / c8π

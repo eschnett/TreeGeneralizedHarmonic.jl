@@ -78,6 +78,7 @@ research project; the inherited documents live in `notes/`.
   - [The regrid and the constraints of a segment (GH-7)](#the-regrid-and-the-constraints-of-a-segment-gh-7)
   - [The problem on a given forest (GH-11)](#the-problem-on-a-given-forest-gh-11)
   - [The vertex metric on the ball (GH-11)](#the-vertex-metric-on-the-ball-gh-11)
+  - [The matter on the ball (GH-11)](#the-matter-on-the-ball-gh-11)
   - [The initial state from 3+1 data (GH-9)](#the-initial-state-from-31-data-gh-9)
   - [Why 3+1 variables at the vertices](#why-31-variables-at-the-vertices)
 - [Public access to the vertex metric](#public-access-to-the-vertex-metric)
@@ -4467,6 +4468,33 @@ cube and the shells", unified, at `t = 1/3`):
   copies of a glued vertex hold one `α`, `β`, `γ` bit for bit and one `K` to
   `6.0·10⁻⁶`, and a consumer's kernel reads the host's metric bit for bit and
   its `K` to `0.6 ε` of its scale.
+
+### The matter on the ball (GH-11)
+
+The right-hand side's matter term and the ADM monitor's are on every patch: the
+shells' kernel adds `matter_source` from the adapter's `(ρ, S_i, S_ij)` at every
+copy of every point (`gh_shell_head`), in Cartesian components, and the monitor's
+ball kernel subtracts `16πρ` and `8πS_i`, as on a brick ([What this package takes
+(GH-3)](#what-this-package-takes-gh-3)). Both were built in step B5 and first ran
+with matter on 2026-12-18, GH-11's acceptance.
+
+**Measured** (2026-12-18, `test/matter_tests.jl`, gate tier; the tilted Plummer
+star, `M = 1/10`, `R = 1`, `λ = 3/10`, on the ball `(1, 5/2, 4)` of roots
+`(2, 1, 1)`, `q = 4`, the exact state with its matter sampled at the vertices'
+physical positions; each patch's largest value, `N = 8` to `16`):
+
+| star | `du` | `ℋ − 16πρ` | `ℳ_i − 8πS_i` |
+|---|---|---|---|
+| at the cube's centre | order 3.93 in the cube, 3.58–3.93 in the shells | 3.93, 3.53–3.89 | 3.88, 3.76–3.81 |
+| centred on the cube's face, at `(1, 1/3, −1/5)` | 5.0, 3.88–4.85 | 3.96, 3.42–3.91 | 3.91, 3.65–3.89 |
+
+- **Without the matter** each stays at the matter's own size at `N = 16` — `du`
+  `0.54`, `ℋ` `1.2`, `ℳ_i` `0.045` over the ball, against `3·10⁻⁵`–`6·10⁻⁴` with
+  it.
+- **`ℋ` beside the straddling star is pre-asymptotic on three inner shells**
+  (patches 5–7, the order 3.42–3.46 from `N = 8` to `16`): it rises to 3.64–3.77
+  from `N = 20` to `24`. The test bounds `ℋ`'s order by `q − 1` and the rest by
+  `q − 1/2`.
 
 ### The initial state from 3+1 data (GH-9)
 

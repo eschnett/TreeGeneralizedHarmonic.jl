@@ -1361,6 +1361,15 @@ was GH-7 on the brick, above.
   differentiates with its own stencil, and on the sphere every fill prescribes
   the hook's state. Both are the exact state's `C_a` there, `3.47·10⁻⁵` at
   `N = 8` on the test's hole, and no worse.
+- **The static star on the ball** (2026-12-18), GH-11's acceptance: two testsets
+  in `test/matter_tests.jl`. The fixture's `SampledMatter` sampled at
+  `coordinates`, which are logical on a forest of patches, and takes `layout` to
+  sample at the physical positions; `PlummerStar` takes a centre as a field, not
+  through `SpacetimeMetrics.translate`, which would be a second metric type and a
+  second 75 s of `EinsteinTensor`. The first run asked order `q − 1/2` of every
+  row and failed on `ℋ` beside the straddling star (3.42–3.46 on three inner
+  shells); runs at `N = 12` and at `N = 16, 20, 24` showed the order still rising
+  (to 3.64–3.77), and the bound for `ℋ` became `q − 1`.
 
 ## Public access to the vertex metric
 
