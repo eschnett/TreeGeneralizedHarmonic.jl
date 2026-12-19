@@ -1370,6 +1370,11 @@ was GH-7 on the brick, above.
   row and failed on `ℋ` beside the straddling star (3.42–3.46 on three inner
   shells); runs at `N = 12` and at `N = 16, 20, 24` showed the order still rising
   (to 3.64–3.77), and the bound for `ℋ` became `q − 1`.
+- **The first gate on Symmetry failed two claims made bit for bit on the M3**
+  (2026-12-19, job 644053 on `5dca761`; the bounds-checked and threaded runs, the
+  MPI run passed): the cube's `ADMMetric` against `adm_vars`, one function inlined
+  at two call sites, and GH-9's `C_a` on the blocks' faces against the exact
+  state's, `3.5·10⁻¹⁷` apart on Zen. Both became claims to rounding.
 
 ## Public access to the vertex metric
 

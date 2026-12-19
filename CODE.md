@@ -4455,10 +4455,11 @@ TreeGRRMHD's GH-11 that was missing ([history](HISTORY.md#building-gh-11-from-20
 **Measured** (2026-12-18, `ball_tests.jl`; the hole outside the ball of "The
 cube and the shells", unified, at `t = 1/3`):
 
-- **The cube's blocks are the brick's**: the contract's fields and `√γ` are
-  `adm_vars` at the cube's physical spacing bit for bit; `γu`, which the
-  contract does not carry, differs by `8.7·10⁻¹⁹` in near-zero entries (one
-  function inlined at two call sites).
+- **The cube's blocks are the brick's**, to rounding: `adm_vars` at the cube's
+  physical spacing, inlined at another call site. On the M3 the contract's
+  fields and `√γ` are its bits and `γu` is `8.7·10⁻¹⁹` off in near-zero
+  entries; on Symmetry's Zen nodes the two round apart (gate job 644053), so
+  the test bounds the metric by `8 ε` and `K` by `256 ε` of its scale.
 - **`K` against `ExtrinsicCurvature`** at `N = 8`, relative to its scale on each
   patch: `2.8·10⁻⁶` in the cube and `1.3·10⁻⁴`–`1.4·10⁻³` in the shells;
   without the chain rule, the adapter of before, `0.86`–`2.2` in every shell.
@@ -4574,7 +4575,8 @@ ball `(1, 5/2, 4)` of roots `(2, 1, 1)`, its slice at `t = 1/3`):
   the cube, `1.7·10⁻⁴`–`6·10⁻³` in the shells; from `N = 8` to `16` it falls at
   order `5.41` in the cube and `3.71`–`3.94` in the shells.
 - `C_a` at `N = 8`: `3.7·10⁻¹⁷` away from the blocks' faces; on them
-  `3.47·10⁻⁵`, the exact state's own value there (its largest, on the sphere),
+  `3.47·10⁻⁵`, the exact state's own value there to rounding (its largest, on the
+  sphere; bit for bit on the M3, `3.5·10⁻¹⁷` apart on Zen),
   against the exact state's `2.9·10⁻⁵` away from them.
 
 ### Why 3+1 variables at the vertices

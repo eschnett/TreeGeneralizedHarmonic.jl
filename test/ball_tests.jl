@@ -239,19 +239,23 @@ end
         @test at isa D.BoundBallADMMetric
         pat = block_patches(p.U.forest)
         N = p.U.forest.N
-        # The contract's fields bit for bit; `γu`, which the contract does not
-        # carry, is `metric_quantities`' inlined at another call site, and differs
-        # in near-zero entries (measured: 8.7e−19; `CLAUDE.md`, "Two spellings…").
-        cube, dγu = true, zero(T)
+        # The brick's `adm_vars` at the cube's physical spacing, to rounding: the
+        # same function inlined at another call site, which rounds alike on the
+        # M3 (the contract's fields bit for bit, `γu` to 8.7e−19) and not on
+        # Symmetry's Zen nodes (gate job 644053; `CLAUDE.md`, "Two spellings…").
+        dm, dK, sK = zero(T), zero(T), zero(T)
         for b in findall(==(1), pat), k in 1:(N + 1), j in 1:(N + 1), i in 1:(N + 1)
             a = at((i, j, k), b)
             r = adm_vars(p.U.work, (i + G, j + G, k + G), b, inv(p.ball.cspacings[b]),
                          Val(4))
-            cube &= isequal((a.α, a.β, a.γ, a.sqrtγ, a.K), (r.α, r.β, r.γ, r.sqrtγ, r.K))
-            dγu = max(dγu, maximum(abs, a.γu - r.γu))
+            dm = max(dm, abs(a.α - r.α), maximum(abs, a.β - r.β),
+                     maximum(abs, a.γ - r.γ), abs(a.sqrtγ - r.sqrtγ),
+                     maximum(abs, a.γu - r.γu))
+            dK = max(dK, maximum(abs, a.K - r.K))
+            sK = max(sK, maximum(abs, r.K))
         end
-        @test cube
-        @test dγu <= 4eps(T)
+        @test dm <= 8eps(T)
+        @test dK <= 256eps(T) * sK
         (; errm, errK, scaleK, copies) = ball_adm_errors(p, at, p.case.background, t)
         @test errm < 64eps(T)
         # Measured at N = 8: `K` off by 2.8e−6 of its scale in the cube and at most

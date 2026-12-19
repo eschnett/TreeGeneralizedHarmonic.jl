@@ -154,15 +154,18 @@ end
         # physical spacing: without the chain rule a shell's `Π` is off by the map's
         # Jacobian, and with a gradient that is not the monitor's its `C_a` is not
         # roundoff off the blocks' faces. On them the start is no worse than the
-        # exact state: a glued point holds the mean of two solves, and the sphere
-        # the hook's state. And the ball's refusal is gone.
+        # exact state, to rounding: a glued point holds the mean of two solves,
+        # and the sphere the hook's state. And the ball's refusal is gone.
         r = ball_slice(8)
         @info "GH-9 on the ball, N = 8" r.dh r.dΠ r.Πscale r.Cs r.Csf r.Ce r.Cef
         @test r.dh < 64eps(T)
         @test all(r.dΠ .< r.Πscale / 100)
         @test r.Cs < 1e-13
         @test r.Ce > 1e-9
-        @test r.Csf <= r.Cef
+        # The two are the same value where it is largest, the sphere, to rounding:
+        # bit for bit on the M3, 3.5e−17 apart on Symmetry's Zen nodes (gate job
+        # 644053).
+        @test r.Csf <= r.Cef * (1 + 1e-9)
     end
 
     @tier :gate @testset "On the ball the start's Π converges at order q on every patch" begin
