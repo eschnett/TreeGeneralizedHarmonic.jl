@@ -3709,10 +3709,14 @@ rate](SINGULARITY_HANDLING.md#the-moving-damped-layers-target-rate-2026-10-21)).
 ## Releases and dependencies
 
 The package's own version became **0.1.1** on 2026-11-05 with `adm_vars`
-(the vertex metric for TreeGRRMHD), and **0.1.2** on 2026-11-30 with GH-9's
-`initial_state!(u, p, adm, t)`, which Erik asked for. Neither is
-registered: TreeGRRMHD's `coupled/` environment takes `main` through
-`[sources]`, with no `[compat]` bound on this package.
+(the vertex metric for TreeGRRMHD), **0.1.2** on 2026-11-30 with GH-9's
+`initial_state!(u, p, adm, t)`, which Erik asked for, **0.1.3** on 2026-12-16
+with TreeAMR 0.4 and KernelAbstractions 0.10, and **0.1.4** on 2026-12-19 with
+GH-7's verbs and GH-11's coupling on the ball (`flags`, `regrid_pairs`,
+`rebuild`, `constraint_norms(p, u, t)`, `GHProblem(forest, case)`, `ADMMetric`
+and GH-9's start on every patch). None is registered: TreeGRRMHD's `coupled/`
+environment takes `main` through `[sources]`, with no `[compat]` bound on this
+package.
 
 On 2026-10-01 the package moved to **TreeAMR 0.1.4**, and two of its
 features came into use: `mesh_mapreduce` for every reduction that crosses
