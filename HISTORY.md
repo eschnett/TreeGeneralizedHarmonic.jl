@@ -1352,6 +1352,15 @@ was GH-7 on the brick, above.
   minutes a run at two threads. The `ball_tests.jl` gate tier passes in 493 s
   with the verbs' testset on the ball (8 claims) and `flags` against
   `kept_blocks` in the indicator's.
+- **Piece 5, GH-9 on the ball** (2026-12-18). The refusal (`refuse_on_ball`) is
+  gone; the start's third step has a ball kernel, `slice_momentum_ball_kernel!`,
+  whose gradient is the right-hand side's on each patch. On a brick `C_a = 0` to
+  roundoff at every vertex; on the ball only away from the blocks' faces, and the
+  test's claim was narrowed when the first run said so: on a glued face the
+  unified copies hold the mean of two patches' solves, which each monitor
+  differentiates with its own stencil, and on the sphere every fill prescribes
+  the hook's state. Both are the exact state's `C_a` there, `3.47·10⁻⁵` at
+  `N = 8` on the test's hole, and no worse.
 
 ## Public access to the vertex metric
 

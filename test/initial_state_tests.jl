@@ -108,6 +108,71 @@ end
         end
     end
 
+    # On the ball (GH-11, added 2026-12-18): the spinning harmonic hole of mass one,
+    # boosted at `1/5` along `z` and centred at `(9, 4, −3)`, outside the ball of
+    # radius 4 — an exact vacuum solution with no source, smooth on every patch,
+    # with no symmetry that lines up with the ball's (`ball_tests.jl`'s). The start
+    # from its slice at the vertices against its exact state, patch by patch.
+    ball_slice(N) = begin
+        layout = GH9.TreeMultiPatch.ThirteenPatchBall{T}(1, 5 // 2, 4, (2, 1, 1))
+        line = GH9.HoleCenter(T, (9, 4, -3), (0, 0, 1 // 5))
+        bg = GH9.hole_on_line(T, 1, 1 // 2, line; harmonic=true)
+        case = ball_case(T, bg; layout=layout, ε_KO=T(1 // 2), γ0=one(T), γ2=zero(T))
+        p = ball_problem(T, case, layout; N=N, q=q)
+        t = T(1 // 3)
+        ue = statevector(p.U)
+        GH9.initial_state!(ue, p, t)
+        us = similar(ue)
+        GH9.initial_state!(us, p, sampled_slice(bg, p, t), t)
+        he, Πe = slice_parts(p, ue, t)
+        hs, Πs = slice_parts(p, us, t)
+        pat = block_patches(p.U.forest)
+        dΠ = [maximum(abs, Πs[:, :, :, :, pat .== k] - Πe[:, :, :, :, pat .== k])
+              for k in 1:13]
+        # `C_a` off the blocks' faces, and on them: a glued point's copies hold the
+        # mean of the two patches' solves (the state is unified), which each
+        # patch's monitor differentiates with its own stencil, and the sphere's
+        # points hold the hook's state, which every fill prescribes there.
+        Cface(v) = begin
+            gh_constraint!(p, v, t)
+            C = Array(p.diag.work)[:, :, :, GH9.DIAG_CGH:(GH9.DIAG_CGH + 3), :]
+            inside, face = zero(T), zero(T)
+            for b in axes(C, 5), k in 1:(N + 1), j in 1:(N + 1), i in 1:(N + 1)
+                c = maximum(abs, C[i, j, k, :, b])
+                onface = i in (1, N + 1) || j in (1, N + 1) || k in (1, N + 1)
+                onface ? (face = max(face, c)) : (inside = max(inside, c))
+            end
+            (inside, face)
+        end
+        Cs, Csf = Cface(us)
+        Ce, Cef = Cface(ue)
+        (; dh=maximum(abs, hs - he), dΠ, Πscale=maximum(abs, Πe), Cs, Csf, Ce, Cef)
+    end
+
+    @testset "On the ball the start is the exact state to order q on every patch, its C_a roundoff" begin
+        # Guards the shells' chain rule in the start's gradient and the cube's
+        # physical spacing: without the chain rule a shell's `Π` is off by the map's
+        # Jacobian, and with a gradient that is not the monitor's its `C_a` is not
+        # roundoff off the blocks' faces. On them the start is no worse than the
+        # exact state: a glued point holds the mean of two solves, and the sphere
+        # the hook's state. And the ball's refusal is gone.
+        r = ball_slice(8)
+        @info "GH-9 on the ball, N = 8" r.dh r.dΠ r.Πscale r.Cs r.Csf r.Ce r.Cef
+        @test r.dh < 64eps(T)
+        @test all(r.dΠ .< r.Πscale / 100)
+        @test r.Cs < 1e-13
+        @test r.Ce > 1e-9
+        @test r.Csf <= r.Cef
+    end
+
+    @tier :gate @testset "On the ball the start's Π converges at order q on every patch" begin
+        rows = (ball_slice(8), ball_slice(16))
+        order = log2.(rows[1].dΠ ./ rows[2].dΠ)
+        @info "GH-9 on the ball: order by patch" order
+        @test all(order .> q - 1 // 2)
+        @test rows[2].Cs < 1e-13
+    end
+
     @testset "a problem with an interior is refused" begin
         # Guards the core rule: it writes the background inside the core, where
         # sampled data have nothing, so a hole's problem is refused by name rather

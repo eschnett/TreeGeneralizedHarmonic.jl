@@ -4508,10 +4508,21 @@ Sampled data have neither, so the derivatives are the scheme's.
 - **`u` comes back unified.** Each block computed its own `Π` at a shared
   vertex; `unify_state!` gives the copies the value the fill would, as every
   stored state holds ([Every state is unified](#every-state-is-unified)).
+- **On the ball** (GH-11, 2026-12-18) the start runs on every patch. Step 3's
+  gradient is the right-hand side's there: a cube block's at the cube's
+  physical spacing, a shell block's along its logical axes with the chain rule
+  of its patch's map, spelled as `gh_shell_head` spells it
+  (`slice_momentum_ball_kernel!`). The sphere's points hold the hook's `h`
+  after step 2's fill, as every state on the ball does, and their `Π` is
+  solved as everywhere else; every later fill prescribes the hook's state
+  there.
+- **`C_a = 0` to roundoff away from the blocks' faces**, on the ball as on a
+  brick. On a glued face the unified copies hold the mean of the two patches'
+  solves, which each patch's monitor differentiates with its own stencil, and
+  on the sphere the fill prescribes the hook's state: both are the exact
+  state's own `C_a` there, the stencils' truncation.
 - **Refused:** a problem with an interior, whose core rule writes the case's
-  background inside the core, where sampled data have nothing; and the cube
-  and the shells (`refuse_on_ball`), whose logical coordinates need the
-  chart's derivatives.
+  background inside the core, where sampled data have nothing.
 
 **Measured** (2026-11-30, `test/initial_state_tests.jl`, three testsets and 14
 claims, quick tier, 14 s at four threads on the development machine):
@@ -4525,6 +4536,18 @@ claims, quick tier, 14 s at four threads on the development machine):
   `1.4 × 10⁻¹⁶` on Kerr-Schild `a = 0` with the sampled source and `1.2 ×
   10⁻¹⁶` with `KerrSchildSource`, against `1.4 × 10⁻⁵`, `4.8 × 10⁻⁵` and `4.8 ×
   10⁻⁵` for the analytic state.
+
+**Measured on the ball** (2026-12-18, `test/initial_state_tests.jl`, two
+testsets, quick and gate; the spinning harmonic hole boosted at `1/5` outside the
+ball `(1, 5/2, 4)` of roots `(2, 1, 1)`, its slice at `t = 1/3`):
+
+- `h` is the exact state's to `1.7·10⁻¹⁶`.
+- `Π` against the exact state at `N = 8`, relative to its scale: `3.2·10⁻⁶` in
+  the cube, `1.7·10⁻⁴`–`6·10⁻³` in the shells; from `N = 8` to `16` it falls at
+  order `5.41` in the cube and `3.71`–`3.94` in the shells.
+- `C_a` at `N = 8`: `3.7·10⁻¹⁷` away from the blocks' faces; on them
+  `3.47·10⁻⁵`, the exact state's own value there (its largest, on the sphere),
+  against the exact state's `2.9·10⁻⁵` away from them.
 
 ### Why 3+1 variables at the vertices
 

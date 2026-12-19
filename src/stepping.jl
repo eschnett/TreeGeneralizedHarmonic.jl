@@ -151,13 +151,18 @@ contravariant shift and `K` the NR sign. Only those four fields are read.
 holds (`CODE.md`, "Every state is unified"). `u` may be a segment of a multi-set state
 vector, and `adm` must not read this problem's field set, which this overwrites.
 
+**On the ball** (GH-11, added 2026-12-18) the adapter answers at the owned
+vertices of every block, in Cartesian components, and the gradient of step 3 is
+the right-hand side's there: along a shell's logical axes, with the chain rule of
+its patch's map, and the cube's at its physical spacing. The sphere's points hold
+the hook's `h` after the fill of step 2, as every state on the ball does there,
+and their `Π` is solved as everywhere else.
+
 **Refused:** a problem with an interior, whose core rule evaluates the case's
-background inside the core, where sampled data have nothing; and the cube and the
-shells, whose logical coordinates need the chart's derivatives. Public, not
+background inside the core, where sampled data have nothing. Public, not
 exported.
 """
 function initial_state!(u, p::GHProblem{T}, adm, t) where {T}
-    refuse_on_ball(p, "initial_state! from 3+1 data")
     p.interior === nothing || throw(ArgumentError(
         "initial_state! from 3+1 data refuses a problem with an interior: the core " *
         "rule writes the case's analytic background inside the core, where sampled " *
@@ -172,8 +177,15 @@ function initial_state!(u, p::GHProblem{T}, adm, t) where {T}
     else
         fill_ghosts!(p.U, p.schedule)
     end
-    map_blocks!(slice_momentum_kernel!, p.U, p.U.work, at, gauge_work(p.Hsrc, tt),
-                p.origins, p.spacings, tt, p.valG, p.valq, p.valH)
+    g = p.ball
+    if g === nothing
+        map_blocks!(slice_momentum_kernel!, p.U, p.U.work, at, gauge_work(p.Hsrc, tt),
+                    p.origins, p.spacings, tt, p.valG, p.valq, p.valH)
+    else
+        map_blocks!(slice_momentum_ball_kernel!, p.U, p.U.work, at,
+                    gauge_work(p.Hsrc, tt), p.origins, g.corigins, g.cspacings,
+                    g.patches, g.layout, tt, p.valG, p.valq, p.valH)
+    end
     gather!(u, p.U)
     unify_state!(u, p)
     stage_limit!(u, p, tt)
@@ -234,6 +246,56 @@ end
         nothing
     end
 end
+
+# GH-9's third step on the ball (GH-11, added 2026-12-18): a cube block's gradient
+# is the brick's at the cube's physical spacing, a shell block's along its logical
+# axes with the chain rule of its patch's map, spelled as the shells' right-hand
+# side spells it (`gh_shell_head`), so that the solve is exact for the monitor's
+# discrete `C_a` on every patch. The position is physical on every patch
+# (`BallCorners`), for the gauge source.
+@kernel function slice_momentum_ball_kernel!(work, at, Hwork, @Const(origins),
+                                             @Const(corigins), @Const(cspacings),
+                                             @Const(patches), layout, t, ::Val{G},
+                                             ::Val{q}, ::Val{HASH}) where {G,q,HASH}
+    I = @index(Global, NTuple)
+    b = I[4]
+    inner = (I[1], I[2], I[3])
+    T = eltype(work)
+    inv_h = inv(cspacings[b])
+    w1 = derivative_weights(T, Val(q), Val(1))
+    st, sv, sb = work_strides(work)
+    var = 1 + (b - 1) * sb +
+          (I[1] + G[1] - 1) * st[1] + (I[2] + G[2] - 1) * st[2] +
+          (I[3] + G[3] - 1) * st[3]
+    hv = SVector{NC,T}(ntuple(v -> (@inbounds work[var + (v - 1) * sv]), Val(NC)))
+    Dh = ntuple(Val(3)) do d
+        inv_h * SVector{NC,T}(ntuple(Val(NC)) do v
+            axis_stencil(w1, work, var + (v - 1) * sv, st[d])
+        end)
+    end
+    pch = Int(patches[b])
+    ∂h = pch == 1 ? Dh :
+         _slice_chain_rule(Dh, _inv3(TreeAMR.chart_jacobian(layout,
+                                                            point_position(corigins,
+                                                                           cspacings,
+                                                                           b, I),
+                                                            pch)))
+    K = SMatrix{3,3,T}(at(inner, b).K)
+    x = point_position(origins, cspacings, b, I)
+    Hl, _ = gauge_source(T, Hwork, inner, b, Val(HASH), x, t, hv,
+                         zero(SVector{NC,T}), ∂h)
+    Π = slice_momentum(hv, ∂h, K, SVector{4,T}(Hl))
+    ntuple(Val(NC)) do v
+        work[var + (NC + v - 1) * sv] = Π[v]
+        nothing
+    end
+end
+
+# `∂_i h = (∂ξ^a/∂x^i) D_a h`, as `gh_shell_head` forms it.
+@inline _slice_chain_rule(Dh, jinv) =
+    (_scale(jinv[1][1], Dh[1]) + _scale(jinv[2][1], Dh[2]) + _scale(jinv[3][1], Dh[3]),
+     _scale(jinv[1][2], Dh[1]) + _scale(jinv[2][2], Dh[2]) + _scale(jinv[3][2], Dh[3]),
+     _scale(jinv[1][3], Dh[1]) + _scale(jinv[2][3], Dh[2]) + _scale(jinv[3][3], Dh[3]))
 
 """
     evolved_sets(p::GHProblem) -> Tuple

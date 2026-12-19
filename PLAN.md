@@ -1718,7 +1718,9 @@ script's checkpoint is its own, as on a brick.
    a reduced ball, where the two differ (above): measure on
    `symmetric_ball_tests.jl` and say so, or keep the mirror planes' blocks by
    name if a refinement there turns out to need it.
-5. **GH-9 on the ball.** Lift the refusal. `slice_momentum_kernel!` gets a
+5. *(Done 2026-12-18:* `CODE.md`, "The initial state from 3+1 data (GH-9)";
+   `HISTORY.md`, "Building GH-11".*)*
+   **GH-9 on the ball.** Lift the refusal. `slice_momentum_kernel!` gets a
    shell branch with piece 3's chain rule, and `x` from the problem's physical
    positions (`BallCorners`); the fill between the two kernels is the one
    `prepare!` runs on the ball. The refusal of an interior stays.
