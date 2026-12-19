@@ -1324,6 +1324,14 @@ was GH-7 on the brick, above.
   (`gh_operators`), the first default of `ops` in this package: GH-11's API
   names no `ops`, and a default equal to the rule does not hide it.
 
+- **Piece 3, `ADMMetric` in the shells** (2026-12-18): the adapter's kernel object
+  on the ball, `BoundBallADMMetric`, and `adm_vars`' chart method in
+  `src/admvars.jl`. The plan first meant to refuse a ball's adapter by name and
+  build the chain rule after; both landed in one piece, so the refusal was never
+  needed. Before it a shell's `K` was the logical derivative's, off by `0.86`–`2.2`
+  of its scale on the test's hole, and nothing refused it. The brick's adapter is
+  unchanged but for a fifth type parameter, `nothing` there.
+
 ## Public access to the vertex metric
 
 `adm_vars` (`src/admvars.jl`) was added 2026-11-05, for TreeGRRMHD's GH-1. The refusal of a spacing `inv_h` of another precision than the array's was added in review, 2026-11-05. The measurements under "Measured" there (the CPU, the convergence, the allocation, Metal, and the H200 in Symmetry jobs 590175 and 590181) are of 2026-11-05.

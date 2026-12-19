@@ -1698,7 +1698,9 @@ script's checkpoint is its own, as on a brick.
    with the layout as the schedule's atlas, the glue at order `q + 2` and the
    sphere's hook — as `ball_problem` does on a forest of its own and `evolve!`
    on a brick. `ball_problem` and `evolve!` call it.
-3. **`ADMMetric` on the ball.** First a refusal by name of a ball problem's
+3. *(Done 2026-12-18:* `CODE.md`, "The vertex metric on the ball (GH-11)";
+   `HISTORY.md`, "Building GH-11".*)*
+   **`ADMMetric` on the ball.** First a refusal by name of a ball problem's
    adapter, so that nothing reads a wrong `K` while the rest is built. Then the
    bound adapter carries the ball's `patches`, `layout` and logical corners: a
    cube block answers as today, a shell block takes the logical first

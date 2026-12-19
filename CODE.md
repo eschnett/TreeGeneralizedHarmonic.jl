@@ -77,6 +77,7 @@ research project; the inherited documents live in `notes/`.
   - [The verbs (GH-4)](#the-verbs-gh-4)
   - [The regrid and the constraints of a segment (GH-7)](#the-regrid-and-the-constraints-of-a-segment-gh-7)
   - [The problem on a given forest (GH-11)](#the-problem-on-a-given-forest-gh-11)
+  - [The vertex metric on the ball (GH-11)](#the-vertex-metric-on-the-ball-gh-11)
   - [The initial state from 3+1 data (GH-9)](#the-initial-state-from-31-data-gh-9)
   - [Why 3+1 variables at the vertices](#why-31-variables-at-the-vertices)
 - [Public access to the vertex metric](#public-access-to-the-vertex-metric)
@@ -4411,6 +4412,49 @@ form's — its type, its initial state and its right-hand side bit for bit
 `ball_problem`'s type, operators and `hmin`, and a forest of patches without
 its layout is refused (`ball_tests.jl`, five claims, quick tier). Both cost
 under a second beside the testsets around them.
+
+### The vertex metric on the ball (GH-11)
+
+```julia
+at = GH.ADMMetric(GH.prepare!(gh, ug, t))(Mv)   # Mv on the ball's forest
+(; α, β, γ, K) = at(n, b)                       # every block, every patch
+```
+
+GH-1's adapter answers at the owned vertices of every block of the cube and the
+shells, in Cartesian components (`src/admvars.jl`): the second piece of
+TreeGRRMHD's GH-11 that was missing ([history](HISTORY.md#building-gh-11-from-2026-12-18)).
+
+- **On a brick nothing changed**: `ADMMetric(p)` carries `nothing` for the ball
+  and binds to the same kernel object, `BoundADMMetric`, as before.
+- **On the ball** it binds to `BoundBallADMMetric`, which branches per block on
+  its patch. A cube block calls the brick's `adm_vars` with the cube's physical
+  spacing. A shell block takes the same stencil along its logical axes and the
+  chain rule `∂_i h = (∂ξ^a/∂x^i) D_a h`, with the inverse of `chart_jacobian`
+  at the vertex's logical position, into the same `_extrinsic_curvature`: the
+  shells' right-hand side's gradient, spelled the same way. `K_ij` needs first
+  derivatives only, so the map's Hessian does not enter.
+- **The copies of a glued vertex** agree in `α`, `β` and `γ` exactly, the state
+  being unified, and in `K` to the two patches' stencils' truncation.
+- **Until 2026-12-18 a shell's `K` was wrong, and not refused**: the adapter
+  differentiated along the logical axes with the logical spacing and applied
+  no chain rule.
+
+**Measured** (2026-12-18, `ball_tests.jl`; the hole outside the ball of "The
+cube and the shells", unified, at `t = 1/3`):
+
+- **The cube's blocks are the brick's**: the contract's fields and `√γ` are
+  `adm_vars` at the cube's physical spacing bit for bit; `γu`, which the
+  contract does not carry, differs by `8.7·10⁻¹⁹` in near-zero entries (one
+  function inlined at two call sites).
+- **`K` against `ExtrinsicCurvature`** at `N = 8`, relative to its scale on each
+  patch: `2.8·10⁻⁶` in the cube and `1.3·10⁻⁴`–`1.4·10⁻³` in the shells;
+  without the chain rule, the adapter of before, `0.86`–`2.2` in every shell.
+  From `N = 8` to `16` it falls at order `3.81`–`3.93` in the shells and `5.85`
+  in the cube (gate tier).
+- **The metric** is the analytic one to `2.2·10⁻¹⁶` at every owned vertex, the
+  copies of a glued vertex hold one `α`, `β`, `γ` bit for bit and one `K` to
+  `6.0·10⁻⁶`, and a consumer's kernel reads the host's metric bit for bit and
+  its `K` to `0.6 ε` of its scale.
 
 ### The initial state from 3+1 data (GH-9)
 
