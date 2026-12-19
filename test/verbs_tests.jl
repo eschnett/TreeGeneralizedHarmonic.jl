@@ -109,6 +109,36 @@ verbs_step_limit!(u, _, p, t) = GHV.step_limit!(view(u, p.s[2]), p.gh, t)
     @test isequal(view(u, s[1]), other0)
 end
 
+@testset "GHProblem on a given forest is the problem of its own field set and schedule" begin
+    # Guards the constructor a script calls on the forest it shares with another
+    # package's sets (GH-11, added 2026-12-18): its state's set and schedule are the
+    # ones a caller would build — twenty vertex variables, `G = q/2 + 1`, the
+    # interface-order rule's operators — so the problem is the field-set form's
+    # bit for bit, and its set lives on the caller's forest, which a regrid of that
+    # forest then moves. The gauge wave of the first testset; nothing is evolved.
+    T = Float64
+    q = 4
+    case = gauge_wave_case(T; A=T(1 // 20), d=one(T), ε_KO=T(1 // 2), γ0=one(T),
+                           γ2=T(-1 // 2))
+    forest = gh_forest(T, case; N=8, roots=2)
+    p = GHProblem(forest, case; q=q)
+    @test p.U.forest === forest && p.U.nvars == 2NC && all(==(q ÷ 2 + 1), p.U.G)
+    @test p.schedule.operators == Operators(prolongation=q + 2, restriction=q + 2)
+    fs = FieldSet{T}(forest, 2NC; G=q ÷ 2 + 1, centering=vertexcentered(3))
+    pr = GHProblem(fs, GhostSchedule(fs, Operators(prolongation=q + 2,
+                                                   restriction=q + 2)), case; q=q)
+    @test typeof(p) === typeof(pr)
+    u = statevector(p.U)
+    ur = statevector(fs)
+    GHV.initial_state!(u, p, zero(T))
+    GHV.initial_state!(ur, pr, zero(T))
+    @test isequal(u, ur)
+    du, dur = similar(u), similar(ur)
+    gh_rhs!(du, u, p, zero(T))
+    gh_rhs!(dur, ur, pr, zero(T))
+    @test isequal(du, dur)
+end
+
 @testset "On a segment, the limiters, the speed and the initial state are a vector of its own's" begin
     # Guards the integrator-free limiters where they write: the range projection
     # (a kernel over `statearray` of the segment, and a fold over `diag`) and the

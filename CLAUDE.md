@@ -1234,7 +1234,9 @@ what is specific to a GR code. Each is in `CODE.md` with its reason.
   with `ε_KO = 0` is not a bug in the stencils (`CODE.md`, "Lineage: what is inherited and what changes").
 - **The interface-order rule.** This system takes second derivatives,
   so prolongation order `p = q + 2` (order 6 at `q = 4`), or the global
-  rate drops by one. Never give `ops` a default that hides it; TreeAMR
+  rate drops by one. Never give `ops` a default that hides it — the one
+  default there is, `GHProblem(forest, case)`'s, is `gh_operators(q)`, the
+  rule itself; TreeAMR
   refuses `G` below `p/2 − 1` and this package's `G = q/2 + 1` clears it (`CODE.md`, "The interface-order rule, and what it costs a second-order system").
 - **Don't name a keyword `maxlevel`.** It shadows TreeAMR's exported
   `maxlevel(forest)` inside the function body. Use `maxlevel_cap`.

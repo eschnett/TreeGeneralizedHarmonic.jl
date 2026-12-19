@@ -687,10 +687,7 @@ function evolve!(::Type{T}, case::GHCase{T}; forest=nothing, q::Integer, ops,
     # through the atlas (added 2026-12-01).
     outer_hook(c, t) = layout === nothing ? dirichlet(c, t) : ball_dirichlet(layout, c, t)
     U = if ck === nothing
-        FieldSet{T}(forest, 2NC; G=G, centering=vertexcentered(3),
-                    parity=state_parity(forest), rotation=state_rotation(forest),
-                    halfturn=state_halfturn(forest), backend=backend,
-                    glue=layout === nothing ? :copy : :interpolate)
+        gh_fields(T, forest; q=q, layout=layout, backend=backend)
     else
         # The loaded field set's layout is the file's; it is checked against
         # the run's, since every kernel and the schedule assume this one.

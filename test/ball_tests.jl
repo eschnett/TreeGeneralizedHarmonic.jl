@@ -100,6 +100,26 @@ end
         @test all(iszero, worst)
     end
 
+    # Guards GH-11's constructor on a forest of patches (added 2026-12-18): a script
+    # builds the forest from the layout itself and asks for the problem on it, which
+    # must be `ball_problem`'s — the set interpolated across the glues, the
+    # schedule with the atlas and the glue's order — and refuse the forest without
+    # its layout, whose positions are logical, by name.
+    @testset "GHProblem on a forest of patches is ball_problem's, and needs the layout" begin
+        layout = ball_layout_b5(T)
+        case = ball_case(T, Minkowski(); layout=layout, ε_KO=T(1 // 2), γ0=one(T),
+                         γ2=zero(T))
+        forest = TMP_B5.layout_forest(T, layout; N=8)
+        p = GHProblem(forest, case; q=4, layout=layout)
+        pb = ball_problem(T, case, layout; N=8, q=4)
+        @test typeof(p) === typeof(pb) && p.U.forest === forest
+        @test p.U.glue === :interpolate && p.ball isa BallGeometry
+        @test p.schedule.operators == pb.schedule.operators
+        @test p.ball.hmin == pb.ball.hmin
+        @test_throws "only the atlas knows" GHProblem(TMP_B5.layout_forest(T, layout; N=8),
+                                                      case; q=4)
+    end
+
     # The constraint monitors on the ball (holes in the cube): a spinning harmonic
     # hole of mass one, boosted at `1/5` and centred at `(9, 4, −3)`, outside the
     # ball of radius 4 — an exact vacuum solution in harmonic coordinates, so

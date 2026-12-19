@@ -76,6 +76,7 @@ research project; the inherited documents live in `notes/`.
   - [What this package takes (GH-3)](#what-this-package-takes-gh-3)
   - [The verbs (GH-4)](#the-verbs-gh-4)
   - [The regrid and the constraints of a segment (GH-7)](#the-regrid-and-the-constraints-of-a-segment-gh-7)
+  - [The problem on a given forest (GH-11)](#the-problem-on-a-given-forest-gh-11)
   - [The initial state from 3+1 data (GH-9)](#the-initial-state-from-31-data-gh-9)
   - [Why 3+1 variables at the vertices](#why-31-variables-at-the-vertices)
 - [Public access to the vertex metric](#public-access-to-the-vertex-metric)
@@ -4261,12 +4262,11 @@ package's verbs of the same names ([history](HISTORY.md#building-gh-4-2026-11-09
   own.
 - **What the script does not get here.** TreeGRRMHD's step-11 sketch also
   names the following, which are not built:
-  - a `GHProblem(forest, case; q)` that builds its own field set and
-    schedule (GH-11's, `PLAN.md`, "Step GH-11 — The coupling on a ball");
   - a `GHCase` from a bare metric.
 
-  These wait for step 11 to need them (**open**). The regrid branch's verbs
-  and the constraints of a segment are GH-7's, [below](#the-regrid-and-the-constraints-of-a-segment-gh-7).
+  It waits for step 11 to need it (**open**). The regrid branch's verbs and the
+  constraints of a segment are GH-7's, [below](#the-regrid-and-the-constraints-of-a-segment-gh-7),
+  and the problem on the script's own forest is GH-11's, [below](#the-problem-on-a-given-forest-gh-11).
 - **`initial_state!(u, p, adm, t)`**, the same verb with a metric adapter, starts
   from 3+1 data sampled at the owned vertices: [The initial state from 3+1
   data (GH-9)](#the-initial-state-from-31-data-gh-9).
@@ -4377,6 +4377,40 @@ tier, 32 s alone at one thread, most of it the ADM monitor's compilation):
   regrids once from 1296 blocks to 400 with its chunk's case swapped for the
   run's, its tracked geometry rebuilt and its fitted targets made anew (both to
   `3/20 M`, `q = 2`, against `main` at 6816fc3 in a worktree of its own).
+
+### The problem on a given forest (GH-11)
+
+```julia
+forest = layout_forest(T, layout; N)         # or gh_forest(T, case; N, roots)
+gh = GH.GHProblem(forest, case; q, layout)   # layout = nothing on a brick
+```
+
+A script that owns the loop builds the forest itself, puts its own sets on it,
+and asks for this package's problem on the same forest, so that one `regrid!`
+moves every set ([GH-7](#the-regrid-and-the-constraints-of-a-segment-gh-7)). The
+first piece of TreeGRRMHD's GH-11 (`PLAN.md`, "Step GH-11 — The coupling on a
+ball").
+
+- **The state's set** is `gh_fields(T, forest; q, layout, backend)`: twenty
+  variables at the vertices, `G = q/2 + 1`, the state's parities and turns on a
+  forest with mirrors or turns, and on a forest of patches `glue =
+  :interpolate`. It is the one place the set is made: `ball_problem` and
+  `evolve!` call it too.
+- **The schedule** takes `ops`, by default `gh_operators(q; layout)` — the
+  [interface-order rule](#the-interface-order-rule-and-what-it-costs-a-second-order-system)
+  itself, prolongation and restriction at `q + 2` and on a forest of patches the
+  glue at `q + 2` — and `layout` as its atlas.
+- **A forest of patches without its layout is refused**, by name, before the set
+  is made: its positions are logical, and only the atlas places them.
+- Every other keyword is the field-set form's, `GHProblem(U, schedule, case)`;
+  `ball_problem(T, case, layout; N, q)` is this on `layout_forest(T, layout; N)`.
+
+**Measured** (2026-12-18): on the gauge wave the problem is the field-set
+form's — its type, its initial state and its right-hand side bit for bit
+(`verbs_tests.jl`, five claims, quick tier); on the thirteen-patch ball it has
+`ball_problem`'s type, operators and `hmin`, and a forest of patches without
+its layout is refused (`ball_tests.jl`, five claims, quick tier). Both cost
+under a second beside the testsets around them.
 
 ### The initial state from 3+1 data (GH-9)
 

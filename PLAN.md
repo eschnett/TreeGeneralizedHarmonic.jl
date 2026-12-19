@@ -1691,7 +1691,9 @@ script's checkpoint is its own, as on a brick.
    `settle!` and `stage_limit!`, which the script runs on the whole state
    vector. `evolve!`'s regrid is then rewritten through them, so that there is
    one code path.
-2. **`GHProblem(forest, case; q, layout = nothing, …)`** builds its vertex set
+2. *(Done 2026-12-18:* `CODE.md`, "The problem on a given forest (GH-11)";
+   `HISTORY.md`, "Building GH-11".*)*
+   **`GHProblem(forest, case; q, layout = nothing, …)`** builds its vertex set
    and schedule on the given forest — on a ball interpolated across the glues,
    with the layout as the schedule's atlas, the glue at order `q + 2` and the
    sphere's hook — as `ball_problem` does on a forest of its own and `evolve!`

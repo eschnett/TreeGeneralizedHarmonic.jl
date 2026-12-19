@@ -393,13 +393,7 @@ device, as for a brick's [`GHProblem`](@ref) (`CODE.md`, "Running distributed").
 function ball_problem(::Type{T}, case::GHCase{T}, layout; N, q, frozen::Bool=false,
                       simd_width=nothing, comm=nothing, backend=CPU()) where {T}
     forest = TreeMultiPatch.layout_forest(T, layout; N=N, comm=comm)
-    U = FieldSet{T}(forest, 2NC; G=q ÷ 2 + 1, centering=vertexcentered(3),
-                    glue=:interpolate, parity=state_parity(forest),
-                    rotation=state_rotation(forest), halfturn=state_halfturn(forest),
-                    backend=backend)
-    ops = Operators(prolongation=q + 2, restriction=q + 2, glue=q + 2)
-    schedule = GhostSchedule(U, ops; atlas=layout)
-    return GHProblem(U, schedule, case; q=q, layout=layout, frozen=frozen,
+    return GHProblem(forest, case; q=q, layout=layout, backend=backend, frozen=frozen,
                      simd_width=simd_width)
 end
 

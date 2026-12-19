@@ -92,6 +92,7 @@ The briefs of the finished steps are under
   - [Building GH-4 (2026-11-09)](#building-gh-4-2026-11-09)
   - [Building GH-9 (2026-11-30)](#building-gh-9-2026-11-30)
   - [Building GH-7 (2026-12-18)](#building-gh-7-2026-12-18)
+  - [Building GH-11 (from 2026-12-18)](#building-gh-11-from-2026-12-18)
 - [Public access to the vertex metric](CODE.md#public-access-to-the-vertex-metric)
 - [Precision, threads, devices](CODE.md#precision-threads-devices)
   - [The thread workload](#the-thread-workload)
@@ -1306,6 +1307,22 @@ and the method `constraint_norms(p, u, t)` in `src/stepping.jl`, and
   the branch alike, at one thread and at two (`StackOverflowError`, or a
   `ReadOnlyMemoryError` on a worker thread); with `ulimit -s 65520` it ran.
   Not diagnosed: the suite runs that case in its gate tier, on Linux.
+
+### Building GH-11 (from 2026-12-18)
+
+GH-11, the coupling on a ball, was requested by TreeGRRMHD for its rung P6, and
+rewritten on 2026-12-18 against this package's `main` (6816fc3) and TreeAMR
+0.4.1. It is built piece by piece as `PLAN.md`'s step GH-11; its first piece
+was GH-7 on the brick, above.
+
+- **Piece 2, the problem on a given forest** (2026-12-18):
+  `GHProblem(forest, case; q, layout, ops, backend, kwargs...)` and the helpers
+  `gh_fields` and `gh_operators` in `src/evolution.jl`. `ball_problem` and
+  `evolve!`'s state set go through them, so the set is made in one place. The
+  layout check moved into `check_layout_given`, which the new form calls before
+  it builds the set. `ops` defaults to the interface-order rule's operators
+  (`gh_operators`), the first default of `ops` in this package: GH-11's API
+  names no `ops`, and a default equal to the rule does not hide it.
 
 ## Public access to the vertex metric
 
