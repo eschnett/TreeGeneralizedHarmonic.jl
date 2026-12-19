@@ -75,6 +75,7 @@ research project; the inherited documents live in `notes/`.
   - [What this package provides (GH-1)](#what-this-package-provides-gh-1)
   - [What this package takes (GH-3)](#what-this-package-takes-gh-3)
   - [The verbs (GH-4)](#the-verbs-gh-4)
+  - [The regrid and the constraints of a segment (GH-7)](#the-regrid-and-the-constraints-of-a-segment-gh-7)
   - [The initial state from 3+1 data (GH-9)](#the-initial-state-from-31-data-gh-9)
   - [Why 3+1 variables at the vertices](#why-31-variables-at-the-vertices)
 - [Public access to the vertex metric](#public-access-to-the-vertex-metric)
@@ -4261,12 +4262,11 @@ package's verbs of the same names ([history](HISTORY.md#building-gh-4-2026-11-09
 - **What the script does not get here.** TreeGRRMHD's step-11 sketch also
   names the following, which are not built:
   - a `GHProblem(forest, case; q)` that builds its own field set and
-    schedule;
-  - a `GHCase` from a bare metric;
-  - `constraint_norms(p, u, t)`;
-  - the regrid branch's `flags`, `regrid_pairs` and `rebuild`.
+    schedule (GH-11's, `PLAN.md`, "Step GH-11 — The coupling on a ball");
+  - a `GHCase` from a bare metric.
 
-  These wait for step 11 to need them (**open**).
+  These wait for step 11 to need them (**open**). The regrid branch's verbs
+  and the constraints of a segment are GH-7's, [below](#the-regrid-and-the-constraints-of-a-segment-gh-7).
 - **`initial_state!(u, p, adm, t)`**, the same verb with a metric adapter, starts
   from 3+1 data sampled at the owned vertices: [The initial state from 3+1
   data (GH-9)](#the-initial-state-from-31-data-gh-9).
@@ -4308,6 +4308,75 @@ claims, quick tier):
   hole evolutions skipped, in 12m36.
 - **The full suite on Symmetry** (job 594412, EPYC 7543, four threads)
   passes 5744 of 5744 in 27m48, with this file in 12 s.
+
+### The regrid and the constraints of a segment (GH-7)
+
+```julia
+fl = GH.flags(gh, ug, t; buffer, travel)     # the indicator's flags, on a segment
+regrid!(forest, (GH.regrid_pairs(gh, t)..., MHD.regrid_pairs(mhd, t)...); flags = fl)
+gh = GH.rebuild(gh, t)                       # the problem on the new mesh
+c = GH.constraint_norms(gh, ug, t; matter)   # the record's constraint rows
+```
+
+What a script that owns the loop calls to regrid this package's set beside
+another package's in one `regrid!`, and to monitor the constraints of its
+segment: TreeGRRMHD's GH-7, with its names ([history](HISTORY.md#building-gh-7-2026-12-18)).
+`evolve!`'s regrid is these verbs, so the script's regrid and the driver's are
+one code path.
+
+- **`flags(p, u, t; buffer = 0, travel = 0)`** is `gh_indicator!`'s `flags`, one
+  per local block. Like every monitor it scatters `u` and fills the ghosts, so
+  it invalidates a preceding `prepare!`; it also leaves the working array
+  holding `u`, which is what `regrid!` moves. A script that wants the
+  indicator's `τ_max` or centroid calls `gh_indicator!`, as `evolve!` does for
+  its record.
+- **`regrid_pairs(p, t; case = p.case)`** is `(p.U => (p.schedule, hook),)`,
+  the hook the right-hand side fills with at `t` (`gh_boundary`: a brick's
+  Dirichlet faces, the ball's sphere), or `(p.U => p.schedule,)` where the case
+  has no outer face. TreeAMR's `fs => (schedule, hook)` replaces `boundary` for
+  that set's fill, so the hook travels with the set and the other package's
+  sets keep theirs. The problem's other sets, `diag` and a sampled `Hsrc`, are
+  not in it, though GH-7's request named them `=> nothing`: `rebuild` makes
+  them anew, and resizing them through the transfer is work thrown away, as
+  `evolve!` has always skipped it. `case` replaces the problem's for the hook,
+  which is how `evolve!` regrids a pair whose chunk carries its tracks' case.
+- **`rebuild(p, t)`** is the problem on the new mesh: a schedule with `p`'s
+  operators and, on the ball, its atlas; the gauge source resampled at `t`; the
+  monitors' set and the per-block metadata anew; every other setting carried
+  over — the accounting, the target's rate, the trailing ramp, the exact target,
+  the SIMD width, the layout and the sphere's `frozen`. A `:fitted` problem
+  gets an empty target cache on the new mesh and keeps its fits. It forms no
+  state: `statevector`, `gather!`, the fill that unifies the transferred copies
+  (`settle!`) and `stage_limit!` are the script's, over its whole vector, as
+  in `evolve!`. Its keywords (`case`, `interior`, `target`, `fits`,
+  `t_target`) replace what is carried, for `evolve!`'s tracked geometry, which
+  is rebuilt in the new mesh's spacings.
+- **`constraint_norms(p, u, t; matter = nothing, mask)`** is `gh_constraint!`,
+  `adm_constraint!` with the matter, and `constraint_norms(p)`: the gauge rows
+  and, with a matter adapter, `ℋ − 16πρ` and `ℳ_i − 8πS_i`. It scatters `u`.
+- **Public, not exported**, as GH-4's verbs; `constraint_norms` was exported
+  already, and this is a method of it.
+
+**Measured** (2026-12-18, `test/verbs_tests.jl`, one testset of 13 claims, quick
+tier, 32 s alone at one thread, most of it the ADM monitor's compilation):
+
+- **On a segment** of a two-set vector, at an offset, `flags` is the indicator
+  on a vector of its own and `constraint_norms` the two monitors and the norms,
+  bit for bit.
+- **One `regrid!` over both packages' sets** — the adaptive hole fixture's
+  mesh, a root block in a corner refined by hand, beside a cell-centered set
+  of three variables — moves both, and this package's state after `rebuild`
+  and `settle!` is the set regridded alone with the hook as `boundary` and a
+  problem built by hand, bit for bit. `rebuild` keeps the problem's type, its
+  case, interior, accounting and SIMD width, and makes the schedule and `diag`
+  anew.
+- **`evolve!` through the verbs is the `evolve!` before them**, bit for bit —
+  the state, the mesh and every record — on the adaptive hole fixture
+  regridding once (127 → 120 blocks, `checkpoint_tests.jl`'s), and on the
+  fitted harmonic head-on pair at `d = 8` with `coarsen_tol = 3/10`, which
+  regrids once from 1296 blocks to 400 with its chunk's case swapped for the
+  run's, its tracked geometry rebuilt and its fitted targets made anew (both to
+  `3/20 M`, `q = 2`, against `main` at 6816fc3 in a worktree of its own).
 
 ### The initial state from 3+1 data (GH-9)
 

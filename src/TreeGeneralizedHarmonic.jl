@@ -187,6 +187,9 @@ export state_partition, gh_limiter!, gh_integrator, gh_solve, ProblemRef
 # above; its method `max_speed(p, u, t)` is the speed for `Δt`.
 public prepare!, settle!, rhs!, stage_limit!, step_limit!, initial_state!, evolved_sets,
     unify_state!, state_unified, state_deviation
+# GH-7's verbs, the regrid and the constraints of a segment (added 2026-12-18), with
+# TreeGRRMHD's names; `constraint_norms` is exported above, and this adds a method.
+public flags, regrid_pairs, rebuild
 
 # Constraints and the masks their norms take
 export AllPoints, is_evolved, adm_constraints_at_node

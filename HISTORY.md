@@ -91,6 +91,7 @@ The briefs of the finished steps are under
   - [Building GH-3 (2026-11-09)](#building-gh-3-2026-11-09)
   - [Building GH-4 (2026-11-09)](#building-gh-4-2026-11-09)
   - [Building GH-9 (2026-11-30)](#building-gh-9-2026-11-30)
+  - [Building GH-7 (2026-12-18)](#building-gh-7-2026-12-18)
 - [Public access to the vertex metric](CODE.md#public-access-to-the-vertex-metric)
 - [Precision, threads, devices](CODE.md#precision-threads-devices)
   - [The thread workload](#the-thread-workload)
@@ -1270,6 +1271,41 @@ parts are `initial_state!(u, p, adm, t)` and its two kernels in
   through a git clone of General because the package server's snapshot of 19:17
   UTC did not yet have `0.2.1`. The numbers under "The initial state from 3+1
   data (GH-9)" came out the same, bit for bit.
+
+### Building GH-7 (2026-12-18)
+
+GH-7, the regrid verbs and the constraints of a segment, was requested by
+TreeGRRMHD with its step 11 (its `CODE.md`, "GH-7", "wanted; workaround") and
+worked around there in `coupled/gh7.jl` from TreeGH's exports. It was built
+2026-12-18 as the first piece of step GH-11 (`PLAN.md`), since GH-11 asks for
+the same verbs on the ball. The parts are `flags`, `regrid_pairs`, `rebuild`
+and the method `constraint_norms(p, u, t)` in `src/stepping.jl`, and
+`evolve!`'s regrid (`regrid_forest`, and its rebuild, renamed
+`rebuild_problem`) routed through them.
+
+- **Where it departs from the request.** `regrid_pairs` leaves out `diag` and
+  a sampled `Hsrc`, which the request named `=> nothing`: `rebuild` makes both
+  anew, and `evolve!` has never moved them. `constraint_norms` runs
+  `gh_constraint!` as well as `adm_constraint!`, as the workaround does, since
+  the gauge rows are `gh_constraint!`'s. `rebuild` and `regrid_pairs` take
+  keywords that replace what they carry (`case`, and for `rebuild` the
+  interior, the target, the fits and `t_target`): `evolve!` regrids a pair with
+  the run's case where its chunk carries the tracks' (`case_at`), and rebuilds a
+  tracked geometry in the new mesh's spacings.
+- **The hook travels with the set**, `fs => (schedule, hook)`, where `evolve!`
+  passed it as `regrid!`'s `boundary`: TreeAMR fills a set that brings its own
+  hook with it, so the two are one fill, and in a script's single `regrid!` the
+  other package's sets keep their own.
+- **Bit for bit against the `evolve!` before it**, compared by a script against
+  a worktree of `main` (6816fc3): the adaptive hole fixture, the fitted
+  harmonic pair (both under "The regrid and the constraints of a segment
+  (GH-7)" in `CODE.md`) and a single fitted hole, whose mesh did not move.
+- **A stack overflow on the development machine, older than GH-7.** The single
+  fitted hole's run (`fit_tests.jl`'s adaptive `:fitted` case, to `3/20 M`)
+  overflowed the stack in `gpu_fit_target_kernel!` under PoCL on `main` and on
+  the branch alike, at one thread and at two (`StackOverflowError`, or a
+  `ReadOnlyMemoryError` on a worker thread); with `ulimit -s 65520` it ran.
+  Not diagnosed: the suite runs that case in its gate tier, on Linux.
 
 ## Public access to the vertex metric
 

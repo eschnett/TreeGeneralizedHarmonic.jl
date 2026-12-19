@@ -891,11 +891,14 @@ what is specific to a GR code. Each is in `CODE.md` with its reason.
   See `CODE.md`, "Time integration".
 - **A script's verbs are `public`, not exported, and `rhs!` reads what
   `prepare!` left.** `prepare!`, `rhs!`, `stage_limit!`, `step_limit!`,
-  `initial_state!` and `evolved_sets` share TreeGRRMHD's names: qualify
-  them. Anything that scatters between `prepare!` and `rhs!` (`max_speed`, a
-  monitor, `gh_dt`, `initial_state!`) makes `rhs!` evaluate another state,
-  and nothing checks. A segment must be a contiguous view, since the CPU
-  lanes store through a pointer. See `CODE.md`, "The verbs (GH-4)".
+  `initial_state!`, `evolved_sets`, `flags`, `regrid_pairs` and `rebuild`
+  share TreeGRRMHD's names: qualify them. Anything that scatters between
+  `prepare!` and `rhs!` (`max_speed`, a monitor, `flags`, `constraint_norms`,
+  `gh_dt`, `initial_state!`) makes `rhs!` evaluate another state, and
+  nothing checks. A segment must be a contiguous view, since the CPU lanes
+  store through a pointer. `evolve!`'s regrid is GH-7's verbs: a change to
+  it is a change to them. See `CODE.md`, "The verbs (GH-4)" and "The regrid
+  and the constraints of a segment (GH-7)".
 - **The RHS never mutates `u`, and the state has exactly three writers**. Both limiters
   are **integrator keywords**, passed by `gh_integrator` (`src/stepping.jl`)
   and nowhere else. **Under IMEXRungeKutta the two are

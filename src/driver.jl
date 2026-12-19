@@ -2036,40 +2036,42 @@ function evolve!(::Type{T}, case::GHCase{T}; forest=nothing, q::Integer, ops,
     # — cannot hold them beside the new problem's arrays. Dropped there and
     # not before the regrid, a regrid that leaves the mesh as it was keeps
     # the scratch for the next chunk.
-    regrid_forest(schedule, stop, flags) =
-        regrid!(U.forest, U => schedule; flags=flags, buffer=0,
-                boundary=outer_hook(case, stop))
-    function rebuild(stop)
-        mesh = U.forest
-        schedule = GhostSchedule(U, ops; atlas=layout)
+    #
+    # **Both are the script's verbs (GH-7, added 2026-12-18)**: the pairs are
+    # `regrid_pairs`'s and the problem `rebuild`'s, so that a script that regrids
+    # this package's set beside another's does what `evolve!` does. `evolve!`
+    # passes its own case — a pair's chunk carries its tracks' case
+    # (`case_at`), and the hook and the rebuilt problem are the run's case's —
+    # and the geometry, the target and the fits it moved with the mesh.
+    regrid_forest(p, stop, flags) =
+        regrid!(U.forest, regrid_pairs(p, stop; case=case); flags=flags, buffer=0)
+    function rebuild_problem(p_old, stop)
         # A tracked geometry is rebuilt on the new mesh from the same track —
         # its offset and ramp are stated in the mesh's spacings — and the
         # problem's constructor asserts it, as it asserts the sphere (step 8d).
-        g = tracked ? geometry(mesh, stop, tr) : geom
+        g = tracked ? geometry(U.forest, stop, tr) : geom
         # A fitted run's cache is made anew on the new mesh and filled at the
         # next chunk's start from the same fits — a fit is a polynomial in `x`
         # and does not know the mesh (proposed in step 8e).
-        p = GHProblem(U, schedule, case; q=q, t=stop,
-                      interior=tracked ? kgeom(g, stop) : g, accounting=acc,
-                      target=fitmode ? target_cache(U) : nothing, fits=fits,
-                      t_target=stop, target_rate=rate_on, trail=trail_on,
-                      target_exact=exact_on, simd_width=simd_width, layout=layout)
-        u = statevector(U)
-        gather!(u, U)
+        p_new = rebuild(p_old, stop; case=case, interior=tracked ? kgeom(g, stop) : g,
+                        target=fitmode ? target_cache(U) : nothing, fits=fits,
+                        t_target=stop)
+        u_new = statevector(U)
+        gather!(u_new, U)
         # The transfer leaves the copies of a shared point as each block's
         # prolongation or copy made them: unified first (`CODE.md`, "Every state
         # is unified"), by a fill with the hook and a gather — a unify alone runs
         # no hook, and a refined block's new points on a prescribed wall hold
         # interpolated values (TreeAMR's recipe after `regrid!`).
-        settle!(p, u, stop)
+        settle!(p_new, u_new, stop)
         # The transferred state has not been through a step, so neither
         # limiter has run on it: the range projection (a no-op without
         # bounds) — the prolongation into a fresh fine block is unlimited and
         # can leave an owned point outside every range, TreeHydro's reason for
         # the same call — and the `:pasted` variant's paste, which every other
         # variant compiles away: `stage_limit!` (GH-4).
-        stage_limit!(u, p, stop)
-        return (; p, u, schedule, geom=g)
+        stage_limit!(u_new, p_new, stop)
+        return (; p=p_new, u=u_new, schedule=p_new.schedule, geom=g)
     end
 
     # **A restart regrids first** (decided 2026-10-01): the checkpoint was
@@ -2083,9 +2085,9 @@ function evolve!(::Type{T}, case::GHCase{T}; forest=nothing, q::Integer, ops,
     if ck !== nothing && c_done > 0 && regrid && c_done < nchunks &&
        case.refinement !== nothing
         ind0 = gh_indicator!(p, u, t_saved; buffer=bufferwidth, travel=travel)
-        if regrid_forest(schedule, t_saved, ind0.flags)
+        if regrid_forest(p, t_saved, ind0.flags)
             nregrids += 1
-            rg = rebuild(t_saved)
+            rg = rebuild_problem(p, t_saved)
             p, u, schedule, geom = rg.p, rg.u, rg.schedule, rg.geom
             tracked && ((geom_sampled, sample_t, sample_track) = (geom, t_saved, tr))
         end
@@ -2419,10 +2421,10 @@ function evolve!(::Type{T}, case::GHCase{T}; forest=nothing, q::Integer, ops,
         # (5) the regrid. **Not after the last chunk**: the forest that comes
         # back is then the one the returned state was computed on.
         if regrid && c < nchunks && ind !== nothing
-            if regrid_forest(schedule, stop, ind.flags)
+            if regrid_forest(p, stop, ind.flags)
                 nregrids += 1
                 integ_prev = nothing        # its scratch is the old mesh's
-                rg = rebuild(stop)
+                rg = rebuild_problem(p, stop)
                 p, u, schedule, geom = rg.p, rg.u, rg.schedule, rg.geom
                 tracked && ((geom_sampled, sample_t, sample_track) = (geom, stop, tr))
             end

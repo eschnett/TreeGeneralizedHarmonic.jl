@@ -1678,7 +1678,9 @@ script's checkpoint is its own, as on a brick.
 
 **Changes**, in this order; each piece ends with the suite green:
 
-1. **GH-7 on the brick.** `flags(p, u, t; buffer = 0, travel = 0)`,
+1. *(Done 2026-12-18:* `CODE.md`, "The regrid and the constraints of a
+   segment (GH-7)"; `HISTORY.md`, "Building GH-7 (2026-12-18)".*)*
+   **GH-7 on the brick.** `flags(p, u, t; buffer = 0, travel = 0)`,
    `regrid_pairs(p, t)`, `rebuild(p, t)` and `constraint_norms(p, u, t; matter
    = nothing, mask)`, `public`, with the semantics of TreeGRRMHD's GH-7. The
    pieces are `evolve!`'s own (`driver.jl`'s `regrid_forest` and `rebuild`):

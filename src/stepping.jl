@@ -245,6 +245,93 @@ Public, not exported.
 """
 evolved_sets(p::GHProblem) = (p.U,)
 
+# --- the regrid and the constraints of a segment (GH-7) ---------------------------
+
+"""
+    flags(p::GHProblem, u, t; buffer = 0, travel = 0) -> Vector
+
+The refinement flags of the state `u` at `t`, one per local block, for TreeAMR's
+`regrid!`: [`gh_indicator!`](@ref)'s `flags` (GH-7 of the coupling contract with
+TreeGRRMHD; `CODE.md`, "The regrid and the constraints of a segment (GH-7)").
+`u` may be a segment of a multi-set state vector. Like every monitor it scatters
+`u` and fills the ghosts, so it invalidates a preceding [`prepare!`](@ref).
+`buffer` and `travel` are `gh_indicator!`'s. A script that also wants the
+indicator's `τ_max` or centroid calls `gh_indicator!` itself, as `evolve!` does.
+Public, not exported.
+"""
+flags(p::GHProblem{T}, u, t; buffer::Integer=0, travel=zero(T)) where {T} =
+    gh_indicator!(p, u, t; buffer=buffer, travel=travel).flags
+
+"""
+    regrid_pairs(p::GHProblem, t; case = p.case) -> Tuple
+
+What TreeAMR's `regrid!` over several field sets takes for this problem, to be
+concatenated with the other package's pairs into one call (GH-7): the state's
+set with its schedule and the outer hook at `t`, `(p.U => (p.schedule, hook),)`,
+or `(p.U => p.schedule,)` where the case has no outer face. The hook is the one
+the right-hand side fills with ([`gh_boundary`](@ref)): a brick's Dirichlet
+faces, the ball's sphere. `case` replaces the problem's for the hook, which is
+how `evolve!` regrids a pair whose chunk carries its tracks' case.
+
+The problem's other sets — the monitors' `diag`, a sampled gauge source — are not
+moved: [`rebuild`](@ref) makes them anew on the new mesh, and resizing them
+through the transfer would be work thrown away. Public, not exported.
+"""
+function regrid_pairs(p::GHProblem, t; case=p.case)
+    hook = _gh_boundary(p.ball, case, t)
+    return hook === nothing ? (p.U => p.schedule,) : (p.U => (p.schedule, hook),)
+end
+
+"""
+    rebuild(p::GHProblem, t; case = p.case, interior = p.interior, target, fits,
+            t_target = p.t_target) -> GHProblem
+
+The problem on the mesh TreeAMR's `regrid!` just made (GH-7): a new schedule with
+`p`'s operators (and on the ball its atlas), the gauge source resampled at `t`,
+the monitors' set and the per-block metadata made anew, and every other setting
+of `p` carried over — the accounting, the target's rate, the trailing ramp, the
+exact target, the SIMD width, the layout and the sphere's `frozen`. A `:fitted`
+problem's target cache is made anew on the new mesh, empty: its fits are kept,
+and it is filled at the next refill (`refill_target`).
+
+It does not form a state: `statevector`, the gather, the fill that unifies the
+transferred copies ([`settle!`](@ref)) and [`stage_limit!`](@ref) are the
+script's, over the whole state vector, as `evolve!` does them. The keywords
+replace what is carried, for a caller whose geometry, case or target moved with
+the mesh (`evolve!`'s tracked geometry). Public, not exported.
+"""
+function rebuild(p::GHProblem{T,G,q,HASH,DISS,INT,W}, t; case=p.case,
+                 interior=p.interior,
+                 target=p.target === nothing ? nothing : target_cache(p.U),
+                 fits=p.fits, t_target=p.t_target) where {T,G,q,HASH,DISS,INT,W}
+    layout = ball_layout(p.ball)
+    schedule = GhostSchedule(p.U, p.schedule.operators; atlas=layout)
+    return GHProblem(p.U, schedule, case; q=q, t=T(t), interior=interior,
+                     accounting=p.accounting, target=target, fits=fits,
+                     t_target=T(t_target), target_rate=p.target_rate, trail=p.trail,
+                     target_exact=p.target_exact, simd_width=W, layout=layout,
+                     frozen=p.ball === nothing ? false : p.ball.frozen)
+end
+
+"""
+    constraint_norms(p::GHProblem, u, t; matter = nothing,
+                     mask = interior_mask(p.interior, t)) -> NamedTuple
+
+The constraints of the state `u` at `t`, as [`constraint_norms`](@ref)`(p)` reads
+them — `gauge_l2`, `gauge_linf`, `ham_l2`, `ham_linf`, `mom_l2`, `mom_linf` —
+after [`gh_constraint!`](@ref) and [`adm_constraint!`](@ref) with `matter` (GH-7):
+with a matter adapter the ADM rows are `ℋ − 16πρ` and `ℳ_i − 8πS_i`. `u` may be a
+segment; like every monitor this scatters it and invalidates a preceding
+[`prepare!`](@ref). On the ball the norms weigh a point by its physical volume
+and take a glued point once. Public; `constraint_norms` is exported.
+"""
+function constraint_norms(p::GHProblem{T}, u, t; matter=nothing,
+                          mask=interior_mask(p.interior, T(t))) where {T}
+    gh_constraint!(p, u, t; mask=mask)
+    adm_constraint!(p, u, t; mask=mask, matter=matter)
+    return constraint_norms(p)
+end
+
 """
     ProblemRef(p)
 
