@@ -225,7 +225,7 @@ const TREEAMR_NAMES = (
     :mesh_fold, :block_fold, :Sum, :Max, :Min, :addto,
     # Regridding
     :Refine, :Coarsen, :Keep, :flag_blocks, :buffered_flags, :complete_marks,
-    :regrid!, :adapt_to_initial_data!,
+    :regrid!, :adapt_to_initial_data!, :kept_blocks,
     # Running distributed (2026-10-19)
     :communicator, :blockrange,
     # Device-side flagging
@@ -265,7 +265,8 @@ const TREEIOHDF5_NAMES = (:save_checkpoint, :load_checkpoint)
 # any patch, which `forest.reflecting` does not show) and `patch_turn` (the
 # turned glue's plane and whether it is a half turn). And, from 2026-12-01,
 # `glue_read_leaves`, the leaves a glue's stencils read, which `regrid!` keeps
-# at their level and `glue_kept` asks for so that no mark asks to move them.
+# at their level; since 2026-12-18 `glue_kept` is TreeAMR's `kept_blocks` (in
+# `TREEAMR_NAMES`), and `ball_tests.jl` still reads these leaves to check it.
 const TREEAMR_INTERNAL = (:threadchunks, :inside, :stencil_hits, :stencil_position,
                           :commrank, :commsize, :allgather, :allgatherv, :bcast,
                           :RegridMark, :combine, :hasreflecting, :patch_turn,

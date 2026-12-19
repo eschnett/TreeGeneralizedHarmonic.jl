@@ -4352,6 +4352,18 @@ one code path.
   in `evolve!`. Its keywords (`case`, `interior`, `target`, `fits`,
   `t_target`) replace what is carried, for `evolve!`'s tracked geometry, which
   is rebuilt in the new mesh's spacings.
+- **On the ball** (GH-11, 2026-12-18) the same verbs carry the atlas:
+  `regrid_pairs`' hook is the sphere's (`ball_dirichlet(p.ball, case, t)`, which
+  carries `frozen`), `rebuild` passes the layout to the new schedule and
+  problem, since TreeAMR's `regrid!` takes no atlas, and `flags` keeps what
+  TreeAMR's `kept_blocks` keeps — for this package's set; a script's single
+  `regrid!` keeps the union over every set it moves, whatever the flags say.
+  Measured (`ball_tests.jl`, gate tier): one `regrid!` over this package's
+  pairs and a cell-centered set of three variables, on the Teukolsky wave of
+  the ball `(1, 2, 4)` of roots `(8, 1, 1)`, moves both, and the state after
+  `rebuild` and `settle!` is the set regridded alone with the sphere's hook as
+  `boundary`, bit for bit; `evolve!` regridding on that ball is `main`'s before
+  GH-7 bit for bit.
 - **`constraint_norms(p, u, t; matter = nothing, mask)`** is `gh_constraint!`,
   `adm_constraint!` with the matter, and `constraint_norms(p)`: the gauge rows
   and, with a matter adapter, `ℋ − 16πρ` and `ℳ_i − 8πS_i`. It scatters `u`.
@@ -8672,11 +8684,14 @@ blocks and nowhere else:
   level; the travelling margin is in the cube's physical cells. The
   initial-data cycle and the regrid fill through the atlas with the sphere's
   hook (`ball_dirichlet(layout, case, t)`).
-- **The marks keep exactly what TreeAMR's `regrid!` keeps** (`glue_kept`, from
-  the schedule): every block on a glued face — every shell block and the
-  cube's outer ring — and every block the glue's stencils read, their sources
-  and the neighbors that fill the ghosts those read (TreeAMR's
-  `glue_read_leaves`). `regrid!` drops the flags of these blocks silently, so
+- **The marks keep exactly what TreeAMR's `regrid!` keeps** (`glue_kept`, which
+  is TreeAMR's `kept_blocks` of the state's pair): every block on a kinked
+  glued face — every shell block and the cube's outer ring — and every block
+  the glue's stencils read, their sources and the neighbors that fill the
+  ghosts those read. A mirror plane or a turned face of a reduced ball keeps
+  nothing, so a refinement may cross it; until 2026-12-18 `glue_kept` asked a
+  face test of its own, which kept every cube block on a reduced ball's mirror
+  planes too ([history](HISTORY.md#building-gh-11-from-2026-12-18)). `regrid!` drops the flags of these blocks silently, so
   a mark that asks for one is lost, and the first runs, whose marks kept
   `glue_frozen`'s fixed ring of two blocks, refined nothing at all. How deep
   the guard reaches is set by the inner shells' radial spacing, not the

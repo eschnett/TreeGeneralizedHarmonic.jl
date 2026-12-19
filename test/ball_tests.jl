@@ -754,6 +754,9 @@ end
         @test ind.centroid !== nothing && maximum(abs, ind.centroid) < T(1 // 8)
         forest = p.U.forest
         kept = D.glue_kept(p.U, p.schedule)
+        # TreeAMR's answer, which GH-7's `flags` keeps (2026-12-18).
+        @test kept == kept_blocks(forest, (p.U => p.schedule,))
+        @test D.flags(p, u, zero(T); buffer=1) == ind.flags
         read = Set(TreeAMR.glue_read_leaves(forest, (p.U => p.schedule,)))
         @test all(kept[collect(read)])
         @test count(.!kept) == 64
@@ -767,6 +770,68 @@ end
         @test regrid!(forest, U2 => sch; flags=ind.flags, buffer=0)
         refined = Set(parentkey(k) for k in forest.leaves if level(k) == 1)
         @test refined == Set(old[asked])
+    end
+
+    # Guards GH-7's verbs on the ball (GH-11, added 2026-12-18): one `regrid!` over
+    # this package's pairs and another set's, on the indicator's flags, moves both,
+    # and this package's state after `rebuild` and `settle!` is its set regridded
+    # alone with the sphere's hook as `boundary` and a problem built by hand, bit
+    # for bit — the hook the sphere's, the schedule the atlas's, the glue's order
+    # carried. And `constraint_norms` of the state is the two monitors and the
+    # norms in sequence. A rebuild that dropped the atlas or the sphere's hook
+    # changes the state next to the sphere or across a glue.
+    @tier :gate @testset "GH-7's verbs regrid the ball beside another set, as evolve! does" begin
+        D = TreeGeneralizedHarmonic
+        layout = TMP_B5.ThirteenPatchBall{T}(1, 2, 4, (8, 1, 1))
+        bg = TeukolskyWave(T; amplitude=T(1 // 100), width=T(1 // 4))
+        case = with_refinement(ball_case(T, bg; layout=layout, ε_KO=T(1 // 2),
+                                         γ0=one(T), γ2=zero(T)),
+                               Refinement(T; refine_tol=T(2 // 5),
+                                          coarsen_tol=T(1 // 10), maxlevel_cap=1,
+                                          floor_margin=zero(T), ceiling_cells=1))
+        t = T(1 // 20)
+        forest = TMP_B5.layout_forest(T, layout; N=8)
+        forest_ref = deepcopy(forest)
+        p = GHProblem(forest, case; q=4, layout=layout)
+        other = FieldSet{T}(forest, 3; G=3, centering=cellcentered(3), glue=:interpolate)
+        sets = (other, p.U)
+        u = statevector(sets)
+        view(u, staterange(sets, 1)) .= range(-1, 1; length=length(staterange(sets, 1)))
+        useg = view(u, staterange(sets, 2))
+        D.initial_state!(useg, p, t)
+        u1 = copy(useg)
+        c = constraint_norms(p, useg, t)
+        gh_constraint!(p, u1, t)
+        adm_constraint!(p, u1, t)
+        @test isequal(c, constraint_norms(p))
+        fl = D.flags(p, useg, t; buffer=1)
+        @test count(==(Refine), fl) > 0
+        scatter!(other, view(u, staterange(sets, 1)))
+        ops_other = Operators(prolongation=6, restriction=6, glue=6)
+        @test regrid!(forest, (D.regrid_pairs(p, t)...,
+                               other => GhostSchedule(other, ops_other; atlas=layout));
+                      flags=fl, buffer=0)
+        p2 = D.rebuild(p, t)
+        u2 = statevector((other, p.U))
+        ug = view(u2, staterange((other, p.U), 2))
+        gather!(ug, p.U)
+        D.settle!(p2, ug, t)
+        @test nblocks(other) == nblocks(p.U) && nleaves(forest) > nleaves(forest_ref)
+        @test p2.ball.layout === layout && typeof(p2) === typeof(p)
+
+        # The state's set alone, as `evolve!` regridded it before GH-7.
+        pr = GHProblem(forest_ref, case; q=4, layout=layout)
+        scatter!(pr.U, u1)
+        @test regrid!(forest_ref, pr.U => pr.schedule; flags=fl, buffer=0,
+                      boundary=D.ball_dirichlet(layout, case, t))
+        @test forest_ref.leaves == forest.leaves
+        pr2 = GHProblem(pr.U, GhostSchedule(pr.U, D.gh_operators(4; layout=layout);
+                                            atlas=layout), case; q=4, t=t,
+                        layout=layout)
+        ur = statevector(pr.U)
+        gather!(ur, pr.U)
+        D.settle!(pr2, ur, t)
+        @test isequal(ug, ur)
     end
 
     # The Teukolsky wave on the ball at `t = 3/10`, amplitude `10⁻⁶` (so that its

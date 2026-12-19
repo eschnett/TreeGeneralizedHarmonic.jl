@@ -1708,7 +1708,9 @@ script's checkpoint is its own, as on a brick.
    (`shell_geometry`'s `K`; no Hessian, since `K_ij` needs first derivatives
    only) into the same `_extrinsic_curvature`. A brick's adapter stays its type
    and its bits.
-4. **GH-7 on the ball.** `regrid_pairs` carries the sphere's hook
+4. *(Done 2026-12-18:* `CODE.md`, "The regrid and the constraints of a segment
+   (GH-7)"; `HISTORY.md`, "Building GH-11".*)*
+   **GH-7 on the ball.** `regrid_pairs` carries the sphere's hook
    (`ball_dirichlet(p.ball, case, t)`, which carries `frozen`), `rebuild`
    passes `p.ball.layout` to the new schedule and problem, and `flags` keeps
    what TreeAMR's `kept_blocks` keeps: `glue_kept` becomes a call of

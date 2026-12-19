@@ -1332,6 +1332,27 @@ was GH-7 on the brick, above.
   of its scale on the test's hole, and nothing refused it. The brick's adapter is
   unchanged but for a fifth type parameter, `nothing` there.
 
+- **Piece 4, GH-7 on the ball** (2026-12-18). The hook and the atlas were the
+  ball's already in piece 1, which read them from the problem. What changed is
+  `glue_kept`, now TreeAMR's `kept_blocks` (TreeAMR 0.3.12) of the state's pair
+  rather than `glue_read_leaves` with a face test of its own, which kept every
+  cube block touching the forest's root boundary. On a full ball the two are the
+  same blocks (four balls compared, from 56 to 1280 blocks at `N = 8` and `16`).
+  On a reduced ball the face test also kept the cube's blocks on the mirror
+  planes and the turned faces, which keep nothing in TreeAMR: of the ball
+  `(2, 4, 6)` of roots `(8, 1, 1)` at `N = 8`, 12 blocks more on the half bitant,
+  16 on the bitant, 7 on the octant and 12 on the quadrant. On a bitant the plane
+  `z = 0` is such a face, and a pair's holes orbit in it, so a following mesh
+  there could not refine or coarsen the cube's blocks on the plane of the orbit.
+  No test refined a reduced ball, and no number recorded here changes.
+- **`evolve!` on the full ball is `main`'s bit for bit** (6816fc3, compared by a
+  script against a worktree of it): the Teukolsky wave of `ball_regrid_runs.jl`
+  on the ball `(1, 2, 4)` of roots `(8, 1, 1)` at `N = 8`, adaptive, in chunks of
+  `1/8` to `3/8`, regridding once to 1728 blocks — state, mesh and records; 29
+  minutes a run at two threads. The `ball_tests.jl` gate tier passes in 493 s
+  with the verbs' testset on the ball (8 claims) and `flags` against
+  `kept_blocks` in the indicator's.
+
 ## Public access to the vertex metric
 
 `adm_vars` (`src/admvars.jl`) was added 2026-11-05, for TreeGRRMHD's GH-1. The refusal of a spacing `inv_h` of another precision than the array's was added in review, 2026-11-05. The measurements under "Measured" there (the CPU, the convergence, the allocation, Metal, and the H200 in Symmetry jobs 590175 and 590181) are of 2026-11-05.
