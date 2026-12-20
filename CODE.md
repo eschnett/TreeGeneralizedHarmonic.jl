@@ -5194,8 +5194,10 @@ leaves it to the caller*). `TreeGeneralizedHarmonic.jl` has `using
 TreeIOHDF5`, TreeAMR's companion package for checkpoints, so a run can always
 be checkpointed and no job script has to load anything; `src/` uses HDF5 for
 nothing else, so HDF5 itself is TreeIOHDF5's dependency, not this package's. `prerequisite_tests.jl` asserts that `save_checkpoint` and
-`load_checkpoint` are TreeIOHDF5's and that TreeAMR defines neither, which
-would make them ambiguous inside the package.
+`load_checkpoint` are TreeIOHDF5's and that TreeAMR defines neither as a
+function of its own, which would make them ambiguous inside the package; from
+TreeAMR 0.4.2 TreeAMR defines both and TreeIOHDF5 re-exports TreeAMR's, the
+same bindings, which is no ambiguity.
 
 **Where: at a chunk boundary, after the analysis row and before the regrid**
 (*TreeHydro writes after the regrid*). At a chunk
