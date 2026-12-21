@@ -321,14 +321,20 @@ const KORZYNSKI_NAMES = (:horizon_spin, :SpinResult, :shape_embedding)
     # `[sources]` pins are moving branches, which is exactly why this test
     # exists — see `CLAUDE.md`, "Things that will bite".
     @test setdiff(TREEAMR_NAMES, names(TreeAMR)) == Symbol[]
-    # The checkpoint functions are TreeIOHDF5's, and the package calls those:
-    # a TreeAMR that exported the same names again would make them ambiguous
-    # inside the package, and the failure would be a run's first checkpoint.
+    # The checkpoint functions are TreeIOHDF5's, and the package calls those,
+    # with `using` on both TreeAMR and TreeIOHDF5. A TreeAMR that exported the
+    # same names as functions of its own would make them ambiguous inside the
+    # package, and the failure would be a run's first checkpoint. From TreeAMR
+    # 0.4.2 (its M26) TreeAMR defines them again and TreeIOHDF5 re-exports
+    # TreeAMR's, so the guard is that every one TreeAMR defines is the same
+    # binding as TreeIOHDF5's: then `using` both is no ambiguity.
     TreeIOHDF5 = TreeGeneralizedHarmonic.TreeIOHDF5
     @test setdiff(TREEIOHDF5_NAMES, names(TreeIOHDF5)) == Symbol[]
     @test filter(n -> getfield(TreeGeneralizedHarmonic, n) !== getfield(TreeIOHDF5, n),
                  collect(TREEIOHDF5_NAMES)) == Symbol[]
-    @test filter(n -> isdefined(TreeAMR, n), collect(TREEIOHDF5_NAMES)) == Symbol[]
+    @test filter(n -> isdefined(TreeAMR, n) &&
+                          getfield(TreeAMR, n) !== getfield(TreeIOHDF5, n),
+                 collect(TREEIOHDF5_NAMES)) == Symbol[]
     @test filter(n -> !isdefined(TreeAMR, n),
                  collect(TREEAMR_INTERNAL)) == Symbol[]
     @test setdiff(SPACETIMEMETRICS_NAMES, names(SpacetimeMetrics)) == Symbol[]
