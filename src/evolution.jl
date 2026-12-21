@@ -995,10 +995,10 @@ thread count.
 `workgroupsize` is the right-hand-side kernel's workgroup on a device (added
 2026-12-18; `CODE.md`, "The right-hand side on an MI250X"): a tuple with a size per
 axis of its launch, the three of a block's box and the block axis (`1`), or
-`nothing` for the backend's own choice. TreeAMR's `map_blocks!` builds the kernel
-for it, and an AMD GPU then bounds the kernel's registers by it. The default is
-[`default_workgroupsize`](@ref)'s: `(64, 1, 1, 1)` on an AMD GPU, `nothing`
-elsewhere. The CPU ignores it. Any size gives the same numbers bit for bit.
+`nothing`, the default, for the backend's own choice. TreeAMR's `map_blocks!` builds
+the kernel for it, and an AMD GPU then bounds the kernel's registers by it, which
+speeds some of the package's kernels up and slows others down: measure it on the
+case at hand. The CPU ignores it. Any size gives the same numbers bit for bit.
 """
 struct GHProblem{T,G,q,HASH,DISS,INT,W,F,S,H,D,O,V,C,I,A,X,Y,B,K}
     U::F
@@ -1042,8 +1042,8 @@ struct GHProblem{T,G,q,HASH,DISS,INT,W,F,S,H,D,O,V,C,I,A,X,Y,B,K}
     # leading parameters dispatches as before.
     ball::B
     # The right-hand-side kernel's workgroup on a device (added 2026-12-18), a
-    # tuple a size per axis of its launch, or `nothing` for the backend's own
-    # (`default_workgroupsize`). After `ball`, for the same reason.
+    # tuple a size per axis of its launch, or `nothing` for the backend's own.
+    # After `ball`, for the same reason.
     workgroupsize::K
 end
 
@@ -1053,7 +1053,7 @@ function GHProblem(U::FieldSet{T,3}, schedule, case::GHCase{T}; q::Integer,
                    t_target=zero(T), target_rate::Bool=false, trail=zero(T),
                    target_exact::Bool=false, simd_width=nothing, layout=nothing,
                    frozen::Bool=false,
-                   workgroupsize=default_workgroupsize(get_backend(U.work))) where {T}
+                   workgroupsize=nothing) where {T}
     q ≥ 2 && iseven(q) || throw(ArgumentError(
         "the finite-difference order must be even and at least 2, so that " *
         "the centered stencils have an integer half-width q/2 and CODE.md's " *

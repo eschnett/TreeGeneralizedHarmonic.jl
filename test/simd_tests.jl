@@ -46,22 +46,12 @@ struct NotTheCPU <: Backend end
     @test_throws "wider than a block's row" check_simd_width(16, Float64, CPU(), 8)
 end
 
-# A backend named as AMDGPU.jl's is, for the workgroup rule; nothing is launched on
-# it. The package tells an AMD GPU by its backend's type name.
-module FakeAMD
-using KernelAbstractions: Backend
-struct ROCBackend <: Backend end
-end
-
-@testset "The kernel's workgroup follows the backend and survives a new interior" begin
+@testset "The kernel's workgroup is the backend's unless asked, and survives a new interior" begin
     # Guards the device launch of the right-hand side (CODE.md, "The right-hand side
-    # on an MI250X"). An AMD GPU that lost its fixed workgroup would compile the
-    # kernel unbounded and spill (26 ns a point against 9.2 on an MI250X GCD); any
-    # other backend given one would change a launch the H200 was tuned under. On the
-    # CPU the size is ignored, so a problem with one computes the same `du`.
-    @test default_workgroupsize(CPU()) === nothing
-    @test default_workgroupsize(NotTheCPU()) === nothing
-    @test default_workgroupsize(FakeAMD.ROCBackend()) == (64, 1, 1, 1)
+    # on an MI250X"). A size the caller did not ask for changes every device run's
+    # speed: `(64, 1, 1, 1)` halves the gauge wave's cost on an MI250X and doubles a
+    # hole's. One that was asked for must not be lost at the next chunk. On the CPU
+    # the size is ignored, so a problem with one computes the same `du`.
     @test TreeGeneralizedHarmonic.check_workgroupsize((Int32(8), 4, 1, 1)) === (8, 4, 1, 1)
     @test_throws "a size per axis of its launch" TreeGeneralizedHarmonic.check_workgroupsize((64,))
     @test_throws "a size per axis of its launch" TreeGeneralizedHarmonic.check_workgroupsize((0, 1, 1, 1))

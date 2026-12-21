@@ -1,38 +1,41 @@
-# The right-hand-side kernel's workgroup on an MI250X GCD (added 2026-12-14,
-# rewritten 2026-12-16 for AMDGPU 2.13 and KernelAbstractions 0.10).
+# The right-hand-side kernel's workgroup on an MI250X GCD (added 2026-12-14;
+# hole kernels and packed shapes 2026-12-21; `CODE.md`, "The right-hand side on
+# an MI250X").
 #
-#     julia --project=<env with AMDGPU> -t 7 bench/rhs_amdgpu_probe.jl [N=32 roots=8 reps=8 out=out]
-#     julia --project=. bench/rhs_amdgpu_probe.jl backend=cpu N=16 roots=2   # the setup only
+#     julia --project=<env with AMDGPU> -t 7 bench/rhs_amdgpu_probe.jl case=fitted N=32 roots=4
+#     julia --project=. bench/rhs_amdgpu_probe.jl backend=cpu sweep=1 case=hole N=16 roots=1 reps=1
 #
-# Frontier's first job (OLCF 6178724, AMDGPU 2.8) measured the kernel at
-# 21–39 ns a point on a GCD against the H200's 1.05–1.74, 20–26×, where the
-# hardware is 2–3× apart. The probe of OLCF 6179956 found why: compiled
-# without a launch bound, the backend budgets registers for a workgroup of
-# 1024, 128 VGPRs a lane on gfx90a, and the kernel spilled about 790 VGPRs to
-# scratch; under a bound of 256 it spilled none, and under 128 or 64 it ran at
-# about 5.3 ns a point. AMDGPU 2.11 and later give a kernel whose workgroup is
-# fixed when it is built, `kernel(backend, workgroupsize)`, the bound
-# `prod(workgroupsize)`; a size passed at the launch, which is what TreeAMR
-# 0.4's `map_blocks!(…; workgroupsize)` does, is not a bound.
+# AMDGPU.jl bounds a kernel's registers by its workgroup only where the kernel is
+# built for it, `kernel(backend, workgroupsize)`, as TreeAMR's
+# `map_blocks!(…; workgroupsize)` does. Without a bound the compiler budgets for a
+# workgroup of 1024 and the kernel spills. `(64, 1, 1, 1)` halved the gauge wave's
+# cost and doubled a hole's (OLCF jobs 6188839 and 6198014), so the kernel to
+# measure is the one a run uses:
 #
-# The probe, on `bench/rhs_lab.jl`'s case (the gauge wave, `ε_KO = 1/2`,
-# `γ0 = 1`, uniform periodic, `q = 4`; 512 blocks of `32³` by default, the H200
-# study's main mesh):
+#   case=wave     the gauge wave, uniform (roots=8 by default)
+#   case=hole     `bench/stepping.jl`'s hole: Kerr-Schild, the `:damped` layer,
+#                 the sampled source (roots=1)
+#   case=fitted   `test/octant_runs.jl`'s hole on the octant, the `:fitted` layer
+#                 and the algebraic source, after two steps (L=32, roots=4,
+#                 radii 16, 8, 4)
 #
-# 1. the package's own path: `gh_rhs!`, `scatter!`, `fill_ghosts!` and the
-#    kernel through `map_blocks!`, in ns per owned point;
-# 2. the kernel over `map_blocks!`'s range (each block's closed box) as the
-#    default launch builds it, with a size passed at the launch, and built for
-#    each fixed workgroup (x along the block's first axis): its time, the
-#    workgroups' share of lanes that hold a point, the assembly's counts
-#    (VGPRs, AGPRs, spills, scratch, occupancy, the workgroup bound), and its
-#    `du` against the default launch's, which must agree bit for bit.
+# 1. the package's path: `gh_rhs!`, `scatter!`, `fill_ghosts!`, and the kernel
+#    through `map_blocks!` with the backend's own workgroup, in ns per owned point;
+# 2. the kernel built for each fixed workgroup, over `map_blocks!`'s range (each
+#    block's closed box, `(N + 1)³`): its time, the time per wavefront launched,
+#    the share of the wavefronts' lanes that hold a point, the assembly's counts
+#    (registers, spills, scratch, occupancy), and how many entries of its `du`
+#    differ from the backend's launch (none may).
 #
-# Each compile's assembly is written to `out/gcn-<label>.s`. On a CPU
-# (`backend=cpu`) only the first part runs, which is how the setup is checked
-# off the device.
+# The shapes: `(64, 1, 1)`, `(32, 2, 1)` and `(8, 8, 1)`, and for each bound of 64,
+# 128 and 256 lanes the two that fill the most lanes at this `N`. A block's edge is
+# `N + 1` points, which no power of two divides.
+#
+# Each compile's assembly is written to `out/gcn-<label>.s`. On a CPU `sweep=1` runs
+# the second part too, without assembly: a check that every shape gives the same `du`.
 
 using TreeAMR, TreeGeneralizedHarmonic, KernelAbstractions, Printf
+include(joinpath(pkgdir(TreeGeneralizedHarmonic), "test", "helpers", "evolution_cases.jl"))
 const TGH = TreeGeneralizedHarmonic
 const KA = KernelAbstractions
 
@@ -48,7 +51,8 @@ const T = Float64
 const Q = 4
 const GG = Q ÷ 2 + 1
 const N = parse(Int, opt("N", "32"))
-const ROOTS = parse(Int, opt("roots", "8"))
+const CASE = opt("case", "wave")
+const ROOTS = parse(Int, opt("roots", CASE == "wave" ? "8" : CASE == "hole" ? "1" : "4"))
 const REPS = parse(Int, opt("reps", "8"))
 const OUT = opt("out", "out")
 mkpath(OUT)
@@ -68,32 +72,60 @@ function timeit(f; n=REPS)
     return best
 end
 
-# --- the case: `bench/rhs_lab.jl`'s setup, on any backend --------------------
+# --- the case, on any backend: the problem, a state and its time --------------
 
-case = gauge_wave_case(T; ε_KO=T(1 // 2), γ0=one(T), γ2=zero(T))
-forest = gh_forest(T, case; N=N, roots=ROOTS)
-ops = Operators(prolongation=Q + 2, restriction=Q + 2)
-U = FieldSet{T}(forest, 20; G=GG, centering=vertexcentered(3), backend=backend)
-fill_exact!(U, case, zero(T))
-u = statevector(U)
-gather!(u, U)
-p = GHProblem(U, GhostSchedule(U, ops), case; q=Q, t=zero(T))
+function problem(case, forest)
+    U = FieldSet{T}(forest, 20; G=GG, centering=vertexcentered(3),
+                    parity=state_parity(forest), backend=backend)
+    fill_exact!(U, case, zero(T); interior=case.interior)
+    u = statevector(U)
+    gather!(u, U)
+    ops = Operators(prolongation=Q + 2, restriction=Q + 2)
+    return GHProblem(U, GhostSchedule(U, ops), case; q=Q, t=zero(T)), u, zero(T)
+end
+p, u, t0 = if CASE == "wave"
+    case = gauge_wave_case(T; ε_KO=T(1 // 2), γ0=one(T), γ2=zero(T))
+    problem(case, gh_forest(T, case; N=N, roots=ROOTS))
+elseif CASE == "hole"
+    case = hole_fixture(T; q=Q, halfwidth=T(5))
+    problem(case, hole_forest(T, case; N=N, roots=ROOTS, radii=(T(6), T(3), T(3 // 2))))
+elseif CASE == "fitted"
+    L = parse(Int, opt("L", "32"))
+    radii = [L // 2, L // 4, L // 8]
+    hfine = T(L) / (ROOTS * N) / 8
+    case = kerr_schild_case(T; halfwidth=L, chunk=T(1 // 2), ε_KO=T(1 // 2),
+                            octant=:reflecting, gauge_source=:algebraic,
+                            interior=FittedSpec(T; variant=:fitted, margin=8, n_L=0,
+                                                lmax_shape=4, lmax_fit=8, fit_cont=1),
+                            horizon=Horizon(T; every=1, N=12, spin=false),
+                            bounds=default_bounds(T; M=1, r_gate=min(T(9 // 10),
+                                                                     2 - (8 + 2GG) * hfine)))
+    forest = hole_forest(T, case; N=N, roots=ROOTS, center=(0, 0, 0), radii=radii,
+                         shape=:cube)
+    out = evolve!(T, case; forest=forest, q=Q, t_end=hfine / 2, chunk=hfine / 2,
+                  ops=Operators(prolongation=Q + 2, restriction=Q + 2), cfl=T(1 // 2),
+                  backend=backend)
+    out.problem, out.u, T(out.t)
+else
+    error("case is wave, hole or fitted, got $CASE")
+end
+U = p.U
 nb = nblocks(U)
 npts = nb * N^3
-@printf("# rhs_amdgpu_probe: N=%d roots=%d blocks=%d points=%.3e backend=%s threads=%d julia=%s\n",
-        N, ROOTS, nb, npts, nameof(typeof(backend)), Threads.nthreads(), VERSION)
+@printf("# rhs_amdgpu_probe: case=%s N=%d roots=%d blocks=%d points=%.3e backend=%s threads=%d julia=%s\n",
+        CASE, N, ROOTS, nb, npts, nameof(typeof(backend)), Threads.nthreads(), VERSION)
 row(n, t) = @printf("  %-44s %9.3f ms  %8.3f ns/pt\n", n, 1e3t, 1e9t / npts)
 
 # --- 1. the package's own path ------------------------------------------------
 
 du = similar(u)
-ref = similar(u)
-TGH.prepare!(p, u, zero(T))         # scatters and fills the working array
+ref = fill!(similar(u), 0)
+TGH.prepare!(p, u, t0)         # scatters and fills the working array
 sync()
 # The kernel alone, through `map_blocks!` as `rhs!` launches it, into `ref`:
 # the reference every launch below is compared with (no unification). Its
 # first launch compiles it, which on a device is where its assembly is kept.
-refargs = TGH.gh_rhs_kernel_args(p, ref, zero(T))
+refargs = TGH.gh_rhs_kernel_args(p, ref, t0)
 first_launch() = map_blocks!(TGH.gh_rhs_kernel!, p.U, refargs...)
 # `f()`, and the assembly of the kernels it launches (AMDGPU's `@device_code_gcn`,
 # which also reports a kernel found in the cache); "" off the device. AMDGPU is
@@ -107,12 +139,10 @@ end
 default_asm = launch_gcn(first_launch)
 sync()
 println("## the package's path")
-row("gh_rhs!", timeit(() -> gh_rhs!(du, u, p, zero(T))))
+row("gh_rhs!", timeit(() -> gh_rhs!(du, u, p, t0)))
 row("scatter! (TreeAMR)", timeit(() -> scatter!(p.U, u)))
-row("fill_ghosts! (TreeAMR)", timeit(() -> fill_ghosts!(p.U, p.schedule)))
-row("kernel, map_blocks! (KA default)", timeit(first_launch))
-row("kernel, map_blocks! (the package's, $(something(p.workgroupsize, "default")))",
-    timeit(() -> map_blocks!(TGH.gh_rhs_kernel!, p.U, refargs...; workgroupsize=p.workgroupsize)))
+row("prepare!: scatter! and fill_ghosts!", timeit(() -> TGH.prepare!(p, u, t0)))
+row("kernel, the backend's workgroup", timeit(first_launch))
 flush(stdout)
 
 # On a CPU `sweep=1` runs the second part too, without assembly: a check that
@@ -151,61 +181,58 @@ end
 # rates stay per `N³`, the package's convention (`bench/gauge_source_cost.jl`).
 const ndrange = (TreeAMR.ownextents(p.U)..., nb)
 
-# The share of the lanes of the launch's workgroups that hold a point.
-function lane_share(wg)
-    groups = prod(cld.(ndrange, wg))
-    return prod(ndrange) / (groups * prod(wg))
-end
+# What a workgroup's launch costs in wavefronts of 64 lanes, and the share of
+# those lanes that hold a point.
+wavefronts(wg) = prod(cld.(ndrange, wg)) * cld(prod(wg), 64)
+lane_share(wg) = prod(ndrange) / (64 * wavefronts(wg))
 
-# Fixed workgroups (x, y, 1, 1) of 64 to 1024 lanes, x at most the box's edge
-# rounded up to a power of two.
-edge = ndrange[1]
-shapes = Tuple{Int,Int,Int,Int}[]
-for n in (64, 128, 256, 512, 1024), x in (8, 16, 32, 64)
-    x <= nextpow(2, edge) || continue
-    y = n ÷ x
-    1 <= y <= edge || continue
-    push!(shapes, (x, y, 1, 1))
+const EDGE = ndrange[1]
+shapes = [(64, 1, 1, 1), (32, 2, 1, 1), (8, 8, 1, 1)]
+for bound in (64, 128, 256)
+    all_ = [(x, y, z, 1) for x in 4:EDGE for y in 1:EDGE for z in 1:4
+            if bound ÷ 2 < x * y * z <= bound]
+    # The fullest first; among equals the longest in x, then the flattest.
+    append!(shapes, first(sort!(all_; by=wg -> (-round(lane_share(wg); digits=3), -wg[1], wg[3])), 2))
 end
+unique!(shapes)
 
-println("## the kernel's workgroup (bits: max |du − du_default| over max |du_default|)")
+println("## the kernel built for each workgroup")
 function report(label, wg, launch, asm)
     fill!(du, 0)
     launch()
     sync()
-    err = maximum(abs.(du .- ref)) / maximum(abs, ref)
-    written = count(!iszero, du) == count(!iszero, ref)
+    # `isequal`, so that a NaN in a frozen core equals itself
+    differ = mapreduce((a, b) -> isequal(a, b) ? 0 : 1, +, du, ref)
     t = timeit(launch)
     write(joinpath(OUT, "gcn-$label.s"), asm)
-    @printf("  %-16s wg %-17s lanes %5.1f%%  %9.3f ms  %8.3f ns/pt  bits %.1e%s\n",
-            label, wg === nothing ? "default" : string(wg), wg === nothing ? NaN : 100lane_share(wg),
-            1e3t, 1e9t / npts, err, written ? "" : "  (nonzeros differ)")
-    println("      ", join(asm_counts(asm), "   "))
+    @printf("  %-14s %9.3f ms  %8.3f ns/pt", label, 1e3t, 1e9t / npts)
+    wg === nothing ||
+        @printf("  %6.3f us/wavefront  lanes %5.1f%%", 1e6t / wavefronts(wg), 100lane_share(wg))
+    println("  differ ", differ)
+    ONDEVICE && println("      ", join(asm_counts(asm), "   "))
     flush(stdout)
+    return differ
 end
 
-# the default launch again, into `du`
-report("default", nothing,
-       () -> map_blocks!(TGH.gh_rhs_kernel!, p.U, TGH.gh_rhs_kernel_args(p, du, zero(T))...), default_asm)
-
-variants = Any[("atlaunch-32x4", (32, 4, 1, 1), :atlaunch)]
+bad = report("backend", nothing,
+             () -> map_blocks!(TGH.gh_rhs_kernel!, U, TGH.gh_rhs_kernel_args(p, du, t0)...),
+             default_asm)
 for wg in shapes
-    push!(variants, ("wg$(wg[1])x$(wg[2])", wg, :fixed))
-end
-for (label, wg, how) in variants
+    label = join(wg[1:3], "x")
     try
-        args = TGH.gh_rhs_kernel_args(p, du, zero(T))
-        # A size passed at the launch, as `map_blocks!(…; workgroupsize)` does,
-        # or a kernel built for its workgroup, which AMDGPU bounds.
-        obj = how === :atlaunch ? TGH.gh_rhs_kernel!(backend) : TGH.gh_rhs_kernel!(backend, wg)
-        launch() = how === :atlaunch ? obj(args...; ndrange=ndrange, workgroupsize=wg) :
-                                       obj(args...; ndrange=ndrange)
-        asm = launch_gcn(launch)
+        args = TGH.gh_rhs_kernel_args(p, du, t0)
+        launch() = map_blocks!(TGH.gh_rhs_kernel!, U, args...; workgroupsize=wg)
+        # TreeAMR's CPU launch ignores the size, so the check there builds the kernel.
+        check() = TGH.gh_rhs_kernel!(backend, wg)(args...; ndrange=ndrange)
+        f = ONDEVICE ? launch : check
+        asm = launch_gcn(f)
         sync()
-        report(label, wg, launch, asm)
+        global bad += report(label, wg, f, asm)
     catch e
-        @printf("  %-16s failed: %s\n", label, first(sprint(showerror, e), 400))
+        @printf("  %-14s failed: %s\n", label, first(sprint(showerror, e), 400))
+        global bad += 1
         flush(stdout)
     end
 end
 println("# done")
+bad == 0 || exit(1)

@@ -19,7 +19,8 @@
 #     and its unpacks alone, through TreeAMR's internals as its
 #     `bench/mpi.jl` does; what a fill costs beyond their sum is the messages,
 #     the host staging, the boundary hook and the synchronizations;
-#   * `kernel`, the fused right-hand-side kernel alone;
+#   * `kernel`, the fused right-hand-side kernel alone, and `unify`, the
+#     exchange that makes every copy of a shared point one value;
 #   * `rhs`, a whole `gh_rhs!`, and `step`, a whole RK4 step.
 #
 # Rank 0 prints each rank's time for each (ms), and each rank's load: blocks
@@ -127,8 +128,7 @@ for (tag, lv) in sort!(unique(pairs); by=first)
     row("  $name locals", timed(() -> st === nothing ? nothing :
                                       TreeAMR.run_phase!(U.work, U.work, st.locals,
                                                          U.nvars, be;
-                                                         factors=U.factors,
-                                                         rotvars=U.rotvars)))
+                                                         tables=U.tables)))
     r = st === nothing ? nothing : st.remote
     any(TreeAMR.allgather(comm, r !== nothing)) || continue
     bufs = r === nothing ? nothing : TreeAMR.stagebuffers(r, U.nvars, be, forest)
@@ -140,6 +140,7 @@ end
 row("kernel", timed(() -> map_blocks!(TGH.gh_rhs_kernel!, U,
                                       TGH.gh_rhs_kernel_args(p, du, t)...;
                                       workgroupsize=p.workgroupsize)))
+row("unify", timed(() -> TGH.unify_state!(du, p)))
 row("rhs", timed(() -> gh_rhs!(du, u, p, t)))
 integ = gh_integrator(p, copy(u), (t, t + 1000dt); dt=dt)
 row("step", timed(() -> TGH.IRK.step!(integ)))

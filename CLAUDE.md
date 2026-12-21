@@ -588,8 +588,10 @@ octant hole and the ball pair over Cray MPICH, compared with the serial run by
 its last octant run; `jobs/frontier-mpi-bench.toml` the step's cost and
 breakdown over ranks; `jobs/frontier-infra.toml` and
 `jobs/frontier-infra-alone.toml` the kernel's workgroup and block size, a
-node's other GCDs busy or idle, and a step's host threads
-(`bench/rhs_amdgpu_probe.jl`). `[after]` does
+node's other GCDs busy or idle, and a step's host threads;
+`jobs/frontier-holes.toml` the kernel's workgroup on the hole cases
+(`bench/rhs_amdgpu_probe.jl`, `case=`). A workgroup measured on the wave says nothing
+of a hole. Run a script on the CPU before bundling it: a job waits for days. `[after]` does
 not run through the relay. The specs pin
 `julia = "1.13"`, which needs juliaup's `1.13` channel on Frontier (`juliaup add
 1.13`): `release` alone is refused even while it is 1.13. Check a spec

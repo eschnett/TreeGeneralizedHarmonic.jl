@@ -31,23 +31,6 @@ function default_simd_width(::Type{T}, backend, N::Integer) where {T}
     return W
 end
 
-"""
-    default_workgroupsize(backend) -> Union{Nothing,NTuple{4,Int}}
-
-The right-hand-side kernel's workgroup on `backend` (added 2026-12-18; `CODE.md`,
-"The right-hand side on an MI250X"): `(64, 1, 1, 1)`, one wavefront along a block's
-first axis, on an AMD GPU, and `nothing`, the backend's own choice, elsewhere.
-
-On an AMD GPU the kernel needs a workgroup it is built for: AMDGPU.jl bounds its
-registers by it, and without a bound the compiler budgets them for a workgroup of
-1024 and the kernel spills. On an MI250X GCD it ran at 26 ns a point unbounded and
-9.2 at `(64, 1, 1, 1)`, the best of the shapes of 64 to 1024 lanes measured. The
-backend is told by its type's name, since the package depends on no device
-package; the H200's kernel was tuned under CUDA's own choice, which stays.
-"""
-default_workgroupsize(backend) =
-    nameof(typeof(backend)) === :ROCBackend ? (64, 1, 1, 1) : nothing
-
 # A workgroup as GHProblem takes it: `nothing`, or a size per axis of the kernel's
 # launch (a block's three and the block axis).
 check_workgroupsize(::Nothing) = nothing

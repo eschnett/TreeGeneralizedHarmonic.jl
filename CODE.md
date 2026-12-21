@@ -7342,18 +7342,16 @@ inferred from the native code and the clock.
 
 ### The right-hand side on an MI250X
 
-On an AMD GPU the right-hand-side kernel is launched with a fixed workgroup of
-`(64, 1, 1, 1)`, one wavefront along a block's first axis
-([`default_workgroupsize`](#the-right-hand-side-on-an-mi250x), `GHProblem`'s
-`workgroupsize`), which TreeAMR's `map_blocks!` builds the kernel for. Only a
-kernel built for its workgroup gets a launch bound from AMDGPU.jl, and without
-one its compiler budgets registers for a workgroup of 1024: 128 a lane on
-gfx90a, against the 486 the kernel uses. Every other backend keeps its own
-choice; the H200's kernel was tuned under CUDA's.
+On an AMD GPU the right-hand-side kernel is launched, as on every backend, with the
+backend's own workgroup. `GHProblem`'s `workgroupsize` asks for another, and TreeAMR's
+`map_blocks!` builds the kernel for it. Only such a kernel gets a launch bound from
+AMDGPU.jl; without one the compiler budgets registers for a workgroup of 1024, 128 a
+lane on gfx90a, and the kernel spills. No size is the default, because the one that
+halves the gauge wave's cost doubles a hole's.
 
-**Measured** on Frontier (OLCF job 6188839: AMDGPU.jl 2.13.1 on the system's
-ROCm 7.0.2, KernelAbstractions 0.10.9, TreeAMR 0.4.0; one MI250X GCD; the gauge
-wave of `bench/rhs_amdgpu_probe.jl`, 512 blocks of `32³`, ns per owned point):
+**The gauge wave's kernel** (OLCF job 6188839: AMDGPU.jl 2.13.1 on the system's ROCm
+7.0.2, KernelAbstractions 0.10.9; one MI250X GCD; 512 blocks of `32³`, ns per owned
+point):
 
 | Kernel | ns/pt | VGPRs | spilled | occupancy |
 |---|---|---|---|---|
@@ -7364,20 +7362,29 @@ wave of `bench/rhs_amdgpu_probe.jl`, 512 blocks of `32³`, ns per owned point):
 | built for 512 lanes | 17–19 | 256 | 369 | 2 |
 | built for 1024 lanes | 51–53 | 128 | 851 | 4 |
 
-Every launch computes the unbounded kernel's `du` bit for bit. At `24³` the best
-fixed workgroup gave 9.8 and at `16³` 14.7; scatter and ghost fill add 1.9 ns a
-point at `32³`, 2.5 at `24³` and 4.1 at `16³`, so blocks of `24³` to `32³` are
-the GCD's. A step is four right-hand sides and 2 % more. The other seven GCDs
-of the node busy or idle, and the host at 1, 7 or 56 threads, changed nothing
-(job 6188841).
+**The hole's right-hand side** (`bench/stepping.jl`'s, with scatter and fill, ns per
+owned point; unbounded in job 6188839, `(64, 1, 1, 1)` in job 6198014):
 
-**(open)** The H200 runs the kernel at 1.05–1.4 ns a point; a GCD with the bound
-is 7–9× slower, where the hardware is 2–3× apart. Two causes are measured: one
-wavefront per SIMD (486 registers), and the closed box — `map_blocks!` launches
-over `(N + 1)³` points a block, so workgroups whose sides are powers of two
-leave 32–50 % of their lanes without a point. The launch over `N³` of the first
-probe (OLCF job 6179956), every lane busy, ran at about 5.3 ns a point: a launch
-flat over a block's points, in TreeAMR, would recover most of that.
+| Mesh | wave, unbounded | wave, 64×1 | hole, unbounded | hole, 64×1 |
+|---|---|---|---|---|
+| `16³`, 512 blocks | 30.9 | 17.6 | 36.1 | 71.4 |
+| `24³`, 512 blocks | 25.9 | 13.0 | 24.9 | 42.7 |
+| `32³`, 64 (wave), 120 (hole) | 28.2 | 10.7 | 25.4 | 32.9 |
+
+With `(64, 1, 1, 1)` the tracked `:fitted` octant hole's evolution took 1.28× as long as
+in job 6178724 (AMDGPU.jl 2.8, unbounded), and every printed digit of its record, and
+of the ball's wave, pair and seam, was the same.
+
+The other seven GCDs of the node busy or idle, and the host at 1, 7 or 56 threads,
+changed nothing (job 6188841). Scatter and ghost fill cost the gauge wave 1.9 ns a
+point at `32³`, 2.5 at `24³` and 4.1 at `16³`.
+
+**(open)** Which workgroup a hole's kernel wants. At `(64, 1, 1, 1)` a hole's
+right-hand side costs about 1 µs for every wavefront launched, at any block size, while
+the lanes that hold a point are 27 % of them at `16³` and 52 % at `32³`: a block's box
+is `N + 1` points an edge. Shapes that fill the wavefronts, `(17, 3, 1)` or
+`(11, 11, 1)`, would then cost less; `jobs/frontier-holes.toml` measures them on the
+hole's kernels.
 
 ## Binary black holes (proposed)
 
