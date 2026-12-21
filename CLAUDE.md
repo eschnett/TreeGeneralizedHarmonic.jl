@@ -585,8 +585,8 @@ that takes `backend=` takes `amdgpu` (`bench/script_backend.jl`;
 `BENCH_BACKEND=amdgpu` for `bench/stepping.jl`). `jobs/frontier-gpu.toml` is
 the device rows on one GCD each, side by side; `jobs/frontier-mpi.toml` the
 octant hole and the ball pair over Cray MPICH, compared with the serial run by
-its last octant run; `jobs/frontier-mpi-bench.toml` the step's cost and
-breakdown over ranks; `jobs/frontier-infra.toml` and
+its last octant run; `jobs/frontier-mpi-bench.toml` the step's cost
+over ranks and `jobs/frontier-mpi-breakdown.toml` where it goes; `jobs/frontier-infra.toml` and
 `jobs/frontier-infra-alone.toml` the kernel's workgroup and block size, a
 node's other GCDs busy or idle, and a step's host threads;
 `jobs/frontier-holes.toml` the kernel's workgroup on the hole cases

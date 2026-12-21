@@ -1,12 +1,12 @@
 # The cost of a step over MPI on one Frontier node (added 2026-12-13):
-# `jobs/mpi-steps.toml` and `jobs/mpi-breakdown.toml` on MI250X GCDs under Cray
-# MPICH. `bench/mpi_steps.jl` is the octant hole with the analytic layer, no
-# finder and no fit, at `L = N = 32` and `48`, on one GCD and at 2, 4 and 8
-# ranks: strong scaling of the evolution alone. `bench/mpi_breakdown.jl` is
-# where a step goes, rank by rank — the scatter, the fill's stages, packs and
-# unpacks, the kernel, a right-hand side, an RK4 step and each rank's load — on
-# one GCD and at 2, 4 and 8 ranks, through host buffers and with device
-# buffers (`CODE.md`, "Running distributed", has the H200's numbers).
+# `jobs/mpi-steps.toml` on MI250X GCDs under Cray MPICH. `bench/mpi_steps.jl` is
+# the octant hole with the analytic layer, no finder and no fit, at
+# `L = N = 32` and `48`, on one GCD and at 2, 4 and 8 ranks: strong scaling of
+# the evolution alone. `jobs/frontier-mpi-breakdown.toml` is where a step goes,
+# rank by rank. The two were one spec until 2026-12-21, whose 15 runs of 4 to 10
+# minutes, most of it start-up, would not fit its two hours. Its one job (OLCF
+# 6188844) lost three runs at 4 and 8 ranks to host mirrors that stayed
+# page-locked after they were freed (TreeAMR's `CODE.md`, "MPI+GPU").
 #
 #     simlaunch prepare <study> --site frontier --spec jobs/frontier-mpi-bench.toml
 #     simlaunch submit <study> jobs/frontier-mpi-bench.toml --site frontier
@@ -59,37 +59,3 @@ cmd = "bench/mpi_steps.jl steps_short=8 steps_long=64 backend=amdgpu L=48 N=48 m
 label = "steps-L48-n8"
 ranks = 8
 cmd = "bench/mpi_steps.jl steps_short=8 steps_long=64 backend=amdgpu L=48 N=48 mpi=true"
-
-[[run]]
-label = "breakdown-serial"
-cmd = "bench/mpi_breakdown.jl L=32 N=32 roots=4 radii=16,8,4 backend=amdgpu reps=5"
-
-[[run]]
-label = "breakdown-staged-n2"
-ranks = 2
-cmd = "bench/mpi_breakdown.jl L=32 N=32 roots=4 radii=16,8,4 backend=amdgpu reps=5 mpi=true deviceaware=false"
-
-[[run]]
-label = "breakdown-staged-n4"
-ranks = 4
-cmd = "bench/mpi_breakdown.jl L=32 N=32 roots=4 radii=16,8,4 backend=amdgpu reps=5 mpi=true deviceaware=false"
-
-[[run]]
-label = "breakdown-staged-n8"
-ranks = 8
-cmd = "bench/mpi_breakdown.jl L=32 N=32 roots=4 radii=16,8,4 backend=amdgpu reps=5 mpi=true deviceaware=false"
-
-[[run]]
-label = "breakdown-direct-n2"
-ranks = 2
-cmd = "bench/mpi_breakdown.jl L=32 N=32 roots=4 radii=16,8,4 backend=amdgpu reps=5 mpi=true deviceaware=true"
-
-[[run]]
-label = "breakdown-direct-n4"
-ranks = 4
-cmd = "bench/mpi_breakdown.jl L=32 N=32 roots=4 radii=16,8,4 backend=amdgpu reps=5 mpi=true deviceaware=true"
-
-[[run]]
-label = "breakdown-direct-n8"
-ranks = 8
-cmd = "bench/mpi_breakdown.jl L=32 N=32 roots=4 radii=16,8,4 backend=amdgpu reps=5 mpi=true deviceaware=true"
