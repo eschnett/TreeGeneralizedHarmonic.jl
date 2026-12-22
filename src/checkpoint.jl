@@ -2,15 +2,13 @@
 # M9a; Erik's decision of that day reversed `CODE.md`'s "no checkpoint and
 # restart", now in `HISTORY.md`, "I/O and viewers").
 #
-# Everything about the *file* is upstream: TreeIOHDF5's `save_checkpoint` writes
+# Everything about the *file* is upstream: TreeAMR's `save_checkpoint` writes
 # the forest, the evolved field set and an application's plain data, and
 # writes them atomically, durably, with element types as limbs where they are
 # not HDF5 natives and with the provenance of the writer; its
 # `load_checkpoint` rebuilds a forest and a field set through their own
-# validating constructors. Both live in TreeIOHDF5, TreeAMR's companion
-# package for checkpoints (they were TreeAMR's HDF5 extension `TreeAMRHDF5Ext`
-# until TreeAMR 0.2.0), which is a hard dependency here (decided 2026-10-01,
-# for HDF5 then).
+# validating constructors. Both live in TreeAMR's HDF5 extension, and HDF5,
+# which loads it, is a hard dependency here (decided 2026-10-01).
 #
 # The mechanism is TreeHydro's (`src/checkpoint.jl` there, 2026-09-29) on
 # purpose, so that the applications of TreeAMR checkpoint alike — the same
@@ -55,7 +53,7 @@ regex_quote(s::AbstractString) = replace(s, r"[\\^$.|?*+()\[\]{}]" => s"\\\0")
 The checkpoint files of `prefix`, as `(iteration, path)` pairs sorted by
 iteration: the files in `prefix`'s directory whose names are exactly
 `"<basename>.it<digits>.h5"`. Nothing else matches — in particular not
-TreeIOHDF5's `"….h5.partial"`, the file a write in progress or a failed one
+TreeAMR's `"….h5.partial"`, the file a write in progress or a failed one
 leaves, and not another prefix that merely starts with this one. A
 directory that does not exist holds no checkpoints.
 """
@@ -109,14 +107,14 @@ end
 # is not a file's identity (TreeHydro found `run//sedov` listing as
 # `run/sedov`, and a comparison of paths deleting the file just written).
 #
-# A distributed checkpoint is an index and its part files (TreeAMR's M7,
-# TreeIOHDF5's `"<index>.<save id>.<j>.h5"` beside the index, one per I/O
+# A distributed checkpoint is an index and its part files (TreeAMR's M7:
+# `"<index>.<save id>.<j>.h5"` beside the index, one per I/O
 # group, the save id 32 lowercase hex digits). Removing an index removes its
 # parts with it, and any orphan of that index's name — a part left by a save
 # that failed before its index was renamed into place — since nothing will
 # ever read them once the index is gone. A serial checkpoint has no part
 # files. Over MPI rank 0 alone calls this (amended 2026-10-19, as TreeHydro
-# did on 2026-10-02). It may belong upstream, in TreeIOHDF5 (noted
+# did on 2026-10-02). It may belong upstream, in TreeAMR (noted
 # 2026-10-19; `CODE.md`, "Upstream prerequisites").
 function rotate_checkpoints!(prefix::AbstractString, num_keep::Integer;
                              keep::AbstractString)
@@ -138,10 +136,10 @@ end
 
 # --- exact reals as plain data -------------------------------------------------
 #
-# TreeIOHDF5's `write_plain` refuses a MultiFloat scalar, and a run's `t`, its
+# TreeAMR's `write_plain` refuses a MultiFloat scalar, and a run's `t`, its
 # track and its fits are in `T`. A native float is stored as itself and any
 # other `isbits` real made of one native float throughout (`Float32x2`) as the
-# matrix of its limbs — TreeHydro's rule, which is TreeIOHDF5's for a field
+# matrix of its limbs — TreeHydro's rule, which is TreeAMR's for a field
 # set's element type, restated because that function is internal to it.
 
 const NativeFloat = Union{Float16,Float32,Float64}
@@ -214,7 +212,7 @@ from_plain_scalar(::Type{R}, a) where {R} = only(from_plain_reals(R, a))
 
 # A type's name as a module importing nothing but Base prints it, and not
 # `string(T)`, which qualifies a name or not according to what the writer had
-# imported into `Main` (TreeHydro's, and TreeIOHDF5's).
+# imported into `Main` (TreeHydro's, and TreeAMR's).
 module TypeNames end
 type_name(::Type{T}) where {T} = sprint(show, T; context=:module => TypeNames)
 
@@ -259,7 +257,7 @@ to_plain(x::EquiangularGrid; path="run") = (; kind="EquiangularGrid", lmax=x.lma
 function to_plain(x::T; path="run") where {T}
     (isstructtype(T) && parentmodule(T) === @__MODULE__) || throw(ArgumentError(
         "the run state at $path is a $T, which a checkpoint cannot store: " *
-        "TreeIOHDF5's plain data hold numbers, strings, symbols, tuples and named " *
+        "TreeAMR's plain data hold numbers, strings, symbols, tuples and named " *
         "tuples, and this package takes apart only its own structs. Extend " *
         "`to_plain` and `from_plain` for it (src/checkpoint.jl)."))
     names = fieldnames(T)
@@ -501,13 +499,13 @@ end
 
 One checkpoint: the forest, the state field set `U` with its state vector
 `u`, and this package's plain data `(; recipe, criterion, run)`, through
-TreeIOHDF5's `save_checkpoint` — atomically, so a failed write leaves the
+TreeAMR's `save_checkpoint` — atomically, so a failed write leaves the
 previous file alone. `u` and not `U.work`: the checkpoint is taken after the
 analysis row, whose horizon find, fit and indicator have scattered into
 `U.work` and filled its ghosts, and after a chunk without a regrid the
 working array holds the integrator's last stage, not the state.
 
-Over a distributed forest it is collective, and `io` is TreeIOHDF5's grouping
+Over a distributed forest it is collective, and `io` is TreeAMR's grouping
 of the ranks into I/O processes, each writing a part file beside the index
 at `path` (TreeAMR's M7; added 2026-10-19); serially it is one file whatever
 `io` says.
@@ -533,7 +531,7 @@ refusal names it with the rest.
 `comm` distributes the forest it reads over a communicator, as
 [`evolve!`](@ref)'s keyword does (added 2026-10-19): collective then, and a
 checkpoint written at any rank count loads at any other, or serially
-(TreeAMR's M7, TreeIOHDF5's index and part files). Every refusal below is
+(TreeAMR's M7, its index and part files). Every refusal below is
 taken from what every rank read alike, so it is every rank's.
 """
 function load_run(path::AbstractString, ::Type{T}; backend=CPU(),
@@ -551,7 +549,7 @@ function load_run(path::AbstractString, ::Type{T}; backend=CPU(),
         "$(repr(path)) stores TreeGeneralizedHarmonic's run state in format " *
         "version $version, and this version of the package reads version " *
         "$(CHECKPOINT_VERSION) only. A file from a newer version is read by that " *
-        "version — TreeIOHDF5's `checkpoint_environment(path, dir)` writes the " *
+        "version — TreeAMR's `checkpoint_environment(path, dir)` writes the " *
         "environment that wrote it. $written"))
     (ck.data isa NamedTuple && haskey(ck.data, :recipe) && haskey(ck.data, :run) &&
      haskey(ck.data, :criterion) && haskey(ck.fieldsets, "state")) ||

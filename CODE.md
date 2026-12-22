@@ -4865,7 +4865,7 @@ everything that crosses ranks itself: the ghost exchange (bit-identical to a
 serial fill), the interface restriction, the regrid with its repartition,
 `mesh_mapreduce` (an `allgather` of one partial per rank, folded in rank
 order), the point interpolation (each point routed to its owner) and, in
-TreeIOHDF5, the checkpoint (an index and one part file per I/O group,
+its HDF5 extension, the checkpoint (an index and one part file per I/O group,
 readable at any rank count). **This package never loads MPI**: the caller
 does, and MPI is a test dependency only — TreeHydro's arrangement.
 
@@ -5181,7 +5181,7 @@ The mechanism is
 TreeHydro's — its `CODE.md`, "Checkpoint and restart" — on
 purpose, so that the applications of TreeAMR checkpoint alike, with the
 two differences marked; `save_checkpoint` and `load_checkpoint` are
-TreeIOHDF5's. G5's crossing is eleven hours on a node, the
+TreeAMR's. G5's crossing is eleven hours on a node, the
 `a = 9/10` run `38`–`149 h`, and a queue's day is the limit. **Everything
 about the file is upstream**: the forest, the field-set layout, the atomic
 and durable write, element types as limbs, the provenance and the refusal
@@ -5190,14 +5190,12 @@ of a file a version cannot read — "no mesh machinery" applied to I/O. What
 restart with other parameters, and the files' names and rotation.
 
 **The checkpoint code is a hard dependency** (*TreeHydro
-leaves it to the caller*). `TreeGeneralizedHarmonic.jl` has `using
-TreeIOHDF5`, TreeAMR's companion package for checkpoints, so a run can always
-be checkpointed and no job script has to load anything; `src/` uses HDF5 for
-nothing else, so HDF5 itself is TreeIOHDF5's dependency, not this package's. `prerequisite_tests.jl` asserts that `save_checkpoint` and
-`load_checkpoint` are TreeIOHDF5's and that TreeAMR defines neither as a
-function of its own, which would make them ambiguous inside the package; from
-TreeAMR 0.4.2 TreeAMR defines both and TreeIOHDF5 re-exports TreeAMR's, the
-same bindings, which is no ambiguity.
+left it to the caller at first*). TreeAMR exports `save_checkpoint` and
+`load_checkpoint` and implements them in its HDF5 extension, which loads with
+`using HDF5`; without it each throws. `TreeGeneralizedHarmonic.jl` has `using
+HDF5`, so a run can always be checkpointed and no job script has to load
+anything; `src/` uses HDF5 for nothing else. `prerequisite_tests.jl` asserts
+that TreeAMR exports both.
 
 **Where: at a chunk boundary, after the analysis row and before the regrid**
 (*TreeHydro writes after the regrid*). At a chunk
@@ -5339,12 +5337,6 @@ is not measured.
 `num_checkpoints_keep`, `checkpoint_hdf5_filters`,
 `checkpoint_sync_to_disk` and `restart_file`.
 
-**TreeIOHDF5 `main` can be ahead of the TreeAMR it admits.** TreeIOHDF5 0.1.4 reads TreeAMR 0.2.5's `FieldSet.halfturn`,
-  but its `[compat]` lists TreeAMR `=0.2.2, …, =0.2.5`. So the `[sources]`
-  pin to `main` resolves it beside TreeAMR 0.2.4, and the first checkpoint
-  throws in `set_layout` ("type FieldSet has no field `halfturn`"). That is
-  an upstream compat bug: TreeIOHDF5 0.1.4 should require `=0.2.5`. A run without `checkpoint=` does not notice. This package requires TreeAMR 0.2.6, which TreeIOHDF5 `main` (0.1.5) admits.
-
 ## Upstream prerequisites
 
 What this package needs from TreeAMR. None blocks G0–G3.
@@ -5436,12 +5428,12 @@ What this package needs from TreeAMR. None blocks G0–G3.
    3. **Then a state that lives in the working array**, for a native stepper
       that writes the next stage's input straight into it (the stage vectors
       as field sets). That removes the scatter altogether.
-6. **Checkpoint rotation, possibly in TreeIOHDF5** **(open)**; nothing to do now. `rotate_checkpoints!`, with
+6. **Checkpoint rotation, possibly in TreeAMR** **(open)**; nothing to do now. `rotate_checkpoints!`, with
    `checkpoint_files` and `latest_checkpoint` beside it (`src/checkpoint.jl`),
    is TreeHydro's code restated: the file names, the newest-by-iteration rule,
    keeping the file just written, and the removal of an
-   index's part files, which knows TreeIOHDF5's part-file names. Every
-   application of TreeAMR that checkpoints needs the same, and TreeIOHDF5
+   index's part files, which knows TreeAMR's part-file names. Every
+   application of TreeAMR that checkpoints needs the same, and TreeAMR
    writes the files and the parts, so it may belong there rather than in each
    application.
 7. **The MPI launchers, consolidated in TreeAMR** **(open)**; nothing to do now. Three packages now carry the
@@ -5461,7 +5453,7 @@ What this package needs from TreeAMR. None blocks G0–G3.
    ghosts interpolated across a glue at faces, edges and patch corners
    (`glue = :interpolate`, its M20), closed blocks across a kinked glue (its
    M22), coordinates aligned across a glue, and all of it over MPI and on a
-   device; TreeIOHDF5 0.2 checkpoints the closed boxes, and TreeMultiPatch
+   device; its checkpoints hold the closed boxes, and TreeMultiPatch
    holds the balls' maps. What remains:
    - **Point interpolation on patches**, TreeAMR's M19, is released (0.3,
      `PatchPoint`), and **symmetries on patches**, its M21, too (0.3.1),
@@ -5518,7 +5510,7 @@ says that TreeAMR's `[compat]` selects **0.1.1**.
 | `src/horizon.jl` | the interpolating ADM provider for `ApparentHorizonFinder`; location, shape, area, `M_irr`, `J`, `M_ch`. In the order the numbers are produced: `gh_interpolate`/`gh_interpolate_grad` over TreeAMR's `interpolate` ([Upstream prerequisites](#upstream-prerequisites), item 1), with the footprint guard that refuses a query reaching inside `r_1` as the `Region` `UnevolvedRegion`, `GHADMProvider` (batched, `Float64` out whatever the run computes in, with a one-entry cache keyed on the identity of the query array because `KorzynskiSpin.surface_geometry` asks for `γ` and `K` in two calls with the same points), `find_gh_horizon`, and `Horizon` — the cadence and resolution the case carries |
 | `src/tracking.jl` | the tracked horizon, host-side (after `horizon.jl` and before `driver.jl`): the conversions from the finder's `hlm` (`real_shape`) and of the analytic horizon (`analytic_shape`) into real coefficients, `HorizonTrack` with `seed_track`, `update_track`, `track_center` and `TrackLostError`, `fitted_interior` — the kernel argument from a track and a mesh — `surface_shift` (the gauge source's re-sample rule), and `axis_dispersion`/`margin_efolds`, the leakage e-folds, moved in from `test/dispersion.jl`; the quadratic prediction (`TrackLine`, `track_state`, `track_position`, `fit_track_quadratic`, `find_count`, `find_interval`, `seeded_track`) and the tracked analytic target's `tracked_interior` |
 | `src/fit.jl` | the fitted target (after `tracking.jl` and before `driver.jl`): the fit's variables (`fit_variables`, `state_from_fit`), the real solid harmonics (`_solid_harmonic_fold`, `real_solid_harmonics`, `fit_directions`), the two samplers (`state_sampler`, `analytic_sampler`), the least squares (`solve_fit`, `fit_row_weights`), the validity sweep (`fit_sweep`), `FitParams` and `InteriorFit` with `build_fit`, `fit_residual` and `fit_valid`, the kernel-callable evaluator `fit_variables_at`/`fit_state`, and the kernel half: `derive_target_bounds`, the 40-variable cache (`target_cache`, `fit_target_kernel!`, `fill_target!`) and the initial data's `fitted_state_kernel!`. The variant's branch is in `evolution.jl` (`GHProblem`'s `target`/`fits`/`t_target`, `refill_target`), its residual in `constraints.jl`'s error kernel, its flow in `driver.jl` (`refit!`, the refill and the pieces of a moving chunk) |
-| `src/checkpoint.jl` | checkpoint and restart (after `fit.jl` and before `driver.jl`): the file names and their rotation and `latest_checkpoint` (TreeHydro's), `plain_reals` for exact reals, `to_plain`/`from_plain` for the run state's own structs and `fit_from_plain` for an `InteriorFit`, `run_recipe` and `run_criterion`, `check_recipe`, `save_run`/`load_run` over TreeIOHDF5's `save_checkpoint`/`load_checkpoint`, and `check_checkpoint_keywords`. `evolve!` writes and reads through it; `test/checkpoint_tests.jl` is its file |
+| `src/checkpoint.jl` | checkpoint and restart (after `fit.jl` and before `driver.jl`): the file names and their rotation and `latest_checkpoint` (TreeHydro's), `plain_reals` for exact reals, `to_plain`/`from_plain` for the run state's own structs and `fit_from_plain` for an `InteriorFit`, `run_recipe` and `run_criterion`, `check_recipe`, `save_run`/`load_run` over TreeAMR's `save_checkpoint`/`load_checkpoint`, and `check_checkpoint_keywords`. `evolve!` writes and reads through it; `test/checkpoint_tests.jl` is its file |
 | `src/common.jl` | the common horizon of a pair (step B7; after `horizon.jl` and `holes.jl`, before `driver.jl`): `CommonHorizon`, the settings `evolve!`'s `common_horizon` takes; `common_horizon_row`, one attempt and its four checks; the depth of a surface below another (`surface_table`, `least_depth`); the core gap; the streak and the formation (`common_state_after`). `test/common_horizon_tests.jl` is its file |
 | `src/driver.jl` | `evolve!`, the analysis record per chunk, `observer`, `check_cfl`, `horizon_shell`, `forest_levels`, `default_relaxation_rate` — the layer's default `4/M`, the one place the number is written — and `discrete_gradient_momentum!` — GHSO2's `Π` post-pass, which lives here because it runs once on the initial data and is the driver's option, not the initial data's. `GHCase` is in `initialdata.jl` |
 | `src/io.jl` | the analysis time series, slice output |
@@ -5532,9 +5524,9 @@ says that TreeAMR's `[compat]` selects **0.1.1**.
 paragraph below, and `CLAUDE.md`'s "Things that will bite", name more
 `[sources]` pins than two.
 
-Dependencies: `TreeAMR` (registered, `[compat]` `0.4`: its M20 and the closed blocks of M22, and from
+Dependencies: `TreeAMR` (registered, `[compat]` `0.4.2`: its M20 and the closed blocks of M22, from
 0.4 KernelAbstractions 0.10, whose CPU backend is PoCL — see [Precision, threads,
-devices](#precision-threads-devices)) and
+devices](#precision-threads-devices) — and from 0.4.2 the checkpoint functions) and
 `SpacetimeMetrics` (pinned to GitHub `main` by `[sources]`),
 `KernelAbstractions` (`0.10`), `StaticArrays`
 (kernel-safe, and what `SpacetimeMetrics` speaks),
@@ -5542,9 +5534,9 @@ devices](#precision-threads-devices)) and
 `OrdinaryDiffEqLowOrderRK` nor `SciMLBase` is a dependency of the package or
 of its tests), `LinearAlgebra` (`det`, `dot`
 and `tr` on `StaticArrays`, which the pointwise algebra uses; a standard
-library), `TreeIOHDF5` (TreeAMR's companion package for checkpoints, registered,
-`[compat]` `0.2.13`, the first that accepts TreeAMR 0.4, which checkpoints the closed boxes of [the cube and the
-shells](#the-cube-and-the-shells) as of a brick), `TreeMultiPatch` (the balls' maps and
+library), `HDF5` (registered, `[compat]` `0.17`; loaded for TreeAMR's checkpoint
+extension and nothing else, see [Checkpoint and
+restart](#checkpoint-and-restart)), `TreeMultiPatch` (the balls' maps and
 their atlas, step B5; registered, `[compat]` `0.1.5`, the first on TreeAMR 0.4),
 `ApparentHorizonFinder` and `KorzynskiSpin` (from G4,
 both pinned to GitHub `main` by `[sources]` like `SpacetimeMetrics` and both
@@ -8654,8 +8646,7 @@ blocks and nowhere else:
   one by `2.7·10⁻⁵` inside the cube and `1.0·10⁻⁴` just past it, in the coarse
   inner shell. (With `r_1 = 3/4` and margin `4` the finder's `6³` footprint at
   `r = 1` reaches below `r_1`, and the guard refuses it, as it should.)
-  The floor is TreeAMR 0.3.3 with TreeIOHDF5 0.2.2, the first release that
-  admits it; `evolve!` does not use the find on the ball yet (a tracked
+  It needs TreeAMR 0.3.3 or later; `evolve!` does not use the find on the ball yet (a tracked
   interior is refused, below).
 - **Measured** (a harmonic hole of mass `1` at rest, the `:damped` layer
   `r_0 = 1/4`, `r_1 = 3/4`, margin `4`, the ball `(2, 4, 6; 8, 1, 1)` at `N = 8`,
@@ -8761,7 +8752,7 @@ blocks and nowhere else:
   the kept blocks: 2:1 balance carries a refinement outward, and TreeAMR
   refuses one that reaches a kept block.
 - **Checkpoints and restarts on the ball** (added 2026-12-01) are the brick's:
-  TreeIOHDF5 saves the forest of patches and the interpolated set
+  TreeAMR saves the forest of patches and the interpolated set
   (its features `patches` and `interpolated_glue`), and the recipe records the
   layout and the glue's order, so a restart is given the same `layout` and
   refused with another one or none.
@@ -9351,8 +9342,8 @@ shell point is counted as `1.75`.
 
 **What this package builds:**
 
-- **The dependencies.** TreeAMR `0.3` and TreeIOHDF5 `0.2` (the closed
-  boxes in a checkpoint), and TreeMultiPatch through a `[sources]` pin
+- **The dependencies.** TreeAMR `0.3` (the closed boxes, in a checkpoint
+  too), and TreeMultiPatch through a `[sources]` pin
   until it is registered: a necessary pin, by the rule of [File
   layout](#file-layout).
 - **The field set and its schedule.** `glue = :interpolate`,

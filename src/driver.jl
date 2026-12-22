@@ -408,9 +408,9 @@ still chooses it on the analytic layer, which is its initial data.
 
 ## Checkpoint and restart (added 2026-10-01)
 
-A run writes checkpoints and restarts from one through `save_checkpoint` and
-`load_checkpoint` from TreeIOHDF5, TreeAMR's companion package for
-checkpoints and a hard dependency here. The
+A run writes checkpoints and restarts from one through TreeAMR's
+`save_checkpoint` and `load_checkpoint`; HDF5, which loads TreeAMR's
+extension with them, is a hard dependency here. The
 keywords, the file names, the rotation and the refusals are **TreeHydro's**,
 so that the applications of TreeAMR checkpoint alike; see "Checkpoint and
 restart" in `CODE.md` and [`latest_checkpoint`](@ref) for the job-chain
@@ -440,9 +440,9 @@ finished run can be continued.
 - `num_checkpoints_keep` — after each successful write, every file of the
   prefix but the one just written and the newest `num_checkpoints_keep − 1`
   others is deleted, **including files an earlier job left behind**.
-- `checkpoint_hdf5_filters`, `checkpoint_sync_to_disk` — TreeIOHDF5's
+- `checkpoint_hdf5_filters`, `checkpoint_sync_to_disk` — TreeAMR's
   `filters` and `sync`. The tests turn the flush off.
-- `checkpoint_io` — TreeIOHDF5's `io`, over MPI the grouping of the ranks
+- `checkpoint_io` — TreeAMR's `io`, over MPI the grouping of the ranks
   into I/O processes that each write a part file beside the index: `:node`
   (the default), `:all`, or a number of groups (added 2026-10-19). Serially
   a checkpoint is one file whatever it says.
@@ -2929,7 +2929,7 @@ end
     run_state(T; chunk, t, t_chunk, …) -> NamedTuple
 
 The run state a checkpoint carries beside the forest and the state: everything
-the loop carries from one chunk to the next, as TreeIOHDF5's plain data
+the loop carries from one chunk to the next, as TreeAMR's plain data
 (`CODE.md`, "Checkpoint and restart"). One function for the two places a
 checkpoint is written — after a chunk's row, and at the run's start when
 `t_end = 0` (step S1) — so that what goes into the file is written once.

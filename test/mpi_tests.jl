@@ -18,7 +18,7 @@
 #   * a decision taken from a rank's own clock or file system — when to
 #     checkpoint, when to stop, whether a file exists — that sends some ranks
 #     into a collective and the others past it;
-#   * a run state that differs between ranks, which TreeIOHDF5's checkpoint
+#   * a run state that differs between ranks, which TreeAMR's checkpoint
 #     refuses on every rank;
 #   * a rank with no blocks, on which a reduction, a launch, the noise or a
 #     check reads a block that is not there;

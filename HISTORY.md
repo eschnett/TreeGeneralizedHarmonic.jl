@@ -3852,10 +3852,19 @@ TreeAMR comes from the registry (amended 2026-09-26, when Erik registered TreeAM
   rotating seam; `0.1.4` from 2026-10-01, for M9a's checkpoints; `0.1.3`
   before).
 
+On 2026-12-22 the bound became `0.4.2`: TreeAMR's M26 brought the checkpoint
+functions back from TreeIOHDF5 as TreeAMR's own exports, in its HDF5
+extension. `HDF5` replaced `TreeIOHDF5` in `[deps]`, as it had been from
+2026-10-01 to 2026-10-09; TreeIOHDF5's last release (0.2.15) only re-exports
+TreeAMR's functions and does not admit TreeAMR 0.5. The files and their names
+did not change. `test/prerequisite_tests.jl`'s guard on TreeIOHDF5's bindings,
+which had kept `using` both packages from being ambiguous, became two names
+in the list of TreeAMR's exports.
+
 ### TreeIOHDF5 against TreeAMR 0.2.4 (2026-10-22)
 
 `TreeIOHDF5` `main` being ahead of the TreeAMR it admits was found 2026-10-22. The
-  first `boosted-ks-7` batch lost ten jobs to it, each at `4 M`. Until TreeIOHDF5 does (see `CODE.md`, "Checkpoint and restart"), a copy that stays on TreeAMR 0.2.4 pins TreeIOHDF5 0.1.3, as
+  first `boosted-ks-7` batch lost ten jobs to it, each at `4 M` (`SINGULARITY_HANDLING.md`, "Operations"): 0.1.4 read TreeAMR 0.2.5's `FieldSet.halfturn` and should have required it. A copy that stays on TreeAMR 0.2.4 pins TreeIOHDF5 0.1.3, as
   `boosted-ks-7` did.
   **(Resolved 2026-10-23** for this package: it requires TreeAMR 0.2.6,
   which TreeIOHDF5 `main` (0.1.5) admits.**)**

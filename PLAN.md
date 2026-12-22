@@ -1017,7 +1017,7 @@ and B3's case.
   beside the package (never in the package's own `Project.toml`). It
   solves or loads XCTS's solution, evaluates it at TreeAMR's points on the
   mesh chosen from the superposed data, and writes the forest and the
-  state through TreeIOHDF5.
+  state as a TreeAMR checkpoint.
 - **`evolve!` starts from such a file.**
 - **The excision:** XCTS's default inner condition (`horizon_bc = false`,
   Dirichlet to the free data) on spheres inside each core. If XCTS does

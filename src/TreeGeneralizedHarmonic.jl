@@ -49,11 +49,10 @@ why, and every measured number — and `PLAN.md` for the work breakdown.
 module TreeGeneralizedHarmonic
 
 using TreeAMR
-# TreeAMR's companion package for checkpoints: `save_checkpoint` and
-# `load_checkpoint` (TreeAMR's M9a, which left TreeAMR for it in 0.2.0). A hard
-# dependency (decided 2026-10-01, for HDF5 then), so that a run can always be
-# checkpointed.
-using TreeIOHDF5
+# Loads TreeAMR's HDF5 extension, which implements its `save_checkpoint` and
+# `load_checkpoint`; nothing here calls HDF5 itself. A hard dependency
+# (decided 2026-10-01), so that a run can always be checkpointed.
+using HDF5
 import TreeMultiPatch
 
 import SpacetimeMetrics

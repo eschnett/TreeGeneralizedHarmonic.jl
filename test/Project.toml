@@ -26,7 +26,7 @@ KorzynskiSpin = {rev = "main", url = "https://github.com/eschnett/KorzynskiSpin.
 SpacetimeMetrics = {rev = "main", url = "https://github.com/eschnett/SpacetimeMetrics.jl"}
 TreeGeneralizedHarmonic = {path = ".."}
 
-# TreeAMR 0.4, as the root `Project.toml`: the tests include its shared test
+# TreeAMR 0.4.2, as the root `Project.toml`: the tests include its shared test
 # code, `test/shared/TreeTests.jl`, which every release from 0.3.4 on ships,
 # and their own kernels run on KernelAbstractions 0.10's CPU backend.
 [compat]
@@ -36,4 +36,4 @@ KernelAbstractions = "0.10"
 MPI = "0.20"
 MultiFloats = "3"
 SIMD = "3"
-TreeAMR = "0.4"
+TreeAMR = "0.4.2"
