@@ -1,5 +1,5 @@
 # The `mpiexec` job of the MPI test (added 2026-10-19), as a helper rather
-# than a test: `mpi_tests.jl` includes it. TreeIOHDF5's `test/mpi_jobs.jl`
+# than a test: `mpi_tests.jl` includes it. TreeAMR's `test/mpi_jobs.jl`
 # is the pattern.
 #
 # The job runs `mpi_workload.jl` under `mpiexec` and is compilation-bound —

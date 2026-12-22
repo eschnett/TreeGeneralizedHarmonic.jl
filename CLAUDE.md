@@ -117,8 +117,8 @@ TREEGH_TEST_TIER=gate julia --project=test test/runtests.jl
 
 The clean-checkout check, which is what the `[sources]` pins exist for: a
 tree with no `Manifest.toml` resolves the four pinned packages from
-GitHub and TreeAMR, TreeIOHDF5 and TreeMultiPatch from the General registry
-(HDF5 with its binary library through TreeIOHDF5), and passes. It is a real check —
+GitHub and TreeAMR, TreeMultiPatch and HDF5 (with its binary library) from
+the General registry, and passes. It is a real check —
 every source is public, so it works anonymously, which is what CI does:
 
 ```bash
@@ -791,8 +791,8 @@ what is specific to a GR code. Each is in `CODE.md` with its reason.
 - **Four dependencies are pinned to GitHub `main`, and TreeAMR comes
   from the registry**. `SpacetimeMetrics`, `ApparentHorizonFinder`,
   `KorzynskiSpin` and `IMEXRungeKutta` are
-  what `Project.toml`'s `[sources]` entries resolve, and TreeAMR,
-  TreeIOHDF5 and TreeMultiPatch are General's releases — so `~/src/jl/…` is *not*
+  what `Project.toml`'s `[sources]` entries resolve, and TreeAMR
+  and TreeMultiPatch are General's releases — so `~/src/jl/…` is *not*
   what the tests see; an unpushed change there is invisible here, a pushed
   change to TreeAMR's `main` is invisible too until it is *released*, and
   the local SpacetimeMetrics checkout has been behind `main` before. Read
@@ -828,9 +828,9 @@ what is specific to a GR code. Each is in `CODE.md` with its reason.
   must set one too. PoCL's cache key leaves out
   `POCL_VECTORIZER_FORCE_VECTOR_WIDTH`: a run that sets it names its own cache.
   See `CODE.md`, "Precision, threads, devices".
-- **TreeIOHDF5 `main` can be ahead of the TreeAMR it admits**.
-  A copy of an older commit on
-  TreeAMR 0.2.4 still needs the 0.1.3 pin.
+- **`using HDF5` is there for TreeAMR's checkpoint extension**, which
+  implements `save_checkpoint` and `load_checkpoint`. Do not remove it as
+  unused, and do not call HDF5 from `src/`.
   See `CODE.md`, "Checkpoint and restart".
 - **`notes/` is read-only.** The copies carry their provenance; when
   `CODE.md` departs from them, `CODE.md` says so. Do not "fix" a copy.
@@ -1137,7 +1137,7 @@ what is specific to a GR code. Each is in `CODE.md` with its reason.
   per-block values must be reduced over the ranks (`rank_reduce`) or read from
   the forest's leaves, which every rank holds whole, or the
   ranks part ways at the next collective and the job hangs. What the
-  checkpoint's `data` holds must be the same on every rank, or TreeIOHDF5
+  checkpoint's `data` holds must be the same on every rank, or TreeAMR
   refuses the save (`CODE.md`, "Running distributed").
 - **On the ball a problem's `origins` are logical** (step B5). TreeAMR's
   coordinates stay logical on a forest of patches: a shell's position is
