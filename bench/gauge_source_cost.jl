@@ -47,7 +47,7 @@ function carrying(case::GHCase, src)
     fs = fieldnames(GHCase)
     vals = ntuple(i -> fs[i] === :gauge ? src : getfield(case, i), length(fs))
     P = typeof(case).parameters
-    return GHCase{P[1:end-1]...,typeof(src)}(vals...)
+    return GHCase{P[1:end-3]...,typeof(src),P[end-1:end]...}(vals...)
 end
 ks = KerrSchildSource(T; M=1)
 holes = (TrackedHole(T; M=1 // 2, spin=(0, 0, 1 // 2), center=(1, 0, 0),

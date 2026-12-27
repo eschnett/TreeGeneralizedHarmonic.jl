@@ -888,7 +888,7 @@ function gh_error!(p::GHProblem{T}, u, t; mask=interior_mask(p.interior, T(t)),
                    shell=(zero(T), -one(T))) where {T}
     scatter!(p.U, u)
     map_blocks!(gh_error_kernel!, p.U, p.diag.work, p.U.work, p.origins,
-                p.spacings, p.case.background, p.interior, mask, T(t),
+                p.spacings, data_background(p.case), p.interior, mask, T(t),
                 T(shell[1]), T(shell[2]), target_work(p.target), p.t_target,
                 p.valG)
     return p

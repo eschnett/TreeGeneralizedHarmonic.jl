@@ -100,6 +100,7 @@ export KerrSchildSource, algebraic_gauge_source, gauge_source, check_gauge_sourc
 # Step B1: more algebraic sources, and the momentum that satisfies C_a = 0.
 export AlgebraicGaugeSource, TrackedHole, CompositeKerrSchildSource, composite_weights
 export DampedHarmonicSource, RolledGaugeSource, rollon_weight, effective_source
+export BackgroundGaugeSource, BlendedGaugeSource
 export ZeroGaugeSource, with_rollon_time
 export gauge_consistent_momentum, convert_source, gauge_scale, tracked_hole
 
@@ -112,7 +113,7 @@ export hole_case, kerr_schild_case, harmonic_kerr_case
 export TeukolskyWave, teukolsky_abc
 export BallGeometry, ball_geometry, ball_error!, ball_norms, ball_state_callback
 export shell_geometry, glue_frozen, dt_spacing, ball_case, ball_problem
-export background_state, state_tuple, case_state_tuple, state_callback
+export background_state, state_tuple, case_state_tuple, state_callback, data_background
 export fill_exact!, add_noise!, with_background, BlendedMetric, blend_weight
 
 # Gauge and constraint damping, as a function of position

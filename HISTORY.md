@@ -547,6 +547,17 @@ the static `a = 0` octant were measured that day.
 amended: a boosted Kerr-Schild hole runs with the algebraic source,
 `KerrSchildSource` with the hole's lab velocity.
 
+2026-12-08, for TreeGRRMHD's star at rest (its rung 9a, branch
+`claude/star-gauges`, commit `7a587db`): `momentum = :gauge` for one background,
+`BackgroundGaugeSource` and `BlendedGaugeSource`, on the brick. On the coupled star
+the blend did not help: `‖ℋ‖₂` at `t = 1000`, `L = 24`, was 30 times the frozen
+control's inside and 350 times outside, a tenth better than `H ≡ 0` unblended.
+
+2026-12-27: ported to TreeAMR 0.4 and to the ball. The branch had carried the choice
+as a `Bool` and a second closure in each hook; it became `data_background` and the
+case's type. The ball's hook and its sphere's rate, and the error's reference, had
+not known of it: they would have written and compared the background's own `Π`.
+
 ### The `γ0` profile
 
 Step 5 implemented the `γ0` profile in `src/gauge.jl` and proposed its three

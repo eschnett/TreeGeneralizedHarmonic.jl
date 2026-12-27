@@ -59,7 +59,10 @@ function dirichlet(case::GHCase{T}, t) where {T}
         src = holes_data_source(T, case)
         return CellBoundary(AllVariables((x, δ) -> gauge_state_tuple(bg, src, int, tt, x)))
     end
-    return CellBoundary(AllVariables((x, δ) -> case_state_tuple(bg, int, tt, x)))
+    # One background, with its own momentum or the gauge-consistent one, as the
+    # initial data have it.
+    data = data_background(case)
+    return CellBoundary(AllVariables((x, δ) -> case_state_tuple(data, int, tt, x)))
 end
 
 # The interior whose core rule the hook applies: the case's own, where it is
