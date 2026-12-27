@@ -7379,12 +7379,33 @@ The other seven GCDs of the node busy or idle, and the host at 1, 7 or 56 thread
 changed nothing (job 6188841). Scatter and ghost fill cost the gauge wave 1.9 ns a
 point at `32³`, 2.5 at `24³` and 4.1 at `16³`.
 
-**(open)** Which workgroup a hole's kernel wants. At `(64, 1, 1, 1)` a hole's
-right-hand side costs about 1 µs for every wavefront launched, at any block size, while
-the lanes that hold a point are 27 % of them at `16³` and 52 % at `32³`: a block's box
-is `N + 1` points an edge. Shapes that fill the wavefronts, `(17, 3, 1)` or
-`(11, 11, 1)`, would then cost less; `jobs/frontier-holes.toml` measures them on the
-hole's kernels.
+**The workgroup on a hole's kernel** (OLCF job 6217314, `jobs/frontier-holes.toml`; the
+kernel alone, ns per owned point; *packed* is the fastest of the shapes that fill the
+wavefronts at that block size):
+
+| Kernel | Block | backend's | `(64, 1, 1)` | packed |
+|---|---|---|---|---|
+| octant, `:fitted`, algebraic source | `16³` | **20.2** | 56.9 | 21.6 `(17, 5, 3)` |
+| | `24³` | 17.0 | 36.7 | **16.5** `(25, 5, 2)` |
+| | `32³` | 20.2 | 29.5 | **16.8** `(11, 11, 1)` |
+| | `48³` | 17.0 | 20.0 | **14.7** `(49, 5, 1)` |
+| `:damped`, sampled source | `16³` | 20.1 | 55.9 | **19.8** `(17, 5, 3)` |
+| | `32³` | 20.4 | 27.9 | **16.0** `(11, 11, 1)` |
+| gauge wave | `16³` | 26.6 | 13.1 | **9.4** `(17, 1, 3)` |
+| | `32³` | 25.5 | 9.6 | **8.3** `(7, 3, 3)` |
+
+A hole's kernel costs 0.8 to 1.2 µs a wavefront in every shape of up to 256 lanes, with 27 %
+of its lanes in use or 98 %: a workgroup of powers of two leaves lanes empty on a box of
+`N + 1` points an edge, and pays for them. Packing them recovers that and 1 to 22 % more,
+except at `16³` on the octant, where the backend's own choice stays ahead. That is too little,
+and too tied to the block size, for a default; a long run at `32³` can ask for
+`workgroupsize = (11, 11, 1, 1)`, about 14 % of its right-hand side.
+
+**(open)** A hole's kernel does not fit the GCD's registers. Bound to 256 lanes or fewer it
+has all 512 vector registers of a lane and still spills about 650 (1400 to 1825 unbounded);
+the gauge wave's fits, with 486, and runs twice as fast. No workgroup mends that. Splitting
+the kernel, or fewer values live at once, is what is left between the GCD's 15–20 ns a point
+and the H200's 1.05–1.74 (`bench/gauge_source_cost.jl`).
 
 ## Binary black holes (proposed)
 

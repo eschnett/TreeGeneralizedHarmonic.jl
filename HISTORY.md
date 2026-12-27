@@ -1800,8 +1800,9 @@ TreeAMR builds the kernel for the size it is given, and this package launches th
 right-hand side with `(64, 1, 1, 1)` on an AMD GPU. That default was chosen from the
 gauge wave's kernel alone, and the first runs with it (OLCF 6198014, 2026-12-21) showed
 it wrong: the wave 1.8–2.6 times faster, every hole 1.3–2.4 times slower. It was taken
-back the same day, before it was on `main`; the keyword stayed (`CODE.md`, "The
-right-hand side on an MI250X").
+back the same day, before it was on `main`; the keyword stayed. The sweep on the hole
+kernels (OLCF 6217314, 2026-12-22) found why, empty lanes, and that packed shapes gain a
+hole at most a fifth (`CODE.md`, "The right-hand side on an MI250X").
 
 ## Binary black holes
 
