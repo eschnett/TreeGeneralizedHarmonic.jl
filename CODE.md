@@ -6449,12 +6449,14 @@ GitHub runs the two runs of `TESTING.md` (`.github/workflows/CI.yml`):
 - **Every pull request and push to `main`: the quick tier**, on Linux at one
   thread with `--check-bounds=yes`, in three jobs (`--plain --shard=1/2`,
   `2/2`, `--subprocesses`), each with a timeout of fifteen minutes.
-- **The schedule** (05:40 UTC daily when `main` changed in the last 25
-  hours, and every Monday) and a manual dispatch: **the gate tier**, in
+- **The schedule** (17:40 UTC daily when `main` changed since the
+  last scheduled run, and every Monday) and a manual dispatch: **the gate tier**, in
   shares, since its 8000-odd bounds-checked seconds do not fit three
-  processes in an hour. The cells are:
-  - Linux at one thread, bounds checked: three jobs;
-  - Linux at four threads, bounds checked: three jobs;
+  processes in an hour, nor three processes of up to 8 GB a runner's 16.
+  The cells are:
+  - Linux at one thread, bounds checked: four jobs, three shares of the
+    plain files at two processes each and the files with subprocesses;
+  - Linux at four threads, bounds checked: the same four;
   - macOS: four jobs, without the MPI comparison;
   - coverage on Linux: five jobs.
 
