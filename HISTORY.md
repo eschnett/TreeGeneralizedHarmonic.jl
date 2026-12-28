@@ -4381,6 +4381,19 @@ the quick tier's `--subprocesses` job. On 2026-12-16, with the move to TreeAMR
 TreeAMR's CI does: a fresh runner otherwise compiles every CPU kernel, which
 cost TreeAMR's test files up to 1.8×.
 
+On 2026-12-28 the bounds-checked Linux cells of the schedule went from two
+shares of the plain files to three, and at one thread from three processes to
+two. From 2026-12-20, the first run with GH-11, the runner had died in the first
+of the two shares in every one of five runs, at one thread and at four ("The
+hosted runner lost communication with the server", or a shutdown signal). It was
+probably out of memory, which the logs do not show: in the last run that passed,
+2026-12-18, the processes of that share had peaked at 6.3, 7.8 and 6.3 GB at one
+thread, and at 6.1 and 9.5 GB at four, on a runner of 16 GB. The macOS cells,
+which had the new layout already, passed on 2026-12-28 with peaks of at most
+4.4 GB a process, in 48 to 54 minutes a job. The schedule moved from 05:40 to
+17:40 UTC the same day, with TreeAMR's ("Development environment and CI" in its
+`HISTORY.md`).
+
 ### Counts and times
 
 The suite is **6097 assertions in 20m15** at four threads on the merge of
