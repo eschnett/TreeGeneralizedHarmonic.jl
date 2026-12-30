@@ -14,7 +14,7 @@ using SpacetimeMetrics: GaugeWave, Harmonic, KerrSchild, Minkowski,
                         metric
 using LinearAlgebra: det
 using StaticArrays: SArray, SMatrix, SVector
-using TreeGeneralizedHarmonic: gauge_3p1, metric_from_3p1
+using TreeGeneralizedHarmonic: gauge_3p1, metric_from_3p1, slice_3p1
 
 # The state of a background, spelled without `dmetric` and without
 # `metric_quantities`: the derivatives by a `ForwardDiff` jacobian of
@@ -191,6 +191,32 @@ end
                   periodic=(true, true, true), ε_KO=zero(T), γ0=zero(T),
                   γ2=zero(T))
     @test_throws "anisotropic" gh_forest(T, slab; N=8, roots=2)
+end
+
+# The sum of what `f` gives at each of `n` points, in `out`: `@allocated` would count a
+# returned number that is boxed.
+function _sum_3p1!(out, f, bg, n)
+    s = 0.0
+    for i in 1:n
+        r = f(bg, SVector(0.0, 1.5 + i / n, 0.4, -0.7))
+        s += r.α + r.dα[1] + r.β[2] + r.dβ[1, 2]
+    end
+    out[1] = s
+    return nothing
+end
+_bytes_3p1(args...) = @allocated _sum_3p1!(args...)
+
+@testset "the 3+1 fields of a metric are formed without allocating" begin
+    # Data solved elsewhere are put onto the mesh one point at a time, about 10⁸
+    # points from every thread, and a start that allocated (34 kB a point in
+    # `gauge_3p1`, until 2026-12-30) spent most of its time in the garbage collector.
+    bg = boost(Harmonic{Float64}(1, 1 // 2), SVector(0.3, -0.1, 0.0))
+    slice(m, p) = slice_3p1(dmetric(m, p)...)
+    out = [0.0]
+    for f in (gauge_3p1, slice)
+        _bytes_3p1(out, f, bg, 10)      # compile
+        @test _bytes_3p1(out, f, bg, 10) == 0
+    end
 end
 
 @testset "metric_from_3p1 rebuilds a harmonic metric from its 3+1 fields" begin

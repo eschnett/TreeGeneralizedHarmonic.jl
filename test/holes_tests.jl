@@ -269,6 +269,15 @@ const TGHh = TreeGeneralizedHarmonic
         @test length(a.records) == 3
         @test all(r -> r.horizon_success === true && r.finite, a.records)
         @test all(r -> all(h -> h.success === true, r.holes), a.records)
+        # The record keeps each horizon's shape about its found origin (added
+        # 2026-12-30): its mean radius lies between the row's extreme radii, which
+        # are about the hole's center.
+        for r in a.records, h in r.holes
+            c = TreeGeneralizedHarmonic.real_shape(h.hlm,
+                    TreeGeneralizedHarmonic.EquiangularGrid(11), 11)
+            mean_r = c[1] / sqrt(4π)
+            @test h.r_min - h.center_offset < mean_r < h.r_max + h.center_offset
+        end
         @test all(r -> r.err_l2 === nothing && r.drift === nothing, a.records)
         @test a.track isa Vector{HorizonTrack{T}} && length(a.track) == 2
         @test a.interior isa HoleInteriors{2}

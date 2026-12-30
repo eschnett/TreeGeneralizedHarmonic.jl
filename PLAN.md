@@ -58,7 +58,7 @@ run (to 2026-11-20) and merged. **Step B7 is started** (2026-11-20) on H4's
 pair: the common finder, formation and the handover to one fitted remnant are
 built and have run on H4's `1/48` rows to `40 M` (2026-11-21). **Step H5 is
 started** (2026-12-13): its `1/96` run is done, three orbits and most of a fourth
-(2026-12-30); its `1/128` row has not run. Steps H1–H3 were single
+(2026-12-30); its `1/128` row is submitted. Steps H1–H3 were single
 holes and needed only `main`.
 
 **Steps B1–B3 will not land** (Erik, 2026-11-12):
@@ -1602,8 +1602,8 @@ acceptance, both holes are found at every row, `M_irr` and `J` are constant, the
 phase and the eccentricity are measured beside the post-Newtonian orbit, and the
 cost is known. The constraints from `0.5 M` to `4 M`
 about each hole are constant too. **Open:** `C_a` grows far out, and the `1/128` row
-to one orbit, which would say whether the constraints and the phase converge, has not
-run.
+to one orbit, which would say whether the constraints and the phase converge, is
+submitted (2026-12-30, [history](HISTORY.md#toward-the-orbit-at-1128-2026-12-30)).
 
 **The plan (2026-12-13):**
 
