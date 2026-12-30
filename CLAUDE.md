@@ -720,7 +720,7 @@ count it.
 
 `ball=Lc,Rm,R1 ball_roots=n,m,m′` runs the same script on the 13-patch ball
 instead of the box: the balls of `radii` in the cube, which must keep its two
-outer rings of root blocks unrefined (`holes_forest` refuses otherwise), and
+outer rings of root blocks unrefined (`evolve!` refuses otherwise), and
 the sphere frozen at the case's `t = 0` data. `xcts=` starts it as on the box,
 from an environment with XCTS stacked on the package's. The smoke run below is
 the harmonic pair's on a ball (two minutes at four threads, most of it set-up);
