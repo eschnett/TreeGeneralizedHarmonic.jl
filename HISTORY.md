@@ -149,6 +149,7 @@ The briefs of the finished steps are under
   - [The graded radius (2026-12-13)](#the-graded-radius-2026-12-13)
   - [The ball's refinement rule from TreeAMR (2026-12-14)](#the-balls-refinement-rule-from-treeamr-2026-12-14)
   - [The first orbit (2026-12-15 to 2026-12-30)](#the-first-orbit-2026-12-15-to-2026-12-30)
+  - [Toward the orbit at `1/128` (2026-12-30)](#toward-the-orbit-at-1128-2026-12-30)
   - [The symmetric domains](#the-symmetric-domains)
 - [Possible extensions](CODE.md#possible-extensions)
   - [Extensions since built](#extensions-since-built)
@@ -3596,6 +3597,30 @@ does not see this; and two GPUs were as fast as four. The two-GPU job ran in
 itself each time, continuing from its last checkpoint (`checkpoint_every=2`), and
 finished in the regular `h200q`. A set-up on Rorqual was abandoned: precompiling
 `CUDA_Runtime_jll` hung on its GPU nodes, and the site was about to close.
+
+### Toward the orbit at `1/128` (2026-12-30)
+
+**The horizons' shapes are recorded.** The plots of the first orbit could show only
+each horizon's least and greatest radius, since the record dropped the finder's
+surface. Each hole's row keeps `hlm`, and `test/binary_runs.jl` writes `shapes.csv`.
+
+**The start was slow for its garbage.** It took `72 min` on Symmetry (job 659308,
+`94.6 M` points). A profile found one core of 64 busy for about 60 % of the time,
+freeing memory, and most of the rest allocating it. XCTS's `solved_spacetime`
+allocated `27 kB` a point and `gauge_3p1` here `34 kB`, a closure's `sum` inside
+another. Neither allocates now, nor does `slice_3p1`; the two functions here give
+their old values to the bit. No start has been timed with the changes.
+
+**It takes two nodes.** `bench/trillium_h5_nodes.sh` runs a rank a GPU over the
+site's Open MPI, since MPICH_jll has no InfiniBand. The `1/96` run continued from
+`150 M` on eight H100s (job 1715732) gave Symmetry's rows to about 12 digits at
+`155–170 s/M`, against `220–257` on four. The `1/128` start ran to `1 M` there (job 1717871,
+`57 GB` a GPU), and the run to one orbit was submitted (jobs 1718633 and
+1718634), on the code of the `1/96` run (TreeAMR 0.3.12) with the shapes added.
+
+**Where the `1/96` run's time went** was timed on four H100s (jobs 1716976 and
+1718057, a scratch copy with timers; `CODE.md`, "The orbit, measured"). The guess
+before it, that the equations were at most a fifth, was wrong.
 
 ### The symmetric domains
 

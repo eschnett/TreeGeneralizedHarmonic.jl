@@ -2218,9 +2218,12 @@ function gauge_3p1(m, p::AbstractVector)
     β = γu * βl
     α = sqrt(-g[1, 1] + sum(β[i] * βl[i] for i in 1:3))
     ∂γ(a, b, k) = dg[a + 1, b + 1, k + 1]
-    ∂γu(i, j, k) = -sum(γu[i, a] * γu[j, b] * ∂γ(a, b, k) for a in 1:3, b in 1:3)
+    # Stored, not a closure: called inside the sum below it allocated 34 kB a point.
+    ∂γu = SArray{Tuple{3,3,3},T}(-sum(γu[i, a] * γu[j, b] * ∂γ(a, b, k)
+                                       for a in 1:3, b in 1:3)
+                                  for i in 1:3, j in 1:3, k in 1:3)
     ∂βl(i, k) = dg[1, i + 1, k + 1]
-    dβ = SMatrix{3,3,T}(sum(∂γu(i, j, k) * βl[j] + γu[i, j] * ∂βl(j, k) for j in 1:3)
+    dβ = SMatrix{3,3,T}(sum(∂γu[i, j, k] * βl[j] + γu[i, j] * ∂βl(j, k) for j in 1:3)
                         for i in 1:3, k in 1:3)
     dα = SVector{3,T}((-dg[1, 1, k + 1] +
                        sum(dβ[i, k] * βl[i] + β[i] * ∂βl(i, k) for i in 1:3)) / (2α)
@@ -2243,9 +2246,11 @@ function slice_3p1(g::SMatrix{4,4,T}, dg::SArray{Tuple{4,4,4},T}) where {T}
     β = γu * βl
     α = sqrt(-g[1, 1] + sum(β[i] * βl[i] for i in 1:3))
     ∂γ = SArray{Tuple{3,3,3},T}(dg[i + 1, j + 1, k + 1] for i in 1:3, j in 1:3, k in 1:3)
-    ∂γu(i, j, k) = -sum(γu[i, a] * γu[j, b] * ∂γ[a, b, k] for a in 1:3, b in 1:3)
+    ∂γu = SArray{Tuple{3,3,3},T}(-sum(γu[i, a] * γu[j, b] * ∂γ[a, b, k]
+                                       for a in 1:3, b in 1:3)
+                                  for i in 1:3, j in 1:3, k in 1:3)
     ∂βl(i, k) = dg[1, i + 1, k + 1]
-    dβ = SMatrix{3,3,T}(sum(∂γu(i, j, k) * βl[j] + γu[i, j] * ∂βl(j, k) for j in 1:3)
+    dβ = SMatrix{3,3,T}(sum(∂γu[i, j, k] * βl[j] + γu[i, j] * ∂βl(j, k) for j in 1:3)
                         for i in 1:3, k in 1:3)
     dα = SVector{3,T}((-dg[1, 1, k + 1] +
                        sum(dβ[i, k] * βl[i] + β[i] * ∂βl(i, k) for i in 1:3)) / (2α)

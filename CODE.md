@@ -7523,16 +7523,18 @@ and its gate checked against every hole's layer.
 
 **The record.** A row of several holes keeps every single-hole field — the horizon
 fields `nothing` but `horizon_success`, every hole's — and adds `holes`, one row
-per hole (the find's numbers, the track's center, velocity, radii, misses,
-prediction, finds, acceleration and interval, the horizon offset and the layer's
-spacing), `separation` (between the tracks' centers) and `phase` (of `c_2 − c_1`
-in the plane `z = 0`). A run of one hole writes exactly the rows it did. **The run
-state** carries the `K` tracks, the chunk's tracks, the finder's `K` seeds and the
-horizon offsets; a chain of restarts of the suite's pair is the uninterrupted run
-bit for bit. **Over MPI** the `K` finds and the re-seeding find run on rank 0
-inside the row's analysis, through `fill_state!` and `interpolate_state` alone
-(the composite mask goes over in the interpolation request), and the
-`mpi_workload.jl` pair is the serial run at one, two and three ranks.
+per hole (the find's numbers and its shape `hlm` about the found origin, on the
+finder's grid, `nothing` for a symmetry's image; the track's center, velocity,
+radii, misses, prediction, finds, acceleration and interval, the horizon offset and
+the layer's spacing), `separation` (between the tracks' centers) and `phase` (of
+`c_2 − c_1` in the plane `z = 0`). A run of one hole writes exactly the rows it did.
+**The run state** carries the `K` tracks, the chunk's tracks, the finder's `K`
+seeds and the horizon offsets; a chain of restarts of the suite's pair is the
+uninterrupted run bit for bit. **Over MPI** the `K` finds and the re-seeding find
+run on rank 0 inside the row's analysis, through `fill_state!` and
+`interpolate_state` alone (the composite mask goes over in the interpolation
+request), and the `mpi_workload.jl` pair is the serial run at one, two and three
+ranks.
 
 **The head-on pair (measured in step B3**; `test/binary_runs.jl`, one H200 a row,
 jobs 583285–583290 in `step-B3-holes`, data in `.claude/data/step-B3`**).** Two
@@ -10874,6 +10876,15 @@ nothing here is a statement about convergence.
   why is **(open)**. With two ranks a device's
   use reached `150 GB` of its `151`, some of it CUDA.jl's pool, so a finer mesh needs
   more ranks. The whole run is about two days of a four-H100 node.
+- **Where the time goes** (four H100s, `t = 154–157 M`, 2888 blocks of `24³`, about
+  `220 s/M`): the time steps are 87 %, and the finds, the row, the checkpoints and
+  the regrids together 13 %. A right-hand side is `141 ms`: the fill `74`, the kernel
+  `55–58` (`5.6 ns` a point on a rank with the cube as on one with shells only; why it
+  is not nearer the brick's is **(open)**), `unify!` `11`, the scatter `2`. The fill's
+  largest part is the interpolation across the glues, `5` to `32 ms` by rank, while
+  the prolongation is `21`, `11`, `0` and `0`: the two run in sequence, so ranks wait
+  in both. The coarsest level holds 70 % of the blocks and takes the finest one's step.
+- **At `1/128`** the pair is `94.6 M` points, and eight H100s hold it at `57 GB` each.
 
 ### The merger
 

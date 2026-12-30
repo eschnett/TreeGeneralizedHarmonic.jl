@@ -91,7 +91,14 @@
 #   adm=1                          the ADM monitor every this many chunks (0: never)
 #   finder_N=16 spin=1             the finder's resolution, and the Korzyński J
 #   backend=cpu|cuda mpi=false     as test/octant_runs.jl's
-#   out=<dir>                      where `binary.csv`, `records.txt` and the log go
+#   out=<dir>                      where `binary.csv`, `shapes.csv`, `records.txt` and
+#                                  the log go. `shapes.csv` (added 2026-12-30) has a
+#                                  line per found hole and row: `t`, the hole, the
+#                                  found origin and its horizon's coordinate radius
+#                                  about it as real coefficients, column `a<l>_<m>`,
+#                                  `m < 0` the sine (`real_shape`), to `finder_N − 1`;
+#                                  a hole that is the other's image under the ball's
+#                                  symmetry has none
 #   bands=0.5,…,4,Inf              the edges of the bands about each hole, in M
 #   name=<label> group=<label>     the run's SimWatch name and group (step H4): every
 #                                  run keeps `simwatch.toml` in `out`
@@ -560,6 +567,27 @@ elseif isrank0
         open(io -> foreach(l -> println(io, l), lines), csv, "w")
     end
 end
+# The horizons' shapes, a line per found hole and row, beside the CSV.
+const SHAPE_L = parse(Int, opt("finder_N", "16")) - 1
+shapes = joinpath(outdir, "shapes.csv")
+if isrank0 && !(restarting && isfile(shapes))
+    names = Vector{String}(undef, (SHAPE_L + 1)^2)
+    for l in 0:SHAPE_L, m in -l:l
+        names[TreeGeneralizedHarmonic.real_harmonic_index(l, m)] = "a$(l)_$(m)"
+    end
+    open(io -> println(io, join(["t"; "hole"; "ox"; "oy"; "oz"; names], ',')), shapes, "w")
+end
+function write_shapes(t, rows)
+    open(shapes, "a") do io
+        for (A, h) in enumerate(rows)
+            (h.success === true && h.hlm !== nothing) || continue
+            a = TreeGeneralizedHarmonic.real_shape(h.hlm,
+                    TreeGeneralizedHarmonic.EquiangularGrid(SHAPE_L), SHAPE_L)
+            println(io, join(Any[t; A; h.origin...; a], ','))
+        end
+    end
+    return nothing
+end
 t_wall0 = time()
 num(x) = x === nothing ? NaN : x
 function observe(p, t, u, rec)
@@ -626,6 +654,7 @@ function observe(p, t, u, rec)
                   pair2(cm.core_gap, 2), num(cm.time), cm.streak, num(cm.t_formed)))
     push!(row, num(get(rec, :merged, nothing)))
     isrank0 && open(io -> println(io, join(row, ',')), csv, "a")
+    isrank0 && write_shapes(rec.t, rec.holes)
     hist = Dict("constraints.gauge_l2" => rec.gauge_l2, "pair.separation" => sep,
                 "lapse.min_between" => lapse.btw_α, "layer.residual" => rec.residual)
     bhs = Any[(name=remnant ? "remnant" : "BH$A", irreducible_mass=h.M_irr, mass=h.M_ch, spin=h.J,
