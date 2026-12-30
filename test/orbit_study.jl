@@ -44,7 +44,7 @@ println("rows $(length(lines) - 1), distinct times $(length(ts)), to t = $(ts[en
         "m = Σ M_irr = $(round(m; digits=5))")
 println("finds that succeeded: hole 1 $(count(==(1), column("h1_succ"))), ",
         "hole 2 $(count(==(1), column("h2_succ")))")
-for n in ("h1_area", "h1_Mirr", "h1_J", "h1_rmin", "ham_l2", "mom_l2", "gauge_l2", "gauge_linf")
+for n in ("h1_area", "h1_Mirr", "h1_J", "h1_rmin", "ham_l2", "gauge_l2", "gauge_linf")
     v = column(n)
     w = v[ts .>= 30]
     @printf("%-10s from t = 30: min %.7g, max %.7g; last %.7g\n", n, extrema(w)..., v[end])
@@ -57,6 +57,24 @@ for i in 2:length(ts)-1
     ts[i] % every == 0 || i == length(ts) - 1 || continue
     @printf("| `%.0f` | `%.3f` | `%+.4f` | `%.5f` | `%.2f` | `%.1e` | `%.1e` |\n", ts[i],
             d[i], rate(d, i), rate(φ, i), (φ[i] - φ[1]) / 2π, H[i], C[i])
+end
+
+# The constraints by the distance from the nearer hole, early and late. A band's
+# average is over its points. The kept quarter of the ball holds hole 1, hole 2 or
+# parts of both, so a band is read from whichever hole has it.
+println("\nthe bands' averages over [60, 160] and [563, 663]:")
+println("| distance | `C_a` | | `ℋ` | | `ℳ` | |\n|---|---|---|---|---|---|---|")
+for e in ("0.5", "0.75", "1.0", "1.5", "2.0", "3.0", "4.0")
+    cells = String[]
+    for q in ("gauge", "ham", "mom")
+        u, v = column("h1_r$(e)_$(q)_l2"), column("h2_r$(e)_$(q)_l2")
+        w = [isnan(a) ? b : isnan(b) ? a : sqrt((a^2 + b^2) / 2) for (a, b) in zip(u, v)]
+        for (a, b) in ((60, 160), (563, 663))
+            x = filter(isfinite, w[a .<= ts .<= b])
+            push!(cells, @sprintf("`%.1e`", sum(x) / length(x)))
+        end
+    end
+    println("| from `$e` | ", join(cells, " | "), " |")
 end
 
 # TaylorT4, to `order` half powers of `x` beyond the leading one (`7` is 3.5PN).
