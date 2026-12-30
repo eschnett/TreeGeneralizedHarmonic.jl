@@ -738,6 +738,21 @@ julia --project=. --threads=4 test/binary_runs.jl chart=harmonic interior=fitted
 JULIA_LOAD_PATH="@:<env with XCTS>:@stdlib" julia --project=. --threads=4 test/binary_runs.jl … ball=… xcts=<file> t_end=0 checkpoint=<dir>
 ```
 
+Step H5's orbit is the same script with `orbit=1` on the graded ball reduced by the
+half turn (`ball_symmetry=half_bitant`). `bench/symmetry_h5_orbit.sh` writes the start
+on an AMD node (`XCTS_FILE=` names the solution, `35 min` at `1/96`) and runs it on
+H200s; `bench/fir_h5_orbit.sh` and `bench/trillium_h5_orbit.sh` run a copied start on
+four H100s. A run is a chain of jobs (`--dependency=afterany`, exit code 3 at
+`WALLTIME`), about two days to `663 M`; on Symmetry ask for two GPUs, not four
+(`HISTORY.md`, "The first orbit"). Solve the data at the speed whose `J_ADM` is the
+orbit's, not at the orbit's speed (`CODE.md`, "The orbit, measured"). The second line
+prints that section's tables from `.claude/data/h5-orbit`, with no package:
+
+```bash
+sbatch --partition=h200q,h200preq --gres=gpu:h200:2 --cpus-per-task=16 --mem=300G --time=24:00:00 --export=ALL,T_END=663,WALLTIME=82000 bench/symmetry_h5_orbit.sh run s96v 24 16 20 2
+julia test/orbit_study.jl
+```
+
 A roll-on row grows its horizons. It takes `chunk=1/4` and finds every
 `M/8` at `1/48` or `M/16` at `1/96`; with `chunk=1` and finds every `M/4`
 the jump guard or the CFL detector stops it within `10 M`. The line below

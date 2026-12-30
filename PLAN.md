@@ -56,7 +56,9 @@ pair's data solved by XCTS. **Step S2 is done** (2026-11-17 to 2026-11-18):
 two holes far apart on those data. **Step H4 is resumed** (2026-11-18) on them,
 run (to 2026-11-20) and merged. **Step B7 is started** (2026-11-20) on H4's
 pair: the common finder, formation and the handover to one fitted remnant are
-built and have run on H4's `1/48` rows to `40 M` (2026-11-21). Step H5 is not started. Steps H1–H3 were single
+built and have run on H4's `1/48` rows to `40 M` (2026-11-21). **Step H5 is
+started** (2026-12-13): its `1/96` run is done, three orbits and most of a fourth
+(2026-12-30); its `1/128` row has not run. Steps H1–H3 were single
 holes and needed only `main`.
 
 **Steps B1–B3 will not land** (Erik, 2026-11-12):
@@ -1593,15 +1595,25 @@ order four through its knee (2026-12-13; `CODE.md`, "The cube and the shells",
 "The graded radius, measured"); XCTS solves with momenta (its `6e70ce4`).
 Still to come: the common horizon and the handover on the ball.
 
-**The plan (2026-12-13, proposed):**
+**State (2026-12-30).** The `1/96` run went to `663 M`, `3.9` orbits, on the plan
+below (`CODE.md`, "The orbit, measured"; `HISTORY.md`, "The first orbit"). One
+thing in the plan was wrong and is corrected in it: the data's `v`. Of the
+acceptance, both holes are found at every row, `M_irr` and `J` are constant, the
+phase and the eccentricity are measured beside the post-Newtonian orbit, and the
+cost is known. **Open:** `C_a` and `ℳ` grow, most at
+the end, and the `1/128` row to one orbit, which would say whether the constraints
+and the phase converge, has not run.
+
+**The plan (2026-12-13):**
 
 - **The case** is `orbiting_holes` (built 2026-12-13): two harmonic holes of mass
   `1/2` at `x = ∓5`, moving along `∓y` at `Ω` times `5`, with `Ω` the circular
   orbit's to 2PN in harmonic coordinates, `0.02848` (Kepler's `0.03162`): each hole
   at `0.1424`, a period of `221 M`. `test/binary_runs.jl orbit=1`.
 - **The data** are XCTS's (its `6e70ce4`: free data with momenta) at `d = 10`,
-  `p = 10`, `v = 0.1424`, on step S1's mesh, with the case's lapse and shift, and
-  blended into the superposition short of the sphere (`xcts_blend`). Its
+  `p = 10`, `v = 0.1735` (not the orbit's `0.1424`, whose boosted holes carry a
+  sixth too little angular momentum), on step S1's mesh, with the case's lapse and
+  shift, and blended into the superposition short of the sphere (`xcts_blend`). Its
   `P_ADM`, `J_ADM` and horizons' spins are the data's check; the eccentricity is
   the tracks' to measure.
 - **The domain** is the ball reduced by the half turn about `z` and the mirror in

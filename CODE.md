@@ -134,6 +134,7 @@ research project; the inherited documents live in `notes/`.
   - [What harmonic gauge costs](#what-harmonic-gauge-costs)
   - [The data](#the-data)
   - [Solved data for the pair](#solved-data-for-the-pair)
+  - [The orbit, measured](#the-orbit-measured)
   - [The merger](#the-merger)
   - [On which grid](#on-which-grid)
   - [The ladder of this route](#the-ladder-of-this-route)
@@ -8718,6 +8719,10 @@ blocks and nowhere else:
   the horizon in either chart. `causal_boundary = false` admits a run that
   measures the sphere (`jobs/ball-gauge.toml`'s long rows); a case without a
   hole is not checked.
+  A seed's quadratic holds its acceleration fixed, which carries an orbiting hole
+  off its circle (to `892` by three orbits at `d = 10`), so
+  `test/binary_runs.jl orbit=1` checks the circle's reach itself, `t_end + d/2 +
+  2M_A ≤ R`, and lifts this one.
 - **The cube adapts and regrids** (added 2026-12-01), and nothing else does.
   The indicator is the brick's Löhner kernel on the cube's blocks, at their
   physical positions, and zero on the shells' (`gh_ball_tau_kernel!`): it is a
@@ -10773,6 +10778,90 @@ and S2. The numbers are in `HISTORY.md`, "Step H4 shelved".
     half a node (96 threads) — `1.6×` in core-seconds for the whole box about
     two holes.
 
+### The orbit, measured
+
+Two harmonic holes of mass `1/2` orbit in pure harmonic gauge, each with a
+`:fitted` interior, from `d = 10` to `t = 663 M` at `1/96`: `3.9` orbits, the
+separation falling to `5.9` (`test/binary_runs.jl orbit=1`,
+`bench/symmetry_h5_orbit.sh`; the tables are `test/orbit_study.jl`'s). The
+acceptance of `PLAN.md`'s step H5 also asks for `1/128`, which has not run, so
+nothing here is a statement about convergence.
+
+- **The domain** is the ball `(32, 64, 700)` of roots `(8, 4, 16)`, its outer
+  shells uniform to `200` and growing beyond (`ball_grading = 200,1`), reduced by
+  the half turn about `z` and the mirror in `z` to a quarter: `37–48·10⁶` points.
+  No signal from the sphere reaches the holes within the run. One from the shell
+  where the data are blended into the superposition (`xcts_blend = 450,600`), which
+  violates the constraints a little, can from about `445 M` on.
+- **The data must carry the orbit's momentum, not its velocity.** XCTS's free
+  data are boosted holes, so a hole moving at `v` has `p = γ m_A v`. The orbit
+  needs the post-Newtonian momentum, larger by `1 + (3 + η) m/r + … ≈ 1.33` at
+  `d = 10`, and the solve does not supply it. With each hole boosted at the 2PN
+  circular orbit's own `v = 0.1424` the pair fell from `10` to `4.0` in `77 M`, in
+  half an orbit. Boosted at `0.1735` it orbits. The check is `J_ADM` and the
+  binding energy, which need no coordinates, before any evolution:
+
+  | `d = 10`, `p = 10` | `v = 0.1424` | `v = 0.1735` | 2PN circular |
+  |---|---|---|---|
+  | `J_ADM` | `0.7931` | `0.9717` | `0.956` (`m = 1`), `0.974` (`m = 1.011`) |
+  | `M_ADM − Σ M_irr` | `−0.0153` | `−0.0108` | `−0.0108` (`m = 1`) |
+
+  `J_ADM` is converged to `0.2 %` at `p = 2`, minutes on a laptop, which is how
+  the speed is chosen. The case (`orbiting_holes`) keeps the orbit's velocity:
+  it seeds the tracks, and is the data only beyond the blend.
+- **The orbit** (`ḋ` per `M`; `Ω` of hole 1's track):
+
+  | `t` | separation | `ḋ` | `Ω` | orbits | `ℋ` | largest `C_a` |
+  |---|---|---|---|---|---|---|
+  | `60` | `9.820` | `−0.0080` | `0.0291` | `0.26` | `2.4·10⁻⁷` | `7.7·10⁻³` |
+  | `180` | `9.019` | `−0.0015` | `0.0331` | `0.87` | `1.5·10⁻⁷` | `4.3·10⁻³` |
+  | `240` | `9.036` | `+0.0007` | `0.0328` | `1.18` | `2.2·10⁻⁷` | `7.7·10⁻³` |
+  | `360` | `8.526` | `−0.0090` | `0.0356` | `1.82` | `2.3·10⁻⁷` | `8.0·10⁻³` |
+  | `480` | `7.667` | `−0.0037` | `0.0415` | `2.56` | `2.7·10⁻⁷` | `8.9·10⁻³` |
+  | `600` | `6.859` | `−0.0131` | `0.0483` | `3.40` | `2.4·10⁻⁷` | `8.5·10⁻³` |
+  | `662` | `5.933` | `−0.0162` | `0.0595` | `3.93` | `5.7·10⁻⁷` | `2.7·10⁻²` |
+
+  The separation's oscillation has a period of about `286 M` and an amplitude of
+  `0.23`: an eccentricity of `0.025`, left by the choice of `v` alone. Read `ḋ`
+  over a whole radial cycle, never over part of one: by `t = 100` it looked like
+  an inspiral at twice the quadrupole's rate, and by `240` the holes were
+  receding.
+- **The phase is the post-Newtonian inspiral's to about `0.1` rad.** TaylorT4 for
+  a circular orbit has one free number here, the frequency at the start; fixed by
+  the phase over the first radial cycle, it predicts the rest. The run's phase
+  less its (rad):
+
+  | order | matched over | `t = 420` | `480` | `540` | `600` | `663` |
+  |---|---|---|---|---|---|---|
+  | 2PN | `[90, 360]` | `+0.03` | `+0.10` | `+0.11` | `+0.07` | `+0.16` |
+  | 3.5PN | `[60, 330]` | `−0.01` | `+0.05` | `+0.03` | `−0.07` | `−0.12` |
+  | 3.5PN | `[90, 360]` | `+0.02` | `+0.09` | `+0.08` | `−0.01` | `−0.03` |
+  | 3.5PN | `[120, 390]` | `+0.03` | `+0.10` | `+0.10` | `+0.03` | `+0.03` |
+
+  over `12–14` rad past the matched cycle. The differences are as large as the
+  choice of the cycle and of the order makes them, and the eccentricity's swing is
+  in them, so a truncation error below that size does not show. The relation is gauge-invariant; the separation is not, and the
+  truncated equations of motion in harmonic coordinates (2PN with the 2.5PN
+  reaction) are no reference at these separations: started from the run they
+  plunge within `400 M`.
+- **The holes are steady.** Both are found at each of the `663` rows. From `30 M`
+  on `M_irr` stays within `1.0·10⁻⁵` of itself, relative, and `J` within
+  `2·10⁻⁶` of `8.6·10⁻⁵`. `ℋ` stays below `6.5·10⁻⁷`. `C_a` over the
+  evolved region grows: `0.5·10⁻⁷` at `60 M`, `1.8–2.2·10⁻⁷` from `260` to
+  `560 M`, `4.8·10⁻⁷` at the end. `ℳ` stays at `0.7–1.0·10⁻³` to `560 M` and ends at
+  `2.4·10⁻³`. Whether that is truncation error or
+  the blend's is for a second resolution to say.
+- **The horizons' coordinate radius shrinks** as the holes approach, `0.471` to
+  `0.440`, and with it the room for the layer. At `1/96` with `m = 16` and
+  `n_L = 20` the layer needs `38 h = 0.396`: the pair that fell was refused there,
+  at `d = 4.0`. Going on toward the merger needs a finer mesh, a thinner layer or
+  the roll-on before that ([The merger](#the-merger)).
+- **The cost.** Four H100s take `255–260 s/M` on Fir (`220` on Trillium, one row);
+  two H200s on Symmetry `320–330`, and four there `337–389`, no faster than two —
+  why is **(open)**. With two ranks a device's
+  use reached `150 GB` of its `151`, some of it CUDA.jl's pool, so a finer mesh needs
+  more ranks. The whole run is about two days of a four-H100 node.
+
 ### The merger
 
 **Pure harmonic gauge is not expected to survive the merger (predicted).**
@@ -10901,7 +10990,10 @@ grid throughout, or the inertial grid with `:fitted` measured first between
      faces' error arrives at about `27 M`.
    - With the roll-on, the fit's relative residual is not at truncation
      level.
-5. **The orbit**, on the grid chosen from step H2's ratio.
+5. **The orbit**, on the grid chosen from step H2's ratio. *Measured (step H5),
+   on the inertial grid at `1/96`:* `3.9` orbits from `d = 10` to `5.9`, both holes
+   found at every row, the phase within about `0.1` rad of the 3.5PN inspiral
+   ([The orbit, measured](#the-orbit-measured)). `1/128` has not run.
 
 ### What step H4 has built
 
