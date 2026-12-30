@@ -7115,13 +7115,17 @@ it and times each kind of block by itself, the least of twenty launches;
 `bench/ball_rhs_variants.jl` has a variant of the kernel for each cause below. Nanoseconds
 per owned point (a launch computes the closed box, `25³` for `24³`, 13 % more points):
 
-| | before | now | with a closure-free map |
+| | before | now | with TreeMultiPatch's closure-free map |
 |---|---|---|---|
-| the ball, cube blocks | 5.57 | **2.09** | |
-| the ball, shell blocks | 3.91 | **3.48** | 2.50 |
-| the ball, all blocks | 4.90 | **2.64** | |
-| the brick, `:fitted`, the cube's blocks | 4.95 | 2.13 | |
-| the brick, no interior, the same blocks | 1.86 | 1.85 | |
+| the ball, cube blocks | 5.57 | **2.09** | 2.10 |
+| the ball, shell blocks | 3.91 | **3.49** | 2.70 |
+| the ball, all blocks | 4.90 | **2.65** | 2.34 |
+| the brick, `:fitted`, the cube's blocks | 4.95 | 2.13 | 2.13 |
+| the brick, no interior, the same blocks | 1.86 | 1.86 | 1.85 |
+
+The last column is job 1720486, with TreeMultiPatch's commit `3d91260` (0.1.6
+**(proposed)**, not released): the package's kernel is the same, and the rows with the
+released 0.1.5 were launched before and after it.
 
 Launched again at the end of the job, the "before" rows came out within 0.5 %.
 
@@ -7136,19 +7140,22 @@ interior, which bounds what a separate kernel for the blocks far from the holes 
 still gain.
 
 **What the shells pay for is their map.** With the map replaced by constants, its chain
-rule kept, a shell point costs 2.12 ns, so 1.4 of its 3.48 ns are the evaluation of the
+rule kept, a shell point costs 2.12 ns, so 1.4 of its 3.49 ns are the evaluation of the
 atlas.
 - **The Hessian is evaluated after the source** (`LateHessian`), where the head contracts
   it: held from the start of the point, its values were live across the source. That is
   5 % of a shell point by itself.
-- **TreeMultiPatch's map forms closures and indexes a tuple at run time**
+- **TreeMultiPatch 0.1.5's map forms closures and indexes a tuple at run time**
   (`shell_hessian`, `shell_profile`), and 12 calls are left in the kernel. The same terms
-  without either (`lean_map`, `lean_jacobian`, `lean_hessian` in the variants) take the
-  shells to 2.50 ns. That change is TreeMultiPatch's **(proposed)**.
+  without either, TreeMultiPatch's `3d91260`, take a shell point to 2.70 ns; it needs its
+  release and a bound here, no change of the source.
 
 **What did not matter, measured:**
 - **One kernel for both kinds of block.** A launch per kind costs 35.6 ms against 35.1 ms
   for the one launch, although the shells' own kernel has a third of its instructions.
+  With the closure-free map the shells' own kernel is 7 % faster than their part of the
+  joint one (2.52 against 2.70 ns), about 3 % of the whole; a launch per kind was not
+  measured with it **(open)**.
 - **The workgroup.** `(25, 5)` and `(25, 10)` are the default's time to 1 %; `(25, 1)`
   costs 1.7×.
 
@@ -9415,7 +9422,7 @@ ringdown tone.
   **(open)**.
 
 **What a shell point costs.** In the kernel, `1.7×` a cube point on an H100
-([measured](#the-balls-right-hand-side-on-an-h100)): 3.48 ns against 2.09. With the
+([measured](#the-balls-right-hand-side-on-an-h100)): 3.49 ns against 2.09. With the
 interpolated ghosts, `1.5–2×` in all **(predicted, not measured)**: TreeAMR measured `106 ns` per ghost and
 variable at `216` taps (the cube to the inner shells and between inner
 shells), `24 ns` at `36` (between outer shells, in the angles only) and

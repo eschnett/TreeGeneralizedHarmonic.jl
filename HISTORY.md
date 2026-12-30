@@ -1769,8 +1769,11 @@ was changed are `CODE.md`'s, "The ball's right-hand side on an H100" (Trillium j
   closure. The interior's branches had kept the closures that the kernel without a hole
   lost on 2026-10-05.
 - **Forcing inlining** (`CUDABackend(always_inline = true)`) takes the changed kernel from
-  35.1 to 30.1 ms, by inlining the atlas's closures; written without them, the atlas does
-  as well, and no flag is needed.
+  35.1 to 30.1 ms, by inlining the atlas's closures. TreeMultiPatch then wrote its maps
+  without them (its commit `3d91260`, the same day), which gives 31.0 ms without the flag
+  (job 1720486). The prototype of it in `bench/ball_rhs_variants.jl` had promised a shell
+  point at 2.50 ns, measured in a kernel of the shells alone; in the package's kernel it
+  is 2.70.
 
 ### The right-hand side on a CPU
 
