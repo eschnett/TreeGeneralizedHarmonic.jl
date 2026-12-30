@@ -4449,6 +4449,14 @@ which had the new layout already, passed on 2026-12-28 with peaks of at most
 17:40 UTC the same day, with TreeAMR's ("Development environment and CI" in its
 `HISTORY.md`).
 
+On 2026-12-30 the macOS jobs left the schedule, in every Tree* repository
+(Erik; TreeAMR's `HISTORY.md`, "Development environment and CI", has the
+reasons): GitHub often assigned them no runner, and the laptop covers macOS.
+The one macOS fault they had found here is a stack overflow in two tests on
+2026-12-16, one of them the single fitted hole's, and probably the one seen on
+the laptop since ("A stack overflow on the development machine, older than
+GH-7", above), which is not diagnosed.
+
 ### Counts and times
 
 The suite is **6097 assertions in 20m15** at four threads on the merge of

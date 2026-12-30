@@ -6458,7 +6458,6 @@ GitHub runs the two runs of `TESTING.md` (`.github/workflows/CI.yml`):
   - Linux at one thread, bounds checked: four jobs, three shares of the
     plain files at two processes each and the files with subprocesses;
   - Linux at four threads, bounds checked: the same four;
-  - macOS: four jobs, without the MPI comparison;
   - coverage on Linux: five jobs.
 
 Precompiled code is built for `x86-64-v3`, and that target is part of the
