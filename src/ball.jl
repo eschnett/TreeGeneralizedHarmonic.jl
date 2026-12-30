@@ -452,6 +452,18 @@ The inverse Jacobian `K[a][i] = ∂ξ^a/∂x^i` and the Hessian `H[k][b][c] =
     return _inv3(J), TreeAMR.chart_hessian(layout, ξ, p)
 end
 
+# The map's Hessian at a shell's point, evaluated where the head contracts it, after
+# the source (added 2026-12-30): held from the start of the point, its 27 values were
+# live across the register-heaviest part of the kernel. The CPU's lanes pack theirs
+# beforehand and hand over the tuple.
+struct LateHessian{L,X}
+    layout::L
+    ξ::X
+    p::Int
+end
+@inline hessian_values(H::Tuple) = H
+@inline hessian_values(H::LateHessian) = TreeAMR.chart_hessian(H.layout, H.ξ, H.p)
+
 @inline _norm3(k) = sqrt(k[1] * k[1] + k[2] * k[2] + k[3] * k[3])
 
 # `Ã^{ac} = (KA)^a_j K^c_j`.
@@ -464,7 +476,8 @@ end
 [`gh_rhs_head`](@ref) on a shell: the same streaming order, with the stencils
 along the logical axes, `inv_h` the logical spacing's inverse, `εh` the
 dissipation's amplitude per logical axis, and the chain rule of `K` and `H` (see
-the comment above). Returns the Π components' coefficients in logical
+the comment above). `H` is the Hessian's values, or a `LateHessian` that evaluates
+them after the source. Returns the Π components' coefficients in logical
 form: `β̃`, `∂_iβ^i`, `Ã^a` and `Ã^{ab}` (as `(11, 12, 13, 22, 23, 33)`).
 """
 @inline function gh_shell_head(::Type{T}, work, Hwork, inner, b::Int, x, t, var::Int,
@@ -504,9 +517,10 @@ form: `β̃`, `∂_iβ^i`, `Ã^a` and `Ã^{ab}` (as `(11, 12, 13, 22, 23, 33)`).
                                         K[a][3] * A[3, j])
     Ã = (_kak(KA, K, 1, 1), _kak(KA, K, 1, 2), _kak(KA, K, 1, 3), _kak(KA, K, 2, 2),
          _kak(KA, K, 2, 3), _kak(KA, K, 3, 3))
+    Hx = hessian_values(H)
     # `H^k_bc Ã^{bc}` for each `k`, then `Ã^a = K^a_j ∂_i A^{ij} − K^a_k (H Ã)^k`.
-    HÃ = @ntuple 3 k -> (H[k][1][1] * Ã[1] + H[k][2][2] * Ã[4] + H[k][3][3] * Ã[6]) +
-                        2 * ((H[k][1][2] * Ã[2] + H[k][1][3] * Ã[3]) + H[k][2][3] * Ã[5])
+    HÃ = @ntuple 3 k -> (Hx[k][1][1] * Ã[1] + Hx[k][2][2] * Ã[4] + Hx[k][3][3] * Ã[6]) +
+                        2 * ((Hx[k][1][2] * Ã[2] + Hx[k][1][3] * Ã[3]) + Hx[k][2][3] * Ã[5])
     Ã1 = @ntuple 3 a -> (K[a][1] * divA[1] + K[a][2] * divA[2] + K[a][3] * divA[3]) -
                         (K[a][1] * HÃ[1] + K[a][2] * HÃ[2] + K[a][3] * HÃ[3])
     return (; ∂ₜh, msrc, β̃, divβ, Ã1, Ã)
@@ -609,7 +623,8 @@ cube's `ε_KO/h` with the physical spacing along that axis, `h/|∇ξ^a|`.
     ξ = point_position(origins, spacings, b, I)
     p = Int(patches[b])
     x = TreeAMR.chart_map(layout, ξ, p)
-    K, H = shell_geometry(layout, ξ, p)
+    K = _inv3(TreeAMR.chart_jacobian(layout, ξ, p))
+    H = LateHessian(layout, ξ, p)
     γ0 = damping_rate(damping, t, x)
     εi = dissipation_rate(ε_KO, t, x) * inv_h
     εh = (εi * _norm3(K[1]), εi * _norm3(K[2]), εi * _norm3(K[3]))

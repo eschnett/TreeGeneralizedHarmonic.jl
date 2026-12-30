@@ -97,6 +97,7 @@ research project; the inherited documents live in `notes/`.
   - [Single black holes: recommended settings](#single-black-holes-recommended-settings)
   - [The analysis cadence on an H200](#the-analysis-cadence-on-an-h200)
   - [The right-hand side on an H200](#the-right-hand-side-on-an-h200)
+  - [The ball's right-hand side on an H100](#the-balls-right-hand-side-on-an-h100)
   - [The right-hand side on a CPU](#the-right-hand-side-on-a-cpu)
 - [Binary black holes (proposed)](#binary-black-holes-proposed)
   - [What the single holes hand over](#what-the-single-holes-hand-over)
@@ -7093,9 +7094,9 @@ of `gh_rhs!` at `32³` and 53 % at `16³`.
 
 **Not measured.**
 
-- A hole: the interior branches, the sampled gauge source and the `:fitted` cache
-  reads are outside this scope. The layer kernels run the new head and Π functions
-  but keep their own shape.
+- A hole, except on an H100: [The ball's right-hand side on an
+  H100](#the-balls-right-hand-side-on-an-h100). The sampled gauge source is outside
+  this scope.
 - `ncu` counters: occupancy and HBM traffic above are inferred from registers,
   local memory and SASS counts.
 - `Float32`, more than one GPU, and the monitor kernels.
@@ -7103,6 +7104,64 @@ of `gh_rhs!` at `32³` and 53 % at `16³`.
 **The symptom of a closure that a device left as a call** is a `CALL` to `julia_…` in the SASS
 (`bench/rhs_lab.jl mode=baseline` writes it, `bench/sass_stats.jl` counts it).
 On the CPU the same closures cost 7× (`bench/rhs_lab_cpu.jl`).
+
+### The ball's right-hand side on an H100
+
+The kernel of the 13-patch ball ([The cube and the shells](#the-cube-and-the-shells)),
+`gh_ball_rhs_kernel!`, on step H5's case: two orbiting `:fitted` harmonic holes on the
+half turn's ball, 960 blocks of `24³` (576 in the cube, 384 in the shells), `q = 4`,
+`Float64`, one H100 of Trillium to itself (job 1719107). `bench/ball_rhs_lab.jl` builds
+it and times each kind of block by itself, the least of twenty launches;
+`bench/ball_rhs_variants.jl` has a variant of the kernel for each cause below. Nanoseconds
+per owned point (a launch computes the closed box, `25³` for `24³`, 13 % more points):
+
+| | before | now | with a closure-free map |
+|---|---|---|---|
+| the ball, cube blocks | 5.57 | **2.09** | |
+| the ball, shell blocks | 3.91 | **3.48** | 2.50 |
+| the ball, all blocks | 4.90 | **2.64** | |
+| the brick, `:fitted`, the cube's blocks | 4.95 | 2.13 | |
+| the brick, no interior, the same blocks | 1.86 | 1.85 | |
+
+Launched again at the end of the job, the "before" rows came out within 0.5 %.
+
+**What the cube paid for was the interior's code at points no hole acts on.** A point
+outside every layer chose between two whole interiors (`acting_interior`, half a kilobyte
+each), collected the twenty components of `F` before it stored them, and stored them
+through `ntuple` do-blocks, which a device compiles as calls. The kernel had 1480 `STL`,
+1609 `LDL` and 152 calls into Julia code. `gh_rhs_point!` now asks `outside_all` first and
+sends such a point to `gh_rhs_store!`, the path of a mesh without a hole, and the layers'
+branches store through `@nexprs`. The cube is then within 13 % of the kernel without an
+interior, which bounds what a separate kernel for the blocks far from the holes could
+still gain.
+
+**What the shells pay for is their map.** With the map replaced by constants, its chain
+rule kept, a shell point costs 2.12 ns, so 1.4 of its 3.48 ns are the evaluation of the
+atlas.
+- **The Hessian is evaluated after the source** (`LateHessian`), where the head contracts
+  it: held from the start of the point, its values were live across the source. That is
+  5 % of a shell point by itself.
+- **TreeMultiPatch's map forms closures and indexes a tuple at run time**
+  (`shell_hessian`, `shell_profile`), and 12 calls are left in the kernel. The same terms
+  without either (`lean_map`, `lean_jacobian`, `lean_hessian` in the variants) take the
+  shells to 2.50 ns. That change is TreeMultiPatch's **(proposed)**.
+
+**What did not matter, measured:**
+- **One kernel for both kinds of block.** A launch per kind costs 35.6 ms against 35.1 ms
+  for the one launch, although the shells' own kernel has a third of its instructions.
+- **The workgroup.** `(25, 5)` and `(25, 10)` are the default's time to 1 %; `(25, 1)`
+  costs 1.7×.
+
+**The results.** On the CPU `du` is what it was, bit for bit, at SIMD widths 4 and 1. On
+the device it differs by at most `3.6·10⁻¹²` where the largest value is `4.9·10³`, and on
+the shells by `2.2·10⁻¹⁹` of `1.3·10⁻⁴`: with the closures inlined, the compiler fuses
+other multiply-adds.
+
+**(open)** The share of the memory bandwidth (3.35 TB/s on the H100, 4.8 TB/s on the
+H200, at the same FP64 peak), and how the cube's gain divides between the early path and
+the closures: the same rows on an H200 are queued (job 1719109). The production run's own
+tree (TreeAMR 0.3.12) was timed at 5.6 ns on the GPUs that hold only shells too, where
+this mesh gives 3.91 before the change; why is not known.
 
 ### The right-hand side on a CPU
 
@@ -9355,9 +9414,9 @@ ringdown tone.
   face, or a resampling within the sphere onto step B6's equiangular grid
   **(open)**.
 
-**What a shell point costs** **(predicted, not measured)**: about `1.5–2×`
-a Cartesian point. The chain rule is about a quarter of the kernel. The
-interpolated ghosts are the rest: TreeAMR measured `106 ns` per ghost and
+**What a shell point costs.** In the kernel, `1.7×` a cube point on an H100
+([measured](#the-balls-right-hand-side-on-an-h100)): 3.48 ns against 2.09. With the
+interpolated ghosts, `1.5–2×` in all **(predicted, not measured)**: TreeAMR measured `106 ns` per ghost and
 variable at `216` taps (the cube to the inner shells and between inner
 shells), `24 ns` at `36` (between outer shells, in the angles only) and
 `7.5 ns` at `6` (across the middle sphere, in the radius only), on one

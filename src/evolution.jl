@@ -363,8 +363,8 @@ stored after [`gh_rhs_head`](@ref), and the ten `∂ₜΠ` one at a time by a **
 loop** over [`gh_rhs_pi`](@ref): nothing of `F` stays live longer than it takes to
 store it.
 
-This is the kernel where nothing modifies `F` (no hole). The interior variants
-combine `F` with the layer's terms and take it as two vectors
+This is the kernel where nothing modifies `F`: without a hole, and outside every
+hole's layer. The layers' points `F` with the layer's terms and take it as two vectors
 ([`gh_rhs_at_point`](@ref)), from the same two functions. Measured on an H200, with
 the source before the components and the loop at run time, it is 1.2 ns a point
 against 8.5 for step 3's kernel (`CODE.md`, "The right-hand side on an H200").
@@ -440,7 +440,7 @@ end
                   ::Val{DISS}, ::Val{INT})
 
 The right-hand side at the one owned point `I = (i1, i2, i3, block)`: the body
-[`gh_rhs_kernel!`](@ref) had until 2026-10-05, moved here unchanged so that the
+[`gh_rhs_kernel!`](@ref) had until 2026-10-05, moved here so that the
 kernel can run it for one point (`W = 1`: every device, and the types SIMD.jl has
 no lanes for) or for each point of a group of `W` that straddles the hole's layer
 ([`gh_rhs_lanes!`](@ref)). The kernel's docstring describes it.
@@ -477,20 +477,24 @@ no lanes for) or for each point of a group of `W` that straddles the hole's laye
     # ([`dissipation_rate`](@ref), the `γ0` pattern).
     εh = dissipation_rate(ε_KO, t, x) * inv_h
 
-    # **Every name a closure below captures is assigned once in this body**
-    # (amended 2026-09-26). Lowering boxes a captured variable that is
-    # assigned twice — in two branches, even when a `Val` compiles one of
-    # them away — and a `Core.Box` is untyped: the `:none` branch's `∂ₜh`,
-    # captured by its store, shared its name with the layer's, and every
-    # right-hand side on the CPU allocated ~570 bytes a point through the
-    # box while no device would compile it at all ("unsupported dynamic
-    # function invocation"). Hence `ρk`/`tk` in the levered core and the
-    # `w`/`ρ` renaming below.
-    if INT === :none
-        # No hole: `F` itself, each component stored as it is finished
-        # ([`gh_rhs_store!`](@ref), amended 2026-10-05). This branch forms no
-        # closure, so a device compiles it without calls whether or not the
-        # backend forces inlining (`CODE.md`, "The right-hand side on an H200").
+    # **No closure below** (amended 2026-12-30): the branches' store loops are
+    # `@nexprs`, since a device compiled each `ntuple` do-block as a call
+    # (`CODE.md`, "The ball's right-hand side on an H100"). A closure that comes
+    # back must capture no name assigned twice in this body (2026-09-26):
+    # lowering boxes such a variable — even when a `Val` compiles one of the two
+    # branches away — and a `Core.Box` is untyped: every right-hand side on the
+    # CPU allocated ~570 bytes a point through the box, and no device would
+    # compile it at all ("unsupported dynamic function invocation"). Hence
+    # `ρk`/`tk` in the levered core and the `w`/`ρ` renaming below.
+    #
+    # A point outside every layer first: `F` itself, stored component by component,
+    # as on a mesh without a hole (added 2026-12-30). Most of a hole's mesh is
+    # there. On a device the choice between whole interiors
+    # ([`acting_interior`](@ref)) and the collected `F` of the layers
+    # ([`gh_rhs_at_point`](@ref)) are then the layers' and the cores' points' alone.
+    if INT === :none || outside_all(interior, t, x)
+        # `F` itself, each component stored as it is finished
+        # ([`gh_rhs_store!`](@ref), amended 2026-10-05).
         o, sd = state_offset(du, I)
         gh_rhs_store!(du, o, sd, T, work, Hwork, inner, b, x, t, var, st, sv, inv_h,
                       γ0, γ2, εh, Val(q), Val(HASH), Val(DISS), mat, Val(HASMATTER))
@@ -519,11 +523,10 @@ no lanes for) or for each point of a group of `W` that straddles the hole's laye
                 # the core, where `ρ = ρ_max` already; the exact target does).
                 ρk = ia.ρ_max
                 tk = _lever_target(tw, inner, b, t, t_f, fitp, x)
-                ntuple(Val(2 * NC)) do v
+                @nexprs 20 v -> begin
                     du[inner..., v, b] = (rate ? _cached_rate(tw, inner, b, v) :
                                           zero(T)) -
                                          ρk * (work[var + (v - 1) * sv] - tk[v])
-                    nothing
                 end
             elseif INT === :fitted
                 ρc = ia.ρ_max
@@ -531,19 +534,17 @@ no lanes for) or for each point of a group of `W` that straddles the hole's laye
                 # target instead of lagging it by `|∂_t u_fit|/ρ_max`: `du =
                 # ∂_t u_fit − ρ_max (u − u_fit)`, `∂_t u_fit` the cache's slope.
                 if rate
-                    ntuple(Val(2 * NC)) do v
+                    @nexprs 20 v -> begin
                         du[inner..., v, b] = _cached_rate(tw, inner, b, v) -
                                              ρc * (work[var + (v - 1) * sv] -
                                                    _cached_target(tw, inner, b, v,
                                                                   t, t_f))
-                        nothing
                     end
                 else
-                    ntuple(Val(2 * NC)) do v
+                    @nexprs 20 v -> begin
                         du[inner..., v, b] = -ρc * (work[var + (v - 1) * sv] -
                                                     _cached_target(tw, inner, b, v,
                                                                    t, t_f))
-                        nothing
                     end
                 end
             elseif INT === :damped && core_follows(ia)
@@ -575,16 +576,14 @@ no lanes for) or for each point of a group of `W` that straddles the hole's laye
                                               layer_rate_step(ia))
                 hud = SVector{NC,T}(@ntuple 10 v -> work[var + (v - 1) * sv])
                 dhd = core_relaxation_rate(hud, SVector{NC,T}(hd), ρd, ∂ₜhd)
-                ntuple(Val(NC)) do v
+                @nexprs 10 v -> begin
                     du[inner..., v, b] = dhd[v]
                     du[inner..., NC + v, b] =
                         ∂ₜΠd[v] - ρd * (work[var + (NC + v - 1) * sv] - Πd[v])
-                    nothing
                 end
             else
-                ntuple(Val(2 * NC)) do v
+                @nexprs 20 v -> begin
                     du[inner..., v, b] = zero(T)
-                    nothing
                 end
             end
         else
@@ -592,10 +591,9 @@ no lanes for) or for each point of a group of `W` that straddles the hole's laye
                                        inv_h, γ0, γ2, εh, Val(q), Val(HASH),
                                        Val(DISS), mat, Val(HASMATTER))
             if is_outside(ia, g)
-                ntuple(Val(NC)) do v
+                @nexprs 10 v -> begin
                     du[inner..., v, b] = ∂ₜh[v]
                     du[inner..., NC + v, b] = ∂ₜΠ[v]
-                    nothing
                 end
             elseif INT === :fitted && (fitp !== nothing || !iszero(trail))
                 # Step 8′'s levers in the layer: the ramp narrowed on the
@@ -605,7 +603,7 @@ no lanes for) or for each point of a group of `W` that straddles the hole's laye
                          _trail_profiles(ia, g, t, x, trail)
                 tg = _lever_target(tw, inner, b, t, t_f, fitp, x)
                 ol = one(T) - wl
-                ntuple(Val(NC)) do v
+                @nexprs 10 v -> begin
                     du[inner..., v, b] =
                         wl * ∂ₜh[v] +
                         (rate ? ol * _cached_rate(tw, inner, b, v) : zero(T)) -
@@ -614,7 +612,6 @@ no lanes for) or for each point of a group of `W` that straddles the hole's laye
                         wl * ∂ₜΠ[v] +
                         (rate ? ol * _cached_rate(tw, inner, b, NC + v) : zero(T)) -
                         ρl * (work[var + (NC + v - 1) * sv] - tg[NC + v])
-                    nothing
                 end
             elseif INT === :fitted
                 # The fitted layer (step 8e): the same profiles, relaxing
@@ -628,7 +625,7 @@ no lanes for) or for each point of a group of `W` that straddles the hole's laye
                     # `(1 − w) ∂_t u_fit`, so that a target that is the moving
                     # solution is a steady state of the layer too.
                     of = one(T) - wf
-                    ntuple(Val(NC)) do v
+                    @nexprs 10 v -> begin
                         du[inner..., v, b] =
                             wf * ∂ₜh[v] + of * _cached_rate(tw, inner, b, v) -
                             ρf * (work[var + (v - 1) * sv] -
@@ -637,10 +634,9 @@ no lanes for) or for each point of a group of `W` that straddles the hole's laye
                             wf * ∂ₜΠ[v] + of * _cached_rate(tw, inner, b, NC + v) -
                             ρf * (work[var + (NC + v - 1) * sv] -
                                   _cached_target(tw, inner, b, NC + v, t, t_f))
-                        nothing
                     end
                 else
-                    ntuple(Val(NC)) do v
+                    @nexprs 10 v -> begin
                         du[inner..., v, b] =
                             wf * ∂ₜh[v] - ρf * (work[var + (v - 1) * sv] -
                                                 _cached_target(tw, inner, b, v, t, t_f))
@@ -648,7 +644,6 @@ no lanes for) or for each point of a group of `W` that straddles the hole's laye
                             wf * ∂ₜΠ[v] - ρf * (work[var + (NC + v - 1) * sv] -
                                                 _cached_target(tw, inner, b, NC + v,
                                                                t, t_f))
-                        nothing
                     end
                 end
             elseif INT === :damped && core_follows(ia)
@@ -667,26 +662,24 @@ no lanes for) or for each point of a group of `W` that straddles the hole's laye
                 hm, Πm, ∂ₜhm, ∂ₜΠm = background_state_rate(
                     layer_target(ia, bg), t, x, layer_rate_step(ia))
                 om = one(T) - wm
-                ntuple(Val(NC)) do v
+                @nexprs 10 v -> begin
                     du[inner..., v, b] =
                         wm * ∂ₜh[v] + om * ∂ₜhm[v] -
                         ρm * (work[var + (v - 1) * sv] - hm[v])
                     du[inner..., NC + v, b] =
                         wm * ∂ₜΠ[v] + om * ∂ₜΠm[v] -
                         ρm * (work[var + (NC + v - 1) * sv] - Πm[v])
-                    nothing
                 end
             else
                 w, ρ = interior_profiles(ia, g)
                 # `u_exact` is the layer's *target* (step 8c): the case's
                 # background unless the interior names another metric.
                 he, Πe, _ = background_state(layer_target(ia, bg), t, x)
-                ntuple(Val(NC)) do v
+                @nexprs 10 v -> begin
                     du[inner..., v, b] =
                         w * ∂ₜh[v] - ρ * (work[var + (v - 1) * sv] - he[v])
                     du[inner..., NC + v, b] =
                         w * ∂ₜΠ[v] - ρ * (work[var + (NC + v - 1) * sv] - Πe[v])
-                    nothing
                 end
             end
         end
@@ -1351,12 +1344,11 @@ _exact_fit(p::GHProblem) =
 @inline function _lever_target(tw, inner, b, t, t_f, fitp, x)
     T = eltype(tw)
     if fitp === nothing
-        return SVector{2NC,T}(ntuple(v -> _cached_target(tw, inner, b, v, t, t_f),
-                                     Val(2NC)))
+        return SVector{2NC,T}(@ntuple 20 v -> _cached_target(tw, inner, b, v, t, t_f))
     else
         h, Π = fit_state(fitp[1], fitp[2], x, t)
-        return SVector{2NC,T}(ntuple(v -> v ≤ NC ? T(h[v]) : T(Π[v - NC]),
-                                     Val(2NC)))
+        return vcat(SVector{NC,T}(@ntuple 10 v -> T(h[v])),
+                    SVector{NC,T}(@ntuple 10 v -> T(Π[v])))
     end
 end
 
