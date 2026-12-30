@@ -8,7 +8,7 @@
 using ForwardDiff: ForwardDiff
 using SpacetimeMetrics: Minkowski
 import SpacetimeMetrics as SM_B5
-using StaticArrays: SVector
+using StaticArrays: SMatrix, SVector
 using TreeGeneralizedHarmonic: _background_state, background_state, gh_rhs_kernel!,
                                gh_rhs_kernel_args
 const TMP_B5 = TreeGeneralizedHarmonic.TreeMultiPatch
@@ -460,24 +460,95 @@ end
         end
     end
 
-    # Guards the refinement rule on the ball: TreeAMR refuses a refinement
-    # boundary at a glue, so no flag may ask for one — every shell block, and
-    # every cube block within one of its widths of the cube's faces, keeps its
-    # level; the cube's middle does not. A brick's flags pass unchanged.
-    @testset "refine_flags keeps every block within reach of a glue" begin
-        layout = TMP_B5.ThirteenPatchBall{T}(1, 3, 4, (6, 1, 1))
-        forest = TMP_B5.layout_forest(T, layout; N=8)
-        frozen = [glue_frozen(forest, k) for k in forest.leaves]
+    # Guards the refinement rule on the ball: TreeAMR's regrid! keeps the blocks on
+    # a kinked glue and those the glue stencils read at their level, and refuses a
+    # change 2:1 balance would carry into one, so no flag may ask for one. The rule
+    # is TreeAMR's own (`kept_blocks`, 0.3.12): every shell block, and the cube's
+    # blocks within reach of its glued faces, are kept; the cube's middle is not.
+    # A brick's flags pass unchanged, and a ball's need the rule.
+    @testset "refine_flags keeps the blocks TreeAMR's regrid! keeps" begin
+        layout = TMP_B5.ThirteenPatchBall{T}(2, 4, 6, (8, 1, 1))
+        p = ball_problem(T, ball_case(T, Minkowski(); layout=layout, ε_KO=T(1 // 2),
+                                      γ0=one(T), γ2=zero(T)), layout; N=8, q=4)
+        forest = p.U.forest
+        kept = kept_blocks(forest, p.U => p.schedule)
         cube = [patch(forest, k) == 1 for k in forest.leaves]
-        @test all(frozen[.!cube])
-        # The cube's 6³ roots: the 2³ in the middle are free.
-        @test count(.!frozen) == 8
-        flags = fill(Refine, nblocks(FieldSet{T}(forest, 1; G=0)))
-        kept = TreeGeneralizedHarmonic.freeze_glue_flags(forest, flags)
-        @test count(==(Refine), kept) == 8
+        @test all(kept[.!cube])
+        # The cube's 8³ roots at `N = 8`: the stencils read its second ring, so the
+        # 4³ in the middle are free (`CODE.md`, "The cube and the shells").
+        @test count(.!kept) == 64
+        flags = fill(Refine, nblocks(p.U))
+        @test count(==(Refine), TreeGeneralizedHarmonic.freeze_glue_flags(forest, flags,
+                                                                          kept)) == 64
+        @test_throws "kept_blocks" TreeGeneralizedHarmonic.freeze_glue_flags(forest, flags)
         brick = Forest{T}((2, 2, 2); N=8)
         bflags = fill(Refine, nleaves(brick))
         @test TreeGeneralizedHarmonic.freeze_glue_flags(brick, bflags) === bflags
+    end
+
+    # Guards step H5's ball (added 2026-12-14): a ball reduced by the half turn
+    # about `z` and the mirror in `z` must refine across both, since an orbiting
+    # pair's refinement reaches the mirror plane always and the seam twice an orbit.
+    # TreeAMR's regrid! keeps nothing on a turned face or a mirror plane; a rule of
+    # this package's that froze every face of the cube refused such a mesh.
+    @testset "a reduced ball refines across its mirror plane and its seam" begin
+        D = TreeGeneralizedHarmonic
+        layout = TMP_B5.ThirteenPatchBall(T(5), T(10), T(12), (10, 4, 1);
+                                          symmetry=:half_bitant)
+        p = ball_problem(T, ball_case(T, Minkowski(); layout=layout, ε_KO=T(1 // 2),
+                                      γ0=one(T), γ2=zero(T)), layout; N=8, q=4)
+        forest = p.U.forest
+        kept = kept_blocks(forest, p.U => p.schedule)
+        range = blockrange(forest)
+        # The cube's blocks on the plane z = 0 or the seam x = 0, by their physical
+        # boxes: every one touches a face of the reduced cube, which a rule that
+        # froze the cube's faces kept; TreeAMR keeps only those its glue to the
+        # shells reaches.
+        onplane = map(eachindex(kept)) do b
+            k = forest.leaves[range[b]]
+            patch(forest, k) == 1 || return false
+            box = D.leaf_box(T, forest, k, layout)[1]
+            near(d) = min(abs(box[d][1]), abs(box[d][2])) < 1e-12
+            near(1) || near(3)
+        end
+        free = onplane .& .!kept
+        @test count(onplane) == 90 && count(free) == 56
+        flags = [free[b] ? Refine : Keep for b in eachindex(kept)]
+        old = Set(forest.leaves[range[findall(free)]])
+        @test regrid!(forest, p.U => p.schedule; flags=flags, buffer=0)
+        @test old ⊆ Set(parentkey(k) for k in forest.leaves if level(k) == 1)
+    end
+
+    # Guards the layer's spacing about a hole outside a reduced ball's kept part
+    # (added 2026-12-14 for step H5): an orbiting hole spends half its time where
+    # only its image is, and the spacing its layer is stated in must be read about
+    # the image, the mesh being the symmetry's own; the full ball's at the hole
+    # itself is the same number.
+    @testset "a hole outside a reduced ball's kept part takes its image's spacing" begin
+        D = TreeGeneralizedHarmonic
+        red = TMP_B5.ThirteenPatchBall(T(5), T(10), T(12), (10, 4, 1);
+                                       symmetry=:half_bitant)
+        full = TMP_B5.ThirteenPatchBall{T}(5, 10, 12, (10, 4, 1))
+        fr = TMP_B5.layout_forest(T, red; N=8)
+        ff = TMP_B5.layout_forest(T, full; N=8)
+        maps = D._symmetry_maps(T, red)
+        @test isempty(D._symmetry_maps(T, full))
+        @test any(R -> R ≈ SMatrix{3,3,T}(-1, 0, 0, 0, -1, 0, 0, 0, 1), maps)   # the half turn
+        outside = 0
+        for c in (SVector{3,T}(-2, 1 // 2, 1 // 4), SVector{3,T}(2, -1 // 2, 1 // 4))
+            h, n = D._annulus_spacing(fr, T, c, T(1 // 2), T(1); ball=red)
+            outside += n == 0
+            hf, nf = D._annulus_spacing(ff, T, c, T(1 // 2), T(1); ball=full)
+            @test nf > 0
+            if n == 0                 # outside the kept part: its image is inside
+                found = [D._annulus_spacing(fr, T, R * c, T(1 // 2), T(1); ball=red)
+                         for R in maps]
+                @test any(x -> x[2] > 0 && x[1] == hf, found)
+            else
+                @test h == hf
+            end
+        end
+        @test outside == 1            # the two are each other's image: one is kept
     end
 
     # Guards the level bounds on the ball: a cube block is measured at its

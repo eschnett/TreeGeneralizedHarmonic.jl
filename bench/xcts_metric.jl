@@ -6,8 +6,9 @@
 # `t_end = 0` and a checkpoint: the initial-data cycle, the fills, the holes' finds and
 # their fits at `t = 0` are then made from the solved data, and the file that comes out
 # is continued by the same command without `xcts=` (a restart), on a host that has no
-# XCTS. The file is what `examples/harmonic_holes.jl save=<file>` (XCTS's branch
-# `claude/harmonic-free-data`) writes by `Serialization`.
+# XCTS. The file is what XCTS's `examples/harmonic_holes.jl save=<file>` writes: HDF5
+# for a name ending in `.h5` (`XCTS.load_solution` reads it, on any later Julia or XCTS),
+# `Serialization` otherwise (which only the XCTS that wrote it can read back).
 #
 # **It runs in an environment of its own** that has both packages (`PLAN.md`, "Sharp
 # edges for steps S1–S2"): this package's `Project.toml` never names XCTS. Stack it,
@@ -63,7 +64,7 @@ outer faces. Taking the lapse and the shift from the case's background removes i
 gives the evolution the gauge its boundary data and its layer targets carry.
 """
 function load_xcts_metric(path::AbstractString; gauge = nothing)
-    d = deserialize(path)
+    d = endswith(path, ".h5") ? XCTS.load_solution(path) : deserialize(path)
     info = "$(length(d.centers)) hole(s), d = $(d.d), mass $(d.Mass) each, R1 = $(d.R1), " *
            "p = $(d.p), $(d.dof.ndofs) DOFs/field, from $(basename(path))" *
            (gauge === nothing ? "" : "; lapse and shift from $(nameof(gauge))")

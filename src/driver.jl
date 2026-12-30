@@ -332,8 +332,9 @@ run is [`gh_solve`](@ref)'s chunk by chunk. The hole's sphere must lie in the cu
 ([`check_interior_in_cube`](@ref)). A refining case adapts and regrids the cube
 alone (added 2026-12-01): the indicator is the brick's on the cube's blocks and
 zero on the shells' ([`gh_ball_tau_kernel!`](@ref)), the floor is measured at the
-cube's physical extents, and every block within reach of a glue keeps its level
-([`glue_frozen`](@ref)). A checkpoint records the layout in its recipe, and a
+cube's physical extents, and every block TreeAMR's `regrid!` keeps at its level
+keeps it (TreeAMR's `kept_blocks`: the blocks on a kinked glued face and those
+the glue stencils read; a reduced ball's mirror plane and seam keep nothing). A checkpoint records the layout in its recipe, and a
 restart is given the same `layout`. A tracked hole runs too (added 2026-12-02):
 its finds and fits interpolate through the atlas, and its geometry is stated
 in the cube's physical spacings (`fitted_interior(…; ball)`). What is not built
@@ -1024,6 +1025,9 @@ function evolve!(::Type{T}, case::GHCase{T}; forest=nothing, q::Integer, ops,
         passes = 0
         converged = true
         schedule = GhostSchedule(U, ops; atlas=layout)
+        # A refined block the ball's regrid would keep at its level is refused here,
+        # where the schedule that decides it exists (added 2026-12-14).
+        layout === nothing || check_refined_kept(U, schedule)
         if adapt && fitmode && handover_t == 0
             # **A `:fitted` case's mesh is chosen on its own initial data (added
             # in step 8)** — the analytic solution outside the offset surface and
