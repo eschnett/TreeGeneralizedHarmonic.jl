@@ -45,7 +45,10 @@
 #                                  orbit in the xy plane (orbiting_holes), at omega or
 #                                  the circular orbit's frequency at post-Newtonian
 #                                  order pn in harmonic coordinates; seed=rest drops
-#                                  the seeds' centripetal acceleration The rows' bands and
+#                                  the seeds' centripetal acceleration; on the ball the
+#                                  sphere's reach is checked on the circle (added
+#                                  2026-12-18), not along the seeds' quadratic.
+#                                  The rows' bands and
 #                                  lapse are folded at the points' physical
 #                                  positions through the atlas
 #   radii=16,8,4,2                 the balls about each hole, one per level (in M)
@@ -685,8 +688,24 @@ function observe(p, t, u, rec)
     return nothing
 end
 
+# An orbiting pair keeps its radius (step H5, added 2026-12-18). `check_ball_reach`
+# extrapolates each hole along its seed's quadratic, whose centripetal acceleration,
+# held fixed, carries the hole off its circle: at `d = 10` to 892 from the centre by
+# `t = 663`, three orbits, where the circle keeps it at 5. So for `orbit=1` the
+# script checks the reach of the circle itself, with the same two masses about the
+# hole, and lifts the general check.
+orbit_reach = layout !== nothing && opt("orbit", "0") == "1"
+if orbit_reach
+    R_ball = T(TMP.outer_radius(layout))
+    far = maximum(sqrt(sum(abs2, h.center)) + 2 * T(h.mass) for h in holes)
+    T(t_end) + far ≤ R_ball || error(
+        "this orbit on the ball ends at t = $t_end, but its outer sphere at " *
+        "R = $R_ball reaches the farther hole's circle (radius plus two masses, " *
+        "$far) before then: put the sphere at R ≥ $(T(t_end) + far).")
+end
+
 out = try
-    evolve!(T, case; forest=forest0, layout=layout, q=q,
+    evolve!(T, case; forest=forest0, layout=layout, q=q, causal_boundary=!orbit_reach,
             ops=layout === nothing ? Operators(prolongation=q + 2, restriction=q + 2) :
                 Operators(prolongation=q + 2, restriction=q + 2, glue=q + 2),
             t_end=t_end, chunk=chunk, cfl=cfl, backend=backend, observer=observe,
