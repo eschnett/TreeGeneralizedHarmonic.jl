@@ -10894,11 +10894,25 @@ nothing here is a statement about convergence.
   plunge within `400 M`.
 - **The holes are steady.** Both are found at each of the `663` rows. From `30 M`
   on `M_irr` stays within `1.0·10⁻⁵` of itself, relative, and `J` within
-  `2·10⁻⁶` of `8.6·10⁻⁵`. `ℋ` stays below `6.5·10⁻⁷`. `C_a` over the
-  evolved region grows: `0.5·10⁻⁷` at `60 M`, `1.8–2.2·10⁻⁷` from `260` to
-  `560 M`, `4.8·10⁻⁷` at the end. `ℳ` stays at `0.7–1.0·10⁻³` to `560 M` and ends at
-  `2.4·10⁻³`. Whether that is truncation error or
-  the blend's is for a second resolution to say.
+  `2·10⁻⁶` of `8.6·10⁻⁵`.
+- **The constraints near the holes do not grow.** From `0.5 M` to `4 M` about each
+  hole every band's `C_a`, `ℋ` and `ℳ` averaged over `[563, 663]` is within `13 %` of
+  its average over `[60, 160]`:
+
+  | about the nearer hole | `C_a` early | late | `ℋ` early | late | `ℳ` early | late |
+  |---|---|---|---|---|---|---|
+  | `[0.5, 0.75)` | `1.3·10⁻⁶` | `1.4·10⁻⁶` | `1.4·10⁻⁵` | `1.4·10⁻⁵` | `1.1·10⁻⁵` | `1.1·10⁻⁵` |
+  | `[1, 1.5)` | `8.1·10⁻⁸` | `8.0·10⁻⁸` | `6.0·10⁻⁷` | `5.8·10⁻⁷` | `3.6·10⁻⁷` | `3.4·10⁻⁷` |
+  | `[2, 3)` | `1.9·10⁻⁸` | `1.9·10⁻⁸` | `6.8·10⁻⁸` | `6.0·10⁻⁸` | `3.7·10⁻⁸` | `3.4·10⁻⁸` |
+  | beyond `4` | `1.2·10⁻⁸` | `4.3·10⁻⁸` | `1.7·10⁻⁸` | `1.5·10⁻⁸` | `8.5·10⁻⁹` | `3.6·10⁻⁹` |
+
+  Over the whole evolved region, averaged over volume, they do grow. `ℋ` and `ℳ`
+  double between the same windows (to `3.7` and `4.4·10⁻⁷`); no band does, so that is
+  within `0.5 M` of a hole, at its horizon or inside. `C_a` grows from `0.6` to
+  `2.8·10⁻⁷`, and of the bands only the one beyond `4 M` with it. Whether that is
+  truncation error or the blend's is for a second resolution to say. (The bands, and `binary.csv`'s overall `mom_l2`, are averages
+  over points, which the finest blocks dominate; `gauge_l2`, `ham_l2` and
+  `records.txt`'s `mom_l2` are averages over volume.)
 - **The horizons' coordinate radius shrinks** as the holes approach, `0.471` to
   `0.440`, and with it the room for the layer. At `1/96` with `m = 16` and
   `n_L = 20` the layer needs `38 h = 0.396`: the pair that fell was refused there,

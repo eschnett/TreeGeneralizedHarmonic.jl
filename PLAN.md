@@ -1600,9 +1600,10 @@ below (`CODE.md`, "The orbit, measured"; `HISTORY.md`, "The first orbit"). One
 thing in the plan was wrong and is corrected in it: the data's `v`. Of the
 acceptance, both holes are found at every row, `M_irr` and `J` are constant, the
 phase and the eccentricity are measured beside the post-Newtonian orbit, and the
-cost is known. **Open:** `C_a` and `ℳ` grow, most at
-the end, and the `1/128` row to one orbit, which would say whether the constraints
-and the phase converge, has not run.
+cost is known. The constraints from `0.5 M` to `4 M`
+about each hole are constant too. **Open:** `C_a` grows far out, and the `1/128` row
+to one orbit, which would say whether the constraints and the phase converge, has not
+run.
 
 **The plan (2026-12-13):**
 
