@@ -60,6 +60,8 @@ const TEST_FILES = [testfile("precision_tests", seconds(1, 1)),
                     testfile("reflection_tests", seconds(27, 258)),
                     testfile("rotation_tests", seconds(8, 11)),
                     testfile("gauge_source_tests", seconds(41, 413)),
+                    # The laptop's; the gate's an estimate, for the next gate to measure.
+                    testfile("star_gauge_tests", seconds(60, 250)),
                     testfile("boosted_tests", seconds(22, 214)),
                     testfile("tracked_target_tests", seconds(9, 293)),
                     testfile("holes_tests", seconds(12, 476)),

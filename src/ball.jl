@@ -143,7 +143,8 @@ function ball_wall_rates!(du, p, t)
     T = eltype(p.U.work)
     δ = cbrt(eps(T)) * T(TreeMultiPatch.outer_radius(g.layout))
     map_blocks!(ball_wall_rate_kernel!, p.U, statearray(du, p.U), g.walls, p.origins,
-                p.spacings, g.patches, g.layout, p.case.background, T(t), δ, g.frozen)
+                p.spacings, g.patches, g.layout, data_background(p.case), T(t), δ,
+                g.frozen)
     return nothing
 end
 
@@ -352,21 +353,24 @@ refuse_on_ball(p, what) = p.ball === nothing || throw(ArgumentError(
     "(CODE.md, \"The cube and the shells\")."))
 
 """
-    ball_case(T = Float64, background; layout, ε_KO, γ0, γ2, gauge_source = nothing)
+    ball_case(T = Float64, background; layout, ε_KO, γ0, γ2, gauge_source = nothing,
+              momentum = :superposition)
 
 A [`GHCase`](@ref) of `background` on the ball `layout`: its box is the ball's
 bounding cube, no face periodic or reflecting, so the outer sphere takes the
 hook ([`ball_dirichlet`](@ref)). No hole (step B5). `gauge_source` is
 [`GHCase`](@ref)'s: `nothing` samples a non-harmonic background's `H_a`
 through the atlas, and an [`AlgebraicGaugeSource`](@ref) is evaluated at each
-point's physical position (added 2026-12-02).
+point's physical position (added 2026-12-02). `momentum` is [`GHCase`](@ref)'s too:
+`:gauge` takes the data's and the outer sphere's `Π` from `C_a = 0` under
+`gauge_source`.
 """
 function ball_case(::Type{T}, background; layout, ε_KO, γ0, γ2,
-                   gauge_source=nothing) where {T}
+                   gauge_source=nothing, momentum::Symbol=:superposition) where {T}
     R = T(TreeMultiPatch.outer_radius(layout))
     return GHCase(T, background; box=ntuple(_ -> (-R, R), Val(3)),
                   periodic=(false, false, false), ε_KO=ε_KO, γ0=γ0, γ2=γ2,
-                  gauge_source=gauge_source)
+                  gauge_source=gauge_source, momentum=momentum)
 end
 
 """
@@ -767,8 +771,9 @@ function ball_dirichlet(layout, case::GHCase{T}, t; frozen::Bool=false) where {T
             gauge_state_tuple(bg, src, nothing, tt, TreeAMR.chart_map(layout, ξ, q))));
             wall=:prescribed)
     end
+    data = data_background(case)
     return CellBoundary(WithPatch(AllVariables((ξ, q, δ) ->
-        state_tuple(bg, tt, TreeAMR.chart_map(layout, ξ, q)))); wall=:prescribed)
+        state_tuple(data, tt, TreeAMR.chart_map(layout, ξ, q)))); wall=:prescribed)
 end
 
 """
@@ -1039,7 +1044,7 @@ function ball_error!(p::GHProblem{T}, u, t) where {T}
         "brick: use gh_error!"))
     scatter!(p.U, u)
     map_blocks!(gh_ball_error_kernel!, p.U, p.diag.work, p.U.work, p.origins,
-                p.spacings, p.case.background, T(t), p.valG)
+                p.spacings, data_background(p.case), T(t), p.valG)
     return p
 end
 

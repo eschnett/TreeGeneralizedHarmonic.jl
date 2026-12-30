@@ -58,6 +58,7 @@ research project; the inherited documents live in `notes/`.
   - [One right-hand-side evaluation](#one-right-hand-side-evaluation)
   - [The time step](#the-time-step)
 - [Gauge and constraint damping](#gauge-and-constraint-damping)
+  - [A gauge the background is not stationary in](#a-gauge-the-background-is-not-stationary-in)
 - [Boundaries](#boundaries)
   - [Periodic](#periodic)
   - [Outer boundary: Dirichlet from the background, at the current time](#outer-boundary-dirichlet-from-the-background-at-the-current-time)
@@ -1160,7 +1161,7 @@ sampled source does — masked error `1.44·10⁻⁵` against `1.11·10⁻⁵`, 
 `62 s` against `90 s`; `cfl = 1/2` reproduces `cfl = 1/4` to six digits at
 every row to `4 M`.
 
-`KerrSchildSource` is one `AlgebraicGaugeSource` among four: the kernels
+`KerrSchildSource` is one `AlgebraicGaugeSource` among several: the kernels
 evaluate `algebraic_gauge_source(src, x, t, h, ∂ₜh, ∂h)` with the point's
 position and the time, which the tracked composite, the damped harmonic gauge
 and the roll-on read, and every launch is handed `effective_source(src, t)`.
@@ -1241,6 +1242,51 @@ the onset. It is the table's `R/M = 10`, `γ0 R = 1` row, which stays at `1e−6
 to `500 M`. (GH-8 calls it `10/M`, which it is not.) On a Plummer star the
 hole's `1/M` stays flat only for `R/M ≲ 5`. Any other matter case should use
 `γ2 = −1/2` or measure its own threshold.
+
+### A gauge the background is not stationary in
+
+```julia
+case = ball_case(T, star; layout, ε_KO, γ0, γ2,        # or GHCase(T, star; box, …)
+                 gauge_source = ZeroGaugeSource(T), momentum = :gauge)
+```
+
+A star that is to move cannot keep the sampled source, which stays where it was
+sampled. The two pieces here let a background with a closed form run in another
+gauge, or under its own source wherever it moves; both are on the brick and on the
+ball.
+
+- **`momentum = :gauge` on one background.** `GHCase` refuses a source in which the
+  background is not stationary, since the background's own `Π` then violates
+  `C_a = H_a + Γ_a` by `Γ_a`. With `momentum = :gauge` the data are the background's
+  `g` and the `Π` that `C_a = 0` gives under the case's source
+  (`gauge_consistent_state`, the pair's rule), and the refusal is lifted: the gauge
+  transient is what the run is for. It needs an algebraic source, and refuses an
+  interior, whose layer would relax toward the background's own momentum.
+- **One state everywhere.** `data_background(case)` is what the state is evaluated
+  from: the background, or a `GaugeMomentum(source, background)`, which
+  `background_state` and `background_state_rate` take in a metric's place. The
+  initial data, the brick's hook, the ball's sphere, the sphere's rate and the
+  error's reference all ask it. The choice is in the case's type, so the hook is
+  type-stable and a case without it compiles nothing more.
+- **The outer boundary holds the data, not the solution.** Under such a gauge the
+  metric moves at the boundary and the data there do not, so the boundary injects
+  `C_a` at the size of `Γ_a`, which travels in at the speed of light. The error
+  against the reference is the departure from the data, not an error.
+- **`BackgroundGaugeSource(T, background)`** is `−Γ_a` of the background at `(t, x)`,
+  evaluated in the kernels by nested duals: the sampled source's numbers for a
+  static background, and for a moving one what the sample cannot represent, so
+  `GHCase` takes a boosted non-harmonic background with it. It may be the `from` end
+  of a `RolledGaugeSource`. On the CPU's lanes the background is evaluated lane by
+  lane in a loop: PoCL gives each of a workgroup's work-items (at most 64) its own
+  copy of a kernel's stack, on a thread whose stack is 8 MB, and four inlined
+  copies of the duals did not fit. The ball's right-hand side at `N = 8` takes
+  0.5 MB without the source, 1.9 MB with a boosted Kerr-Schild hole's, 3.7 MB with
+  TreeGRRMHD's boosted TOV star's and 8.0 MB with boosted shifted Minkowski's, whose
+  metric multiplies matrices of duals: a background that crashes a thread there (`SIGBUS`) needs
+  `TREEAMR_CPU_WORKGROUP` smaller than 64.
+- **`BlendedGaugeSource(inner, outer; r_0, r_1)`** blends two sources in space, to
+  put the background's own beyond `r_1`. It removes the boundary's `C_a` until the
+  interior's gauge waves arrive there; on TreeGRRMHD's star it did not help.
 
 ## Boundaries
 
@@ -5501,7 +5547,7 @@ says that TreeAMR's `[compat]` selects **0.1.1**.
 | `src/teukolsky.jl` | step B5's wave: `TeukolskyWave`, the linearised `ℓ = 2`, `m = 0` quadrupole, regular at the origin, with the series in `r²` near it ([The Teukolsky wave](#the-teukolsky-wave)) |
 | `src/ball.jl` | the cube and the shells (step B5): `BallGeometry` and `ball_geometry`, `ball_case` and `ball_problem`, the shells' chain rule (`shell_geometry`, `gh_shell_head`, `gh_shell_pi`, `gh_shell_point!`, `gh_shell_lanes!`), the ball's kernel `gh_ball_rhs_kernel!`, the hook through the atlas (`ball_dirichlet`), the error kernel and the `√g`-weighted norms (`ball_error!`, `ball_norms`), `ball_state_callback`, a hole in the cube (`BallCorners`, `check_interior_in_cube`), what `evolve!` refuses on the ball (`check_ball_run`) and the record's spacing (`record_spacing`), the refinement rule (`freeze_glue_flags` and `check_refined_kept`, on TreeAMR's `kept_blocks`) and the cube's indicator (`gh_ball_tau_kernel!`, `ball_tau!`, `ball_field_scale`) ([The cube and the shells](#the-cube-and-the-shells)) |
 | `src/lanes.jl` | the right-hand-side kernel's SIMD lanes on the CPU: `default_simd_width` and `check_simd_width`, `Lanes` (an array read and written `W` consecutive elements at a time through `lane_pointer`, which unwraps PoCL's `Const` and a segment down to the device array; a dense array or a contiguous segment of a state vector, `LaneArray`, GH-4), `register_lane_builtins!` (the vector builtins PoCL's compiler must know, which `__init__` registers), `is_lane_leader` (every `W`-th item, and the overlapping last group of a row), and the `Vec` methods of `pointwise.jl`'s `_anynonzero` and `_select`; the kernel's group is `evolution.jl`'s `gh_rhs_lanes!` |
-| `src/gauge.jl` | sampling prescribed sources into `Hsrc` and reading them back at a point (`gauge_at`, the kernel's half of the packing); `isharmonic` as a table over the background types and `isstatic` as an exact measurement, with the reason each is what it is; the two `γ0` profiles and the `ε_KO(r)` profile `HorizonDissipation`, with `dissipation_rate` the identity on a number; the algebraic sources — `KerrSchildSource`, `CompositeKerrSchildSource` of `TrackedHole`s, `DampedHarmonicSource`, `RolledGaugeSource`, `effective_source` — and `gauge_consistent_momentum` |
+| `src/gauge.jl` | sampling prescribed sources into `Hsrc` and reading them back at a point (`gauge_at`, the kernel's half of the packing); `isharmonic` as a table over the background types and `isstatic` as an exact measurement, with the reason each is what it is; the two `γ0` profiles and the `ε_KO(r)` profile `HorizonDissipation`, with `dissipation_rate` the identity on a number; the algebraic sources — `KerrSchildSource`, `CompositeKerrSchildSource` of `TrackedHole`s, `DampedHarmonicSource`, `RolledGaugeSource`, `ZeroGaugeSource`, `BackgroundGaugeSource`, `BlendedGaugeSource`, `effective_source` — and `gauge_consistent_momentum` |
 | `src/boundaries.jl` | the time-dependent Dirichlet hook, and the declarations TreeAMR's symmetries ask of every field set: the parities of the reflecting faces (`state_parity`, `even_parity`), on a brick or a reduced ball's patches, and the signed maps of a quarter turn (`state_rotation`, `identity_rotation`), a brick's rotating seam or a reduced ball's turned glue, and of a reduced ball's half turn (`state_halfturn`, `identity_halfturn`) |
 | `src/bounds.jl` | the range projection: `StateBounds` and the proposed `default_bounds`/`default_gate`, `check_bounds_gate`, the pointwise `bounds_project` over an explicit-scalar ADM split and a Jacobi `sym_eigen3`, `gh_bounds_kernel!`, `BoundsAccounting`, `apply_bounds!` and `gh_stage_limiter!`; the validity monitor (`state_validity`, `validity_rows`); and `evolved_nonfinite`, the masked finiteness check. Included after `interior.jl` and before `initialdata.jl`, whose `GHCase` carries a `StateBounds` |
 | `src/interior.jl` | the profiles `w(r)`, `ρ(r)`, the core rule, the radius checks, the masks. Also `HoleCenter` — `c(t) = c₀ + v t` as two vectors and a line, which is what "the center is a function of `t`, never a mutated field" means as code — the horizon's analytic coordinate radii and the hole's mass (`hole_mass`), and `layer_spacing`, the coarsest spacing among the blocks the sphere `r_1` passes through, which is the one number in the file that looks at a mesh (and looks at it only to *assert*). The `:pasted` limiter is in `evolution.jl` instead, beside the kernel it launches and the state layout it writes. **The tracked geometry's kernel side**: the real harmonics (`real_harmonic_index`, `real_from_complex`/`complex_from_real`, the recurrence `shape_series`, `shape_bounds`), the analytic horizon of the seed (`analytic_horizon_radius`), `FittedSpec` — what a case holds — and `FittedInterior` — the kernel argument — with `interior_point`, `fitted_geometry`, `core_position`, `ShapeMask`, `ShapeBand`, `geometry_spacing` and its `check_interior_radii`; and the protocol both geometries speak (`in_layer(int, t, x)`, `interior_point`, `is_outside`, `geometry_radii`, `layer_radii`, `layer_mask`, `shell_mask`) |
@@ -6254,6 +6300,8 @@ predicts what the 3D runs measure — and `hole_runs.jl` has a `leakage`
 section, which is *not* in its default list (it is a batch job).
 The `calibration` section is not in it either: about 150 runs of
 `5 M` and `50 M`, a dozen node-hours on Symmetry.
+`star_gauge_tests.jl` is [a gauge the background is not stationary
+in](#a-gauge-the-background-is-not-stationary-in), on the brick and on the ball.
 `simwatch_tests.jl` is the SimWatch writer's file (with its SVG
 thumbnails). `test/octant_runs.jl`'s output is analysed by
 `octant_rates.jl`, `octant_study.jl` and `octant_diff.jl`, and

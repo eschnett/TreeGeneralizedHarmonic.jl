@@ -1215,11 +1215,12 @@ function holes_case_at(case::GHCase{T}, tracks, t; t_0=nothing) where {T}
           holes_seed_source_at(case, t)
     return GHCase{T,typeof(case.background),typeof(case.γ0),typeof(case.interior),
                   typeof(case.refinement),typeof(case.horizon),typeof(case.bounds),
-                  typeof(case.ε_KO),typeof(src),typeof(case.holes)}(
+                  typeof(case.ε_KO),typeof(src),typeof(case.holes),
+                  typeof(case.gauge_momentum)}(
         case.background, case.box, case.periodic, case.reflecting, case.rotating,
         _on_lines(case.ε_KO, lines), _on_lines(case.γ0, lines), case.γ2, case.center,
         case.interior, case.refinement, case.horizon, case.bounds, case.chunk, src,
-        case.holes)
+        case.holes, case.gauge_momentum)
 end
 
 # A profile's hole terms on the tracks' lines; a constant, or another profile,

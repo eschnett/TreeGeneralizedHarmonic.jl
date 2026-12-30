@@ -402,6 +402,9 @@ function run_recipe(::Type{T}, case::GHCase; q, ops, chunk, cfl, adapt, adm_ever
     seam = seam_dims(case) === nothing ? (;) : (; rotating=case.rotating)
     # The holes (step B3), only where there are any, for the same reason.
     holes = case.holes === nothing ? (;) : (; holes=repr(case.holes))
+    # The gauge-consistent momentum of one background, only where a case has it: the
+    # outer boundary's hook writes it at every fill.
+    momentum = case.gauge_momentum === Val(true) ? (; momentum=:gauge) : (;)
     # The ball's atlas and the glue's order (added 2026-12-01), only on a ball:
     # a restart rebuilds the schedule on the checkpoint's forest from the atlas
     # it is given, which must be the one the forest was made from.
@@ -417,7 +420,7 @@ function run_recipe(::Type{T}, case::GHCase; q, ops, chunk, cfl, adapt, adm_ever
             epsilon_KO=repr(case.ε_KO), gamma0=repr(case.γ0),
             gamma2=r(case.γ2), center=repr(case.center), interior=repr(case.interior),
             horizon=repr(case.horizon), bounds=repr(case.bounds),
-            gauge=repr(case.gauge), holes..., ball...,
+            gauge=repr(case.gauge), momentum..., holes..., ball...,
             chunk=r(chunk), cfl=r(cfl), adapt=Bool(adapt), adm_every=Int(adm_every),
             rho_max_factor=r(ρ_max_factor), rho_max_fixed=r(ρ_max_fixed),
             fit_initial_cont=Int(fit_initial_cont),

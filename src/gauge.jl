@@ -244,8 +244,10 @@ end
 
 The supertype of every gauge source the kernels evaluate in closed form at the
 point, behind `Val(:algebraic)` (added in step B1): [`KerrSchildSource`](@ref),
-[`CompositeKerrSchildSource`](@ref), [`DampedHarmonicSource`](@ref) and
-[`RolledGaugeSource`](@ref). Each is `isbits` and is the kernel argument where a
+[`CompositeKerrSchildSource`](@ref), [`DampedHarmonicSource`](@ref),
+[`RolledGaugeSource`](@ref), [`ZeroGaugeSource`](@ref),
+[`BackgroundGaugeSource`](@ref) and [`BlendedGaugeSource`](@ref). Each is `isbits`
+where its background is, and is the kernel argument where a
 sampled source passes its `Hsrc` array; each has a method of
 [`algebraic_gauge_source`](@ref)`(src, x, t, h, ∂ₜh, ∂h)`, which is all the
 kernels call. A source may read the point's position `x` and the time `t` as
@@ -909,6 +911,146 @@ ZeroGaugeSource(::Type{T}=Float64) where {T} = ZeroGaugeSource{T}()
 convert_source(::Type{S}, ::ZeroGaugeSource) where {S} = ZeroGaugeSource{S}()
 
 """
+    BackgroundGaugeSource(T, background)
+
+A background's own source, `H_a = −Γ_a[g_bg](t, x)`, evaluated at the point in the
+kernel: what the sampled `Hsrc` holds for a static background, as an algebraic
+source. It reads no state. So it moves with a moving background, where `Hsrc` cannot, and it can be
+the `from` end of a [`RolledGaugeSource`](@ref), which the sampled source cannot
+be. `∂_a H_b` is the background's own, by nested duals (`gauge_source_grad`): the
+cost of `sample_gauge_source!` at every point of every evaluation, which a run
+pays only while the roll-on reads it ([`effective_source`](@ref)). `isbits`
+where the background is.
+"""
+struct BackgroundGaugeSource{T,B} <: AlgebraicGaugeSource{T}
+    background::B
+end
+BackgroundGaugeSource(::Type{T}, bg) where {T} = BackgroundGaugeSource{T,typeof(bg)}(bg)
+
+# A background may hold tables that live on a device (a star's), so the sources that
+# carry one are adapted into a kernel as it is.
+Adapt.adapt_structure(to, src::BackgroundGaugeSource{T}) where {T} =
+    BackgroundGaugeSource(T, Adapt.adapt(to, src.background))
+function Adapt.adapt_structure(to, src::RolledGaugeSource{T}) where {T}
+    from, to_ = Adapt.adapt(to, src.from), Adapt.adapt(to, src.to)
+    return RolledGaugeSource{T,typeof(from),typeof(to_)}(from, to_, src.t_0, src.σ_g)
+end
+
+@inline function algebraic_gauge_source(src::BackgroundGaugeSource, x, t,
+                                        h::SVector{NC,T}, ∂ₜh, ∂h) where {NC,T}
+    Hl, dHl = gauge_source_grad(src.background, SVector{4,T}(T(t), T(x[1]), T(x[2]),
+                                                             T(x[3])))
+    return SVector{4,T}(Hl), SMatrix{4,4,T}(dHl)
+end
+
+# On the CPU kernel's SIMD lanes (`src/lanes.jl`) the background is evaluated once
+# per lane, at that lane's point, since ForwardDiff has no dual over a `Vec`. A loop
+# and not an `ntuple` over the lanes: PoCL gives every stack slot of a kernel to each
+# work-item of a workgroup, and `W` inlined copies of the nested duals overflow its
+# threads' stacks (`CODE.md`, "A gauge the background is not stationary in").
+@inline function algebraic_gauge_source(src::BackgroundGaugeSource, x, t,
+                                        h::SVector{NC,Vec{W,T}}, ∂ₜh,
+                                        ∂h) where {NC,W,T}
+    V = Vec{W,T}
+    vals = zero(SVector{20,V})
+    for l in 1:W
+        xl = (T(_lane(x[1], l)), T(_lane(x[2], l)), T(_lane(x[3], l)))
+        s = gauge_tuple(src.background, T(_lane(t, l)), xl)
+        vals = SVector{20,V}(@ntuple 20 k -> Base.setindex(vals[k], T(s[k]), l))
+    end
+    Hl = SVector{4,V}(@ntuple 4 k -> vals[k])
+    dHl = SMatrix{4,4,V}(@ntuple 16 k -> vals[4 + k])
+    return Hl, dHl
+end
+@inline _lane(v::Vec, l) = v[l]
+@inline _lane(v, l) = v
+
+convert_source(::Type{S}, src::BackgroundGaugeSource) where {S} =
+    BackgroundGaugeSource{S,typeof(src.background)}(src.background)
+gauge_scale(::BackgroundGaugeSource{T}) where {T} = one(T)
+# `H ≡ 0` has no length; a case that checks it against a background measures on the
+# unit scale (and refuses it on any non-harmonic background).
+gauge_scale(::ZeroGaugeSource{T}) where {T} = one(T)
+
+"""
+    BlendedGaugeSource(inner, outer; r_0, r_1, center = (0, 0, 0))
+
+A blend in space, `H = (1 − w) H_inner + w H_outer`, with `w = 0` inside `r_0`, `w = 1`
+beyond `r_1`, and `w = s³ (10 − 15 s + 6 s²)` between, `s = (r − r_0)/(r_1 − r_0)`,
+which is `C²`; `r = |x − center|` about a fixed center, so `∂_t w = 0`, and
+`∂_i H_b` carries `∂_i w (H_outer − H_inner)`.
+
+Its use is a box's outer faces under a gauge the data are not stationary in:
+`inner` the gauge the run wants (`H ≡ 0`, [`ZeroGaugeSource`](@ref)), `outer` the
+background's own source ([`BackgroundGaugeSource`](@ref)), and `r_1` inside the
+faces and corners. Beyond `r_1` the background is then exact under the source, so
+the Dirichlet hook's frozen data are consistent with it and the faces inject no
+`C_a`. With `momentum = :gauge` the initial data and the hook take `Π` from
+`C_a = 0` under the blend. `isbits` where both ends are.
+"""
+struct BlendedGaugeSource{T,I,O} <: AlgebraicGaugeSource{T}
+    inner::I
+    outer::O
+    r_0::T
+    r_1::T
+    center::SVector{3,T}
+end
+
+function BlendedGaugeSource(inner::AlgebraicGaugeSource{T}, outer::AlgebraicGaugeSource{T};
+                            r_0, r_1, center=(0, 0, 0)) where {T}
+    0 < T(r_0) < T(r_1) || throw(ArgumentError(
+        "the blend runs from r_0 to r_1 and needs 0 < r_0 < r_1, got r_0 = $r_0, " *
+        "r_1 = $r_1: inside r_0 the source is the inner one, beyond r_1 the outer."))
+    return BlendedGaugeSource{T,typeof(inner),typeof(outer)}(inner, outer, T(r_0), T(r_1),
+                                                            SVector{3,T}(center...))
+end
+
+"""
+    blend_weight(src::BlendedGaugeSource, x, T) -> (w, ∂w)
+
+The weight of `outer` at `x` and its 4-gradient, `∂_t w = 0`. Inside `r_0` the
+gradient is exactly zero, so the radius is floored at `r_0` in `x/r`.
+"""
+@inline function blend_weight(src::BlendedGaugeSource, x, ::Type{T}) where {T}
+    d1 = x[1] - T(src.center[1])
+    d2 = x[2] - T(src.center[2])
+    d3 = x[3] - T(src.center[3])
+    r = sqrt(d1 * d1 + d2 * d2 + d3 * d3)
+    iΔ = one(T) / (T(src.r_1) - T(src.r_0))
+    s = min(max((r - T(src.r_0)) * iΔ, zero(T)), one(T))
+    s2 = s * s
+    w = s2 * s * (10 + s * (6 * s - 15))
+    u = one(T) - s
+    c = 30 * s2 * u * u * iΔ / max(r, T(src.r_0))
+    return w, SVector{4,T}(zero(T), c * d1, c * d2, c * d3)
+end
+
+@inline function algebraic_gauge_source(src::BlendedGaugeSource, x, t,
+                                        h::SVector{NC,T}, ∂ₜh, ∂h) where {NC,T}
+    w, dw = blend_weight(src, x, T)
+    Hi, dHi = algebraic_gauge_source(src.inner, x, t, h, ∂ₜh, ∂h)
+    Ho, dHo = algebraic_gauge_source(src.outer, x, t, h, ∂ₜh, ∂h)
+    a = one(T) - w
+    Hl = _scale(a, Hi) + _scale(w, Ho)
+    dHl = _scale(a, dHi) + _scale(w, dHo) + _outer4(dw, Ho - Hi)
+    return Hl, dHl
+end
+
+function Adapt.adapt_structure(to, src::BlendedGaugeSource{T}) where {T}
+    inner, outer = Adapt.adapt(to, src.inner), Adapt.adapt(to, src.outer)
+    return BlendedGaugeSource{T,typeof(inner),typeof(outer)}(inner, outer, src.r_0,
+                                                            src.r_1, src.center)
+end
+
+function convert_source(::Type{S}, src::BlendedGaugeSource) where {S}
+    inner, outer = convert_source(S, src.inner), convert_source(S, src.outer)
+    return BlendedGaugeSource{S,typeof(inner),typeof(outer)}(inner, outer, S(src.r_0),
+                                                            S(src.r_1),
+                                                            SVector{3,S}(src.center))
+end
+gauge_scale(src::BlendedGaugeSource) = gauge_scale(src.outer)
+
+"""
     with_rollon_time(src, t_0) -> source
 
 `src` with its roll-on starting at `t_0` (added in step H4): a
@@ -1073,6 +1215,12 @@ end
 function _source_value(src::AlgebraicGaugeSource, x, t, h::SVector{NC,T}) where {T}
     z = zero(SVector{NC,T})
     return first(algebraic_gauge_source(src, x, t, h, z, (z, z, z)))
+end
+# The background's own value needs one layer of duals, and its gradient two.
+function _source_value(src::BackgroundGaugeSource, x, t, h::SVector{NC,T}) where {T}
+    p = SVector{4,T}(T(t), T(x[1]), T(x[2]), T(x[3]))
+    return SVector{4,T}(SpacetimeMetrics.metric(src.background, p) *
+                        SpacetimeMetrics.gauge_source(src.background, p))
 end
 _source_value(Hl::SVector{4}, x, t, h) = Hl
 _source_value(::Nothing, x, t, h::SVector{NC,T}) where {NC,T} = zero(SVector{4,T})

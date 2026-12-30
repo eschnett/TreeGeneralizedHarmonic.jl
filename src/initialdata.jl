@@ -33,7 +33,8 @@
            interior = nothing,
            r_0 = 0, r_1 = 0, margin = 8, w_ramp = 1//2, ρ_ramp = 1//2,
            target = nothing, refinement = nothing, horizon = nothing,
-           bounds = nothing, chunk = 0)
+           bounds = nothing, chunk = 0, gauge_source = nothing, holes = nothing,
+           momentum = :superposition)
 
 A case: the background, the box it is evolved in, the hole's analytic
 trajectory and its damping layer, and the parameters of the scheme that
@@ -67,6 +68,14 @@ position — a Gaussian around the hole's center, tapered in the wave zone
 — so this keyword takes a [`ConstantDamping`](@ref) or a
 [`GaussianDamping`](@ref); a bare number is wrapped in the first, which is
 what every case without a hole passes and what steps 3 and 4 already do.
+
+**The gauge source.** `gauge_source` is `nothing` — the background's own, sampled,
+or none on a harmonic one — or an [`AlgebraicGaugeSource`](@ref), which must make the
+background stationary. `momentum = :gauge` lifts that condition: the data and the
+outer boundary's hook then take `Π` from `C_a = 0` under `gauge_source`
+([`data_background`](@ref); `CODE.md`, "A gauge the background is not stationary in"),
+as `GHCase(T, star; …, gauge_source = ZeroGaugeSource(T), momentum = :gauge)` does
+for `H ≡ 0`.
 
 **The interior (added in step 5).** `interior` is `nothing` — no hole,
 which is every case up to step 4 — or one of `CODE.md`'s three variants
@@ -155,7 +164,7 @@ right-hand side needs a case two steps before there is a driver, and a
 struct cannot be defined twice. `driver.jl` adds `evolve!` and the
 refinement fields step 6 needs.
 """
-struct GHCase{T,B,D,I,R,H,X,E,S,Q}
+struct GHCase{T,B,D,I,R,H,X,E,S,Q,P}
     background::B
     box::NTuple{3,Tuple{T,T}}
     periodic::NTuple{3,Bool}
@@ -172,6 +181,7 @@ struct GHCase{T,B,D,I,R,H,X,E,S,Q}
     chunk::T
     gauge::S                     # an `AlgebraicGaugeSource`, or `nothing` (2026-10-02)
     holes::Q                     # an `NTuple` of `HoleSpec`s, or `nothing` (step B3)
+    gauge_momentum::P            # `Val(true)`: one background's `momentum = :gauge`
 end
 
 """
@@ -184,11 +194,11 @@ background for the boundary and for every target after `t = 0`. No check is
 repeated: the case's were made on its own background, and `initial_data` is data,
 not a gauge or a boundary the case's numbers were chosen for.
 """
-with_background(c::GHCase{T,B,D,I,R,H,X,E,S,Q}, bg) where {T,B,D,I,R,H,X,E,S,Q} =
-    GHCase{T,typeof(bg),D,I,R,H,X,E,S,Q}(bg, c.box, c.periodic, c.reflecting, c.rotating,
+with_background(c::GHCase{T,B,D,I,R,H,X,E,S,Q,P}, bg) where {T,B,D,I,R,H,X,E,S,Q,P} =
+    GHCase{T,typeof(bg),D,I,R,H,X,E,S,Q,P}(bg, c.box, c.periodic, c.reflecting, c.rotating,
                                          c.ε_KO, c.γ0, c.γ2, c.center, c.interior,
                                          c.refinement, c.horizon, c.bounds, c.chunk,
-                                         c.gauge, c.holes)
+                                         c.gauge, c.holes, c.gauge_momentum)
 
 function GHCase(::Type{T}, background; box, periodic,
                 reflecting=ntuple(_ -> (false, false), Val(3)), rotating=nothing,
@@ -206,6 +216,23 @@ function GHCase(::Type{T}, background; box, periodic,
                         velocity, gauge_source, hole_target, source_feed, momentum)
         holes, interior, center, velocity = hk.holes, hk.interior, hk.center, hk.velocity
     end
+    # One background's data made consistent with the case's own source: `Π` from
+    # `C_a = 0` under it, as the holes' `:gauge` is, so that a source the background
+    # is not stationary in — `H ≡ 0` on a star in isotropic coordinates — starts with
+    # no gauge-constraint violation.
+    momentum in (:superposition, :gauge) || throw(ArgumentError(
+        "momentum is :superposition (the data's own ∂_t g) or :gauge (∂_t g_tb from " *
+        "C_a = 0 under the case's gauge source), got :$momentum."))
+    gauge_momentum = holes === nothing && momentum === :gauge
+    gauge_momentum && gauge_source === nothing && throw(ArgumentError(
+        "momentum = :gauge makes the data consistent with the case's algebraic gauge " *
+        "source — ZeroGaugeSource(T) for H ≡ 0 — but this case has none: the " *
+        "sampled source is the background's own, in which its data are already " *
+        "consistent."))
+    gauge_momentum && interior !== nothing && throw(ArgumentError(
+        "momentum = :gauge on one background is built for a case without an " *
+        "interior, and this one's is $(repr(interior)): a layer relaxes toward the " *
+        "background's own momentum, which violates C_a = 0 under the case's source."))
     gauge_source === nothing || gauge_source isa AlgebraicGaugeSource{T} ||
         throw(ArgumentError(
             "gauge_source is nothing (the sampled H_a(x), or none on a harmonic " *
@@ -298,16 +325,20 @@ function GHCase(::Type{T}, background; box, periodic,
     # (`check_holes_source`, step B3).
     if int isa HolesSpec
         check_holes_source(holes, gauge_source, T)
+    elseif gauge_momentum
+        # The data are made consistent with the source, not stationary in it: the
+        # gauge transient is what such a case is run for.
     elseif gauge_source !== nothing
         check_gauge_source(background, gauge_source, T; center=center_at(c, zero(T)),
                            scale=gauge_scale(gauge_source))
     end
     return GHCase{T,typeof(background),typeof(damping),typeof(int),
                   typeof(refinement),typeof(horizon),typeof(bounds),
-                  typeof(ε),typeof(gauge_source),typeof(holes)}(
+                  typeof(ε),typeof(gauge_source),typeof(holes),Val{gauge_momentum}}(
         background, ntuple(d -> (T(box[d][1]), T(box[d][2])), Val(3)),
         ntuple(d -> Bool(periodic[d]), Val(3)), refl, rot, ε, damping, T(γ2), c,
-        int, refinement, horizon, bounds, T(chunk), gauge_source, holes)
+        int, refinement, horizon, bounds, T(chunk), gauge_source, holes,
+        Val(gauge_momentum))
 end
 
 """
@@ -801,11 +832,12 @@ and every evaluation.
 with_interior(case::GHCase{T}, interior) where {T} =
     GHCase{T,typeof(case.background),typeof(case.γ0),typeof(interior),
            typeof(case.refinement),typeof(case.horizon),typeof(case.bounds),
-           typeof(case.ε_KO),typeof(case.gauge),typeof(case.holes)}(
+           typeof(case.ε_KO),typeof(case.gauge),typeof(case.holes),
+           typeof(case.gauge_momentum)}(
         case.background, case.box, case.periodic, case.reflecting, case.rotating,
         case.ε_KO, case.γ0, case.γ2,
         case.center, interior, case.refinement, case.horizon, case.bounds,
-        case.chunk, case.gauge, case.holes)
+        case.chunk, case.gauge, case.holes, case.gauge_momentum)
 
 """
     with_refinement(case::GHCase, refinement) -> GHCase
@@ -820,11 +852,12 @@ A reconstruction and not a mutation, for the reason
 with_refinement(case::GHCase{T}, refinement) where {T} =
     GHCase{T,typeof(case.background),typeof(case.γ0),typeof(case.interior),
            typeof(refinement),typeof(case.horizon),typeof(case.bounds),
-           typeof(case.ε_KO),typeof(case.gauge),typeof(case.holes)}(
+           typeof(case.ε_KO),typeof(case.gauge),typeof(case.holes),
+           typeof(case.gauge_momentum)}(
         case.background, case.box, case.periodic, case.reflecting, case.rotating,
         case.ε_KO, case.γ0, case.γ2,
         case.center, case.interior, refinement, case.horizon, case.bounds,
-        case.chunk, case.gauge, case.holes)
+        case.chunk, case.gauge, case.holes, case.gauge_momentum)
 
 """
     with_horizon(case::GHCase, horizon) -> GHCase
@@ -839,11 +872,12 @@ A reconstruction and not a mutation, for the reason
 with_horizon(case::GHCase{T}, horizon) where {T} =
     GHCase{T,typeof(case.background),typeof(case.γ0),typeof(case.interior),
            typeof(case.refinement),typeof(horizon),typeof(case.bounds),
-           typeof(case.ε_KO),typeof(case.gauge),typeof(case.holes)}(
+           typeof(case.ε_KO),typeof(case.gauge),typeof(case.holes),
+           typeof(case.gauge_momentum)}(
         case.background, case.box, case.periodic, case.reflecting, case.rotating,
         case.ε_KO, case.γ0, case.γ2,
         case.center, case.interior, case.refinement, horizon, case.bounds,
-        case.chunk, case.gauge, case.holes)
+        case.chunk, case.gauge, case.holes, case.gauge_momentum)
 
 """
     with_bounds(case::GHCase, bounds) -> GHCase
@@ -862,11 +896,12 @@ function with_bounds(case::GHCase{T}, bounds) where {T}
     return GHCase{T,typeof(case.background),typeof(case.γ0),
                   typeof(case.interior),typeof(case.refinement),
                   typeof(case.horizon),typeof(bounds),typeof(case.ε_KO),
-                  typeof(case.gauge),typeof(case.holes)}(
+                  typeof(case.gauge),typeof(case.holes),
+                  typeof(case.gauge_momentum)}(
         case.background, case.box, case.periodic, case.reflecting, case.rotating,
         case.ε_KO, case.γ0, case.γ2,
         case.center, case.interior, case.refinement, case.horizon, bounds,
-        case.chunk, case.gauge, case.holes)
+        case.chunk, case.gauge, case.holes, case.gauge_momentum)
 end
 
 """
@@ -884,11 +919,12 @@ function with_dissipation(case::GHCase{T}, ε_KO) where {T}
     return GHCase{T,typeof(case.background),typeof(case.γ0),
                   typeof(case.interior),typeof(case.refinement),
                   typeof(case.horizon),typeof(case.bounds),typeof(ε),
-                  typeof(case.gauge),typeof(case.holes)}(
+                  typeof(case.gauge),typeof(case.holes),
+                  typeof(case.gauge_momentum)}(
         case.background, case.box, case.periodic, case.reflecting, case.rotating,
         ε, case.γ0, case.γ2,
         case.center, case.interior, case.refinement, case.horizon,
-        case.bounds, case.chunk, case.gauge, case.holes)
+        case.bounds, case.chunk, case.gauge, case.holes, case.gauge_momentum)
 end
 
 """
@@ -1897,7 +1933,7 @@ reference at the end of a chunk, the Dirichlet data at every ghost fill
 (`CLAUDE.md`, "Hooks depend on time").
 """
 function state_callback(case::GHCase{T}, t; interior=case.interior) where {T}
-    bg = case.background
+    bg = data_background(case)
     int = interior
     int isa Union{FittedSpec,TrackedSpec,HolesSpec} && throw(ArgumentError(
         "this case's interior is a $(nameof(typeof(int))), the rule a tracked " *
@@ -1975,6 +2011,48 @@ end
     Π = (sqrtγ / α) * (∂ₜh - β[1] * ∂h[1] - β[2] * ∂h[2] - β[3] * ∂h[3])
     return h, Π, ∂h, ∂ₜh
 end
+
+"""
+    GaugeMomentum(source, background)
+
+What the state of a case with `momentum = :gauge` is evaluated from: the background's
+`g` at `(t, x)` and the `Π` that makes `C_a = H_a + Γ_a = 0` under `source` there
+([`gauge_consistent_state`](@ref)). [`background_state`](@ref) and everything built on
+it take it where they take a metric, so that the initial data, the outer boundary's
+hook, its rate and the error's reference are one state ([`data_background`](@ref)).
+"""
+struct GaugeMomentum{S,B}
+    source::S
+    background::B
+end
+Adapt.@adapt_structure GaugeMomentum
+
+@inline _background_state(m::GaugeMomentum, t, x) =
+    _gauge_consistent_background(m.source, m.background, t, x)
+
+# The rate of the state as data given at every `t`: `∂_t h` is the background's own,
+# not the evolution's `∂_t g` that `Π` was made from, and `∂_t Π` differences the
+# gauge-consistent `Π`.
+@inline function background_state_rate(m::GaugeMomentum, t, x, δ)
+    h, Π, _, _ = _background_state(m, t, x)
+    _, _, _, ∂ₜh = _background_state(m.background, t, x)
+    tp = t + δ
+    tm = t - δ
+    _, Πp, _, _ = _background_state(m, tp, x)
+    _, Πm, _, _ = _background_state(m, tm, x)
+    return h, Π, ∂ₜh, (Πp - Πm) / (tp - tm)
+end
+
+"""
+    data_background(case::GHCase) -> background or GaugeMomentum
+
+What the case's state is evaluated from: its background, or with `momentum = :gauge`
+on one background the [`GaugeMomentum`](@ref) of it under the case's source. The
+choice is in the case's type, so a hook built at every fill is type-stable.
+"""
+data_background(case::GHCase) = _data_background(case.gauge_momentum, case)
+_data_background(::Val{false}, case) = case.background
+_data_background(::Val{true}, case) = GaugeMomentum(case.gauge, case.background)
 
 # The 20 values of the gauge-consistent state at `x`, with the core rule.
 @inline function gauge_state_tuple(bg, src, interior, t, x)

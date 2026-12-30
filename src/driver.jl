@@ -2881,6 +2881,9 @@ function discrete_gradient_momentum!(U::FieldSet{T,3}, case::GHCase{T}, t,
         "the Π post-pass applies the core rule, which on a tracked case needs " *
         "the geometry: pass `interior = fitted_interior(…)` (step 8d) or " *
         "`tracked_interior(…)` (step B2)."))
+    case.gauge_momentum === Val(true) && throw(ArgumentError(
+        "the Π post-pass writes the background's own ∂_t g, and this case's momentum " *
+        "is the gauge's (momentum = :gauge): it would undo C_a = 0."))
     boundary = dirichlet(case, t)
     if boundary === nothing
         fill_ghosts!(U, schedule)
