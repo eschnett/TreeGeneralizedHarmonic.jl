@@ -15,7 +15,7 @@
 using Test
 using TreeAMR
 using TreeGeneralizedHarmonic
-using LinearAlgebra: norm
+using LinearAlgebra: cross, norm
 using StaticArrays: SMatrix, SVector
 import SpacetimeMetrics as SM
 
@@ -88,6 +88,40 @@ end
         @test isequal(background_state(pair.background, 0.0, x),
                       background_state(c.holes[1].target, 0.0, x))
         @test c.own[1] isa SM.TranslatedMetric && isharmonic(c.own[1])
+    end
+
+    # Guards step H5's orbiting pair (added 2026-12-13), host-side: the holes must
+    # move as XCTS's solved data move them — the hole at `+x` along `+y`, so that
+    # `J` is along `+z` — or the case's superposition, which gives the solved data
+    # their lapse and shift, is another orbit's; the pair must be its own image
+    # under the half turn about `z`, which the reduced ball takes; each seed must
+    # know its centripetal acceleration; and the frequency must be Kepler's at
+    # order 0 and the 2PN one in harmonic coordinates by default.
+    @testset "an orbiting pair moves as XCTS's data move it" begin
+        @test orbit_frequency(T; d=10, pn=0) ≈ sqrt(T(1) / 1000) rtol = 1e-15
+        Ω = orbit_frequency(T; d=10)
+        @test Ω ≈ sqrt(T(1) / 1000 * (1 + (1 // 4 - 3) / 10 + (6 + 41 // 16 + 1 // 16) / 100))
+        @test_throws "0, 1 or 2" orbit_frequency(T; d=10, pn=3)
+        hs = orbiting_holes(T; d=10, interior=unit)
+        @test map(hole_chart, hs) == (:harmonic, :harmonic)
+        c1, c2 = hs[1].center, hs[2].center
+        v1, v2 = hs[1].velocity, hs[2].velocity
+        @test c1 ≈ SVector(-5, 0, 0) && c2 ≈ SVector(5, 0, 0)
+        @test v2[2] > 0 && norm(v2) ≈ 5Ω                    # +x moves along +y
+        @test c1 == -c2 && v1 == -v2                         # the half turn's image
+        J = sum(h.mass * cross(h.center, h.velocity) for h in hs)
+        @test J[3] > 0 && J[1] == 0 && J[2] == 0
+        @test hs[1].acceleration ≈ -Ω^2 * c1
+        @test all(iszero, orbiting_holes(T; d=10, interior=unit,
+                                         centripetal=false)[1].acceleration)
+        # Unequal masses orbit their center of mass.
+        u = orbiting_holes(T; d=9, masses=(1 // 3, 2 // 3), interior=unit, omega=1 // 20)
+        @test u[1].mass * u[1].center + u[2].mass * u[2].center ≈ zero(SVector{3,T}) atol = 1e-15
+        @test u[1].mass * u[1].velocity + u[2].mass * u[2].velocity ≈ zero(SVector{3,T}) atol = 1e-15
+        @test norm(u[2].center - u[1].center) ≈ 9
+        orbit = binary_case(T; holes=hs, halfwidth=16, chunk=T(1 // 4),
+                            horizon=Horizon(T; every=1, N=12, spin=false))
+        @test TGHH.has_gauge_momentum(orbit.background)
     end
 
     # Guards the roll-on from zero, host-side: up to `t_0` — `Inf` included, the

@@ -135,6 +135,7 @@ research project; the inherited documents live in `notes/`.
   - [What harmonic gauge costs](#what-harmonic-gauge-costs)
   - [The data](#the-data)
   - [Solved data for the pair](#solved-data-for-the-pair)
+  - [The orbit, measured](#the-orbit-measured)
   - [The merger](#the-merger)
   - [On which grid](#on-which-grid)
   - [The ladder of this route](#the-ladder-of-this-route)
@@ -5544,7 +5545,7 @@ says that TreeAMR's `[compat]` selects **0.1.1**.
 | `src/stencils.jl` | rational finite-difference and Kreiss–Oliger weights at order `q`: `derivative_weights`, `dissipation_weights`, both `@generated` over `(T, Val(q), Val(m))` and returning `SVector`s of `T` for unit spacing; `lagrange_derivative_weights` and the two `rational_*` constructors behind them, exposed unexported so that the exactness claims can be asserted in `Rational` rather than through a tolerance; `dissipation_rank(Val(q)) = Val(q/2 + 1)`, one spelling of `2r = q + 2`; the host-side `apply_stencil` and `apply_mixed_stencil`, which are the reference contractions the tests measure with and the definitions the streaming kernel has to agree with |
 | `src/evolution.jl` | the fused RHS kernel in streaming order, the linear-index stencil contractions it evaluates, `GHProblem` with the **six** `Val`s (the SIMD width the sixth) and the per-chunk geometry, `gh_rhs!` (whose `matter` adds the kernel's seventh, `HASMATTER`, GH-3) and its two halves `prepare!` and `rhs!` (GH-4), the speed kernel, `max_speed` with its checked method `max_speed(p, u, t)`, `gh_dt`, and `convergence_rate` — TreeWave's, in the file TreeWave keeps it in. The streaming body is split out of the kernel into `gh_rhs_at_point`, an `@inline` plain function, because `F` must not be evaluated in the frozen core and **KernelAbstractions refuses a `return` statement anywhere in a kernel body** — so the core branch cannot be an early exit and has to be an `if` around the whole computation; and the file has `gh_paste_kernel!` with `gh_step_limiter!` and `paste_interior!`, the `:pasted` variant's one write to the state |
 | `src/teukolsky.jl` | step B5's wave: `TeukolskyWave`, the linearised `ℓ = 2`, `m = 0` quadrupole, regular at the origin, with the series in `r²` near it ([The Teukolsky wave](#the-teukolsky-wave)) |
-| `src/ball.jl` | the cube and the shells (step B5): `BallGeometry` and `ball_geometry`, `ball_case` and `ball_problem`, the shells' chain rule (`shell_geometry`, `gh_shell_head`, `gh_shell_pi`, `gh_shell_point!`, `gh_shell_lanes!`), the ball's kernel `gh_ball_rhs_kernel!`, the hook through the atlas (`ball_dirichlet`), the error kernel and the `√g`-weighted norms (`ball_error!`, `ball_norms`), `ball_state_callback`, a hole in the cube (`BallCorners`, `check_interior_in_cube`), what `evolve!` refuses on the ball (`check_ball_run`) and the record's spacing (`record_spacing`), the refinement rule `glue_frozen` and the cube's indicator (`gh_ball_tau_kernel!`, `ball_tau!`, `ball_field_scale`) ([The cube and the shells](#the-cube-and-the-shells)) |
+| `src/ball.jl` | the cube and the shells (step B5): `BallGeometry` and `ball_geometry`, `ball_case` and `ball_problem`, the shells' chain rule (`shell_geometry`, `gh_shell_head`, `gh_shell_pi`, `gh_shell_point!`, `gh_shell_lanes!`), the ball's kernel `gh_ball_rhs_kernel!`, the hook through the atlas (`ball_dirichlet`), the error kernel and the `√g`-weighted norms (`ball_error!`, `ball_norms`), `ball_state_callback`, a hole in the cube (`BallCorners`, `check_interior_in_cube`), what `evolve!` refuses on the ball (`check_ball_run`) and the record's spacing (`record_spacing`), the refinement rule (`freeze_glue_flags` and `check_refined_kept`, on TreeAMR's `kept_blocks`) and the cube's indicator (`gh_ball_tau_kernel!`, `ball_tau!`, `ball_field_scale`) ([The cube and the shells](#the-cube-and-the-shells)) |
 | `src/lanes.jl` | the right-hand-side kernel's SIMD lanes on the CPU: `default_simd_width` and `check_simd_width`, `Lanes` (an array read and written `W` consecutive elements at a time through `lane_pointer`, which unwraps PoCL's `Const` and a segment down to the device array; a dense array or a contiguous segment of a state vector, `LaneArray`, GH-4), `register_lane_builtins!` (the vector builtins PoCL's compiler must know, which `__init__` registers), `is_lane_leader` (every `W`-th item, and the overlapping last group of a row), and the `Vec` methods of `pointwise.jl`'s `_anynonzero` and `_select`; the kernel's group is `evolution.jl`'s `gh_rhs_lanes!` |
 | `src/gauge.jl` | sampling prescribed sources into `Hsrc` and reading them back at a point (`gauge_at`, the kernel's half of the packing); `isharmonic` as a table over the background types and `isstatic` as an exact measurement, with the reason each is what it is; the two `γ0` profiles and the `ε_KO(r)` profile `HorizonDissipation`, with `dissipation_rate` the identity on a number; the algebraic sources — `KerrSchildSource`, `CompositeKerrSchildSource` of `TrackedHole`s, `DampedHarmonicSource`, `RolledGaugeSource`, `ZeroGaugeSource`, `BackgroundGaugeSource`, `BlendedGaugeSource`, `effective_source` — and `gauge_consistent_momentum` |
 | `src/boundaries.jl` | the time-dependent Dirichlet hook, and the declarations TreeAMR's symmetries ask of every field set: the parities of the reflecting faces (`state_parity`, `even_parity`), on a brick or a reduced ball's patches, and the signed maps of a quarter turn (`state_rotation`, `identity_rotation`), a brick's rotating seam or a reduced ball's turned glue, and of a reduced ball's half turn (`state_halfturn`, `identity_halfturn`) |
@@ -6497,12 +6498,14 @@ GitHub runs the two runs of `TESTING.md` (`.github/workflows/CI.yml`):
 - **Every pull request and push to `main`: the quick tier**, on Linux at one
   thread with `--check-bounds=yes`, in three jobs (`--plain --shard=1/2`,
   `2/2`, `--subprocesses`), each with a timeout of fifteen minutes.
-- **The schedule** (05:40 UTC daily when `main` changed in the last 25
-  hours, and every Monday) and a manual dispatch: **the gate tier**, in
+- **The schedule** (17:40 UTC daily when `main` changed since the
+  last scheduled run, and every Monday) and a manual dispatch: **the gate tier**, in
   shares, since its 8000-odd bounds-checked seconds do not fit three
-  processes in an hour. The cells are:
-  - Linux at one thread, bounds checked: three jobs;
-  - Linux at four threads, bounds checked: three jobs;
+  processes in an hour, nor three processes of up to 8 GB a runner's 16.
+  The cells are:
+  - Linux at one thread, bounds checked: four jobs, three shares of the
+    plain files at two processes each and the files with subprocesses;
+  - Linux at four threads, bounds checked: the same four;
   - macOS: four jobs, without the MPI comparison;
   - coverage on Linux: five jobs.
 
@@ -8764,12 +8767,17 @@ blocks and nowhere else:
   the horizon in either chart. `causal_boundary = false` admits a run that
   measures the sphere (`jobs/ball-gauge.toml`'s long rows); a case without a
   hole is not checked.
+  A seed's quadratic holds its acceleration fixed, which carries an orbiting hole
+  off its circle (to `892` by three orbits at `d = 10`), so
+  `test/binary_runs.jl orbit=1` checks the circle's reach itself, `t_end + d/2 +
+  2M_A ≤ R`, and lifts this one.
 - **The cube adapts and regrids** (added 2026-12-01), and nothing else does.
   The indicator is the brick's Löhner kernel on the cube's blocks, at their
   physical positions, and zero on the shells' (`gh_ball_tau_kernel!`): it is a
   ratio of differences along the grid's axes, which the cube's affine map
   leaves alone and a shell's map would not, and no shell block may refine —
-  each is within reach of a glue (`glue_frozen`). So `τ_max`, the marks and the
+  each lies on a kinked glue, which TreeAMR's `regrid!` keeps (`kept_blocks`).
+  So `τ_max`, the marks and the
   centroid are the cube's, the centroid mapped to physical coordinates; the
   reference amplitude is the cube's evolved points' (`ball_field_scale`). The
   level bounds (`LevelBounds.cube`) measure a cube block at its physical
@@ -8783,11 +8791,12 @@ blocks and nowhere else:
   glued face — every shell block and the cube's outer ring — and every block
   the glue's stencils read, their sources and the neighbors that fill the
   ghosts those read. A mirror plane or a turned face of a reduced ball keeps
-  nothing, so a refinement may cross it; until 2026-12-18 `glue_kept` asked a
-  face test of its own, which kept every cube block on a reduced ball's mirror
-  planes too ([history](HISTORY.md#building-gh-11-from-2026-12-18)). `regrid!` drops the flags of these blocks silently, so
-  a mark that asks for one is lost, and the first runs, whose marks kept
-  `glue_frozen`'s fixed ring of two blocks, refined nothing at all. How deep
+  nothing, so a refinement may cross it; until December 2026 a rule of this package's own
+  kept every cube block on a reduced ball's mirror planes and seam too, where an
+  orbiting pair must refine ([history](HISTORY.md#building-gh-11-from-2026-12-18)).
+  `regrid!` drops the flags of these blocks silently, so a mark that asks for one
+  is lost, and the first runs, whose marks kept a fixed ring of two blocks,
+  refined nothing at all. How deep
   the guard reaches is set by the inner shells' radial spacing, not the
   cube's: a shell's ghost and its stencil reach `G + q/2` of its points into
   the cube. Measured at `q = 4` with eight roots along the cube's edge: the
@@ -9328,12 +9337,12 @@ ringdown tone.
   The constraint and ADM monitors take derivatives and apply the chain rule
   on the shells, and `gh_error!` reads the point alone; all three run on the
   ball ("A hole in the cube").
-- **`refine_flags` flags no shell block and no cube block within reach of a
-  glue**; `regrid!` would drop the flag or refuse the change. The cube's
-  floors and the holes' nesting stay inside a margin of its faces. As built
-  (`glue_frozen`): every shell block, and every cube block within one of its
-  own widths of the cube's faces, is kept, before the travelling margin and
-  after it; a brick's flags pass unchanged.
+- **`refine_flags` flags no block TreeAMR's `regrid!` keeps**; `regrid!` would
+  drop the flag or refuse the change. The cube's floors and the holes' nesting
+  stay inside a margin of its glued faces. As built: the kept blocks are
+  TreeAMR's `kept_blocks` from the schedule, before the travelling margin and
+  after it; a forest of patches without the schedule is refused, since which
+  blocks the stencils read depends on it; a brick's flags pass unchanged.
 
 **Wave extraction on the outer shells** **(proposed)**:
 
@@ -9623,11 +9632,13 @@ the cube:
   superposition there by `3.9·10⁻⁴` in `g_ab` at `r = 48` and `2.5·10⁻⁴` at
   `r = 90`.
 - **The cube is refined about the holes by `holes_forest(…; layout)`**, the
-  brick's nested balls at the cube's physical positions. The ball never refines
-  a block of the cube within one of its own widths of the cube's faces, which
-  are glued to the shells (`glue_frozen`), so at least the two outer rings of
-  the cube's root blocks stay at level 0 and the balls must lie inside them;
-  `holes_forest` refuses a forest that breaks it. Step S2's brick, `[−32, 32]³`
+  brick's nested balls at the cube's physical positions. The ball's regrid keeps
+  the cube's blocks on its faces glued to the shells, and those the glue's
+  stencils read, at their level (TreeAMR's `kept_blocks`), so at least the two
+  outer rings of the cube's root blocks stay at level 0 and the balls must lie
+  inside them; `evolve!` refuses a forest that breaks it, once its schedule exists
+  (`check_refined_kept`). A reduced ball's mirror plane and seam keep nothing, so
+  an orbiting pair's balls cross them. Step S2's brick, `[−32, 32]³`
   of eight roots, is such a cube: the ball `(32, 64, 96)` of roots `(8, 4, 2)`
   holds its mesh block for block, its inner shells at the cube's coarsest
   spacing, and puts the outer boundary at `96` instead of the faces at `32`.
@@ -9661,7 +9672,13 @@ the cube:
   reduced ball holds hole 1, hole 2, or parts of both, so the kernel's tuple
   holds both geometries, the second the image of the first: center and
   velocity `(−x, −y, z)`, and the shape's real coefficients with odd `m`
-  negated. There is one track, of hole 1 in the whole plane.
+  negated. There is one track, of hole 1 in the whole plane. Where hole 1 is
+  outside the kept part, its layer's spacing is read about its image, the mesh
+  being the symmetry's own (`fitted_interior`; added 2026-12-14). The refinement
+  about the holes crosses the mirror plane and the seam, which TreeAMR's regrid
+  keeps nothing on (`kept_blocks`): step H5's orbiting pair at `d = 10` ran on
+  the half-turn ball `(24, 44, 48)` as on the full ball, its areas the same to
+  `10⁻⁶` at `M/2`, on a quarter of the blocks in `0.45` of the time.
 - **The finder needs nothing new.** TreeAMR's `interpolate` folds a point
   past a mirror or a seam onto its image and applies the parity or the turn
   (M21's fold), so a find of hole 1 at `x < 0` reads hole 2. The fit's
@@ -10809,6 +10826,90 @@ and S2. The numbers are in `HISTORY.md`, "Step H4 shelved".
     half a node (96 threads) — `1.6×` in core-seconds for the whole box about
     two holes.
 
+### The orbit, measured
+
+Two harmonic holes of mass `1/2` orbit in pure harmonic gauge, each with a
+`:fitted` interior, from `d = 10` to `t = 663 M` at `1/96`: `3.9` orbits, the
+separation falling to `5.9` (`test/binary_runs.jl orbit=1`,
+`bench/symmetry_h5_orbit.sh`; the tables are `test/orbit_study.jl`'s). The
+acceptance of `PLAN.md`'s step H5 also asks for `1/128`, which has not run, so
+nothing here is a statement about convergence.
+
+- **The domain** is the ball `(32, 64, 700)` of roots `(8, 4, 16)`, its outer
+  shells uniform to `200` and growing beyond (`ball_grading = 200,1`), reduced by
+  the half turn about `z` and the mirror in `z` to a quarter: `37–48·10⁶` points.
+  No signal from the sphere reaches the holes within the run. One from the shell
+  where the data are blended into the superposition (`xcts_blend = 450,600`), which
+  violates the constraints a little, can from about `445 M` on.
+- **The data must carry the orbit's momentum, not its velocity.** XCTS's free
+  data are boosted holes, so a hole moving at `v` has `p = γ m_A v`. The orbit
+  needs the post-Newtonian momentum, larger by `1 + (3 + η) m/r + … ≈ 1.33` at
+  `d = 10`, and the solve does not supply it. With each hole boosted at the 2PN
+  circular orbit's own `v = 0.1424` the pair fell from `10` to `4.0` in `77 M`, in
+  half an orbit. Boosted at `0.1735` it orbits. The check is `J_ADM` and the
+  binding energy, which need no coordinates, before any evolution:
+
+  | `d = 10`, `p = 10` | `v = 0.1424` | `v = 0.1735` | 2PN circular |
+  |---|---|---|---|
+  | `J_ADM` | `0.7931` | `0.9717` | `0.956` (`m = 1`), `0.974` (`m = 1.011`) |
+  | `M_ADM − Σ M_irr` | `−0.0153` | `−0.0108` | `−0.0108` (`m = 1`) |
+
+  `J_ADM` is converged to `0.2 %` at `p = 2`, minutes on a laptop, which is how
+  the speed is chosen. The case (`orbiting_holes`) keeps the orbit's velocity:
+  it seeds the tracks, and is the data only beyond the blend.
+- **The orbit** (`ḋ` per `M`; `Ω` of hole 1's track):
+
+  | `t` | separation | `ḋ` | `Ω` | orbits | `ℋ` | largest `C_a` |
+  |---|---|---|---|---|---|---|
+  | `60` | `9.820` | `−0.0080` | `0.0291` | `0.26` | `2.4·10⁻⁷` | `7.7·10⁻³` |
+  | `180` | `9.019` | `−0.0015` | `0.0331` | `0.87` | `1.5·10⁻⁷` | `4.3·10⁻³` |
+  | `240` | `9.036` | `+0.0007` | `0.0328` | `1.18` | `2.2·10⁻⁷` | `7.7·10⁻³` |
+  | `360` | `8.526` | `−0.0090` | `0.0356` | `1.82` | `2.3·10⁻⁷` | `8.0·10⁻³` |
+  | `480` | `7.667` | `−0.0037` | `0.0415` | `2.56` | `2.7·10⁻⁷` | `8.9·10⁻³` |
+  | `600` | `6.859` | `−0.0131` | `0.0483` | `3.40` | `2.4·10⁻⁷` | `8.5·10⁻³` |
+  | `662` | `5.933` | `−0.0162` | `0.0595` | `3.93` | `5.7·10⁻⁷` | `2.7·10⁻²` |
+
+  The separation's oscillation has a period of about `286 M` and an amplitude of
+  `0.23`: an eccentricity of `0.025`, left by the choice of `v` alone. Read `ḋ`
+  over a whole radial cycle, never over part of one: by `t = 100` it looked like
+  an inspiral at twice the quadrupole's rate, and by `240` the holes were
+  receding.
+- **The phase is the post-Newtonian inspiral's to about `0.1` rad.** TaylorT4 for
+  a circular orbit has one free number here, the frequency at the start; fixed by
+  the phase over the first radial cycle, it predicts the rest. The run's phase
+  less its (rad):
+
+  | order | matched over | `t = 420` | `480` | `540` | `600` | `663` |
+  |---|---|---|---|---|---|---|
+  | 2PN | `[90, 360]` | `+0.03` | `+0.10` | `+0.11` | `+0.07` | `+0.16` |
+  | 3.5PN | `[60, 330]` | `−0.01` | `+0.05` | `+0.03` | `−0.07` | `−0.12` |
+  | 3.5PN | `[90, 360]` | `+0.02` | `+0.09` | `+0.08` | `−0.01` | `−0.03` |
+  | 3.5PN | `[120, 390]` | `+0.03` | `+0.10` | `+0.10` | `+0.03` | `+0.03` |
+
+  over `12–14` rad past the matched cycle. The differences are as large as the
+  choice of the cycle and of the order makes them, and the eccentricity's swing is
+  in them, so a truncation error below that size does not show. The relation is gauge-invariant; the separation is not, and the
+  truncated equations of motion in harmonic coordinates (2PN with the 2.5PN
+  reaction) are no reference at these separations: started from the run they
+  plunge within `400 M`.
+- **The holes are steady.** Both are found at each of the `663` rows. From `30 M`
+  on `M_irr` stays within `1.0·10⁻⁵` of itself, relative, and `J` within
+  `2·10⁻⁶` of `8.6·10⁻⁵`. `ℋ` stays below `6.5·10⁻⁷`. `C_a` over the
+  evolved region grows: `0.5·10⁻⁷` at `60 M`, `1.8–2.2·10⁻⁷` from `260` to
+  `560 M`, `4.8·10⁻⁷` at the end. `ℳ` stays at `0.7–1.0·10⁻³` to `560 M` and ends at
+  `2.4·10⁻³`. Whether that is truncation error or
+  the blend's is for a second resolution to say.
+- **The horizons' coordinate radius shrinks** as the holes approach, `0.471` to
+  `0.440`, and with it the room for the layer. At `1/96` with `m = 16` and
+  `n_L = 20` the layer needs `38 h = 0.396`: the pair that fell was refused there,
+  at `d = 4.0`. Going on toward the merger needs a finer mesh, a thinner layer or
+  the roll-on before that ([The merger](#the-merger)).
+- **The cost.** Four H100s take `255–260 s/M` on Fir (`220` on Trillium, one row);
+  two H200s on Symmetry `320–330`, and four there `337–389`, no faster than two —
+  why is **(open)**. With two ranks a device's
+  use reached `150 GB` of its `151`, some of it CUDA.jl's pool, so a finer mesh needs
+  more ranks. The whole run is about two days of a four-H100 node.
+
 ### The merger
 
 **Pure harmonic gauge is not expected to survive the merger (predicted).**
@@ -10937,7 +11038,10 @@ grid throughout, or the inertial grid with `:fitted` measured first between
      faces' error arrives at about `27 M`.
    - With the roll-on, the fit's relative residual is not at truncation
      level.
-5. **The orbit**, on the grid chosen from step H2's ratio.
+5. **The orbit**, on the grid chosen from step H2's ratio. *Measured (step H5),
+   on the inertial grid at `1/96`:* `3.9` orbits from `d = 10` to `5.9`, both holes
+   found at every row, the phase within about `0.1` rad of the 3.5PN inspiral
+   ([The orbit, measured](#the-orbit-measured)). `1/128` has not run.
 
 ### What step H4 has built
 

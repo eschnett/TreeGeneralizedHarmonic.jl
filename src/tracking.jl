@@ -782,6 +782,21 @@ end
 
 # The coarsest spacing among the leaves meeting the annulus `lo ≤ r ≤ hi`
 # about `c`, and how many there were.
+# The maps of a reduced ball's symmetry group other than the identity, as 3×3
+# matrices: its generators and their products (`symmetry_generators`); none on a
+# full ball or a brick.
+_symmetry_maps(::Type{T}, ball) where {T} = ()
+_symmetry_maps(::Type{T}, g::BallGeometry) where {T} = _symmetry_maps(T, g.layout)
+function _symmetry_maps(::Type{T}, layout::TreeMultiPatch.SymmetricBall) where {T}
+    gens = [g[2] for g in symmetry_generators(T, layout.mirrors, Int(layout.turn))]
+    maps = copy(gens)
+    for A in gens, B in gens
+        AB = A * B
+        any(M -> M ≈ AB, maps) || isapprox(AB, one(AB)) || push!(maps, AB)
+    end
+    return maps
+end
+
 function _annulus_spacing(forest::Forest{3}, ::Type{T}, c, lo, hi;
                           ball=nothing) where {T}
     h = zero(T)
@@ -857,6 +872,14 @@ function fitted_interior(spec::FittedSpec{T,V,X}, tr::HorizonTrack, forest,
     h0 = T(physical_min_spacing(T, forest, ball))
     h, nb = _annulus_spacing(forest, T, c, r_in - (m + n_L) * h0,
                              r_out - m * h0; ball=ball)
+    # On a ball reduced by a symmetry (added 2026-12-14 for step H5's orbit) the
+    # tracked hole leaves the kept part half the time, where only its image is: the
+    # mesh is the symmetry's own, so the spacing about the image is the hole's.
+    for R in (nb > 0 ? () : _symmetry_maps(T, ball))
+        h, nb = _annulus_spacing(forest, T, R * SVector{3,T}(Tuple(c)),
+                                 r_in - (m + n_L) * h0, r_out - m * h0; ball=ball)
+        nb > 0 && break
+    end
     nb > 0 || throw(ArgumentError(
         "no block of this forest meets the tracked layer's annulus " *
         "[$(r_in - (m + n_L) * h0), $(r_out - m * h0)] around $(Tuple(c)): " *

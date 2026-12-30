@@ -1112,24 +1112,6 @@ end
 # --- refinement ---------------------------------------------------------------------
 
 """
-    glue_frozen(forest, k) -> Bool
-
-Whether `refine_flags` must leave leaf `k` of a forest of patches at its level:
-every block of a shell, and every block of the cube within one of its own widths
-of the cube's faces, which are glued. TreeAMR's `regrid!` keeps every block
-within reach of a glue at its level and refuses a change 2:1 balance would carry
-into one ("No refinement boundary at a glue"); this keeps the flags from asking.
-`false` for every leaf of a brick.
-"""
-function glue_frozen(forest, k)
-    patch(forest, k) == 1 || return true
-    roots = forest.roots
-    ext = block_extent(Float64, forest, k)
-    return any(d -> ext[d][1] - (ext[d][2] - ext[d][1]) ≤ 0 ||
-                    ext[d][2] + (ext[d][2] - ext[d][1]) ≥ roots[d], 1:3)
-end
-
-"""
     gh_ball_tau_kernel!(diag, work, corners, spacings, patches, mask, scale, ε, slot,
                         ::Val{G})
 
@@ -1137,9 +1119,9 @@ The Löhner indicator on a ball (added 2026-12-01): the brick's
 ([`gh_tau_kernel!`](@ref)) on the cube's blocks, at their physical positions
 (`BallGeometry.corigins`), and zero on every shell's. The indicator is a ratio of
 differences along the grid's axes, so the cube's affine map changes none of it;
-the shells' maps would, and their blocks never refine — every one is within
-reach of a glue ([`glue_frozen`](@ref)) — so they report nothing, and `τ_max`,
-the marks and the centroid are the cube's.
+the shells' maps would, and their blocks never refine — every one lies on a
+kinked glue, which TreeAMR's `regrid!` keeps at its level (`kept_blocks`) — so
+they report nothing, and `τ_max`, the marks and the centroid are the cube's.
 """
 @kernel function gh_ball_tau_kernel!(diag, @Const(work), @Const(corners),
                                      @Const(spacings), @Const(patches), mask, scale,
@@ -1213,7 +1195,7 @@ GH-11) — every block on a kinked glued face, and every block the glue's stenci
 read, their sources and the neighbors that fill the ghosts those read. How deep
 the second reaches depends on `N` and the shells' spacing: on the ball `(1, 3, 4)`
 of roots `(6, 1, 1)` it is the cube's second ring of blocks at `N = 8` and none of
-it at `N = 16`, so a fixed ring ([`glue_frozen`](@ref)) is wrong both ways.
+it at `N = 16`, so no fixed ring of blocks would do.
 `regrid!` drops the flags of these blocks silently, so a mark that asks for them
 is lost.
 
@@ -1225,13 +1207,46 @@ mirror planes too, the plane `z = 0` of a bitant among them, where its holes are
 """
 glue_kept(U::FieldSet, schedule) = TreeAMR.kept_blocks(U.forest, (U => schedule,))
 
-# The flags of `refine_flags` with every kept leaf of a forest of patches kept,
-# bare; a brick's flags as they are. `flags` is this rank's, one per local block,
-# and so is `kept` — `glue_kept`'s, or `nothing` for `glue_frozen`'s ring.
+"""
+    check_refined_kept(U::FieldSet, schedule)
+
+Refuse a forest of patches with a refined block that TreeAMR's `regrid!` keeps at
+its level ([`glue_kept`](@ref); added 2026-12-14): a block on a kinked glued
+face — the cube's faces glued to the inner shells, the shells' faces — or one the
+glue stencils read. Such a block is one the run could never coarsen or follow, and a refinement that 2:1 balance would carry
+into it is refused at the first regrid. A reduced ball's mirror plane and
+half-turn seam keep nothing, so its holes' refinement may cross them. Collective
+over the ranks, as `kept_blocks` is. Called by [`evolve!`](@ref) once `U` and its
+schedule exist; [`holes_forest`](@ref) cannot ask, since the rule depends on the
+schedule.
+"""
+function check_refined_kept(U::FieldSet, schedule)
+    forest = U.forest
+    kept = glue_kept(U, schedule)
+    range = blockrange(forest)
+    bad = count(b -> kept[b] && level(forest.leaves[range[b]]) > 0, eachindex(kept))
+    bad = rank_reduce(+, forest, bad)
+    bad == 0 || throw(ArgumentError(
+        "$bad refined blocks lie where the ball's regrid keeps every block at its level " *
+        "(TreeAMR's kept_blocks: on a face glued to another patch without a turn, such " *
+        "as the cube's faces glued to the shells, or read by the glue's stencils): the " *
+        "run could never coarsen or follow them. Keep the holes' refinement clear of " *
+        "the cube's glued faces: enlarge the cube (Lc and its roots, so that its " *
+        "spacing stays) or shrink the outer radii."))
+    return nothing
+end
+
+# The flags of `refine_flags` with every block TreeAMR's `regrid!` keeps at its
+# level kept, bare; a brick's flags as they are. `flags` is this rank's, one per
+# local block, and so is `kept`, `glue_kept`'s. Which blocks the glue's stencils
+# read depends on the schedule, so a forest of patches needs `kept`: there is no
+# rule from the forest alone.
 function freeze_glue_flags(forest, flags, kept=nothing)
     any(k -> patch(forest, k) != 1, forest.leaves) || return flags
-    range = blockrange(forest)
-    kept === nothing &&
-        (kept = [glue_frozen(forest, forest.leaves[range[b]]) for b in eachindex(flags)])
+    kept === nothing && throw(ArgumentError(
+        "the flags of a forest of patches need the blocks TreeAMR's regrid! keeps at " *
+        "their level: pass kept = glue_kept(U, schedule) (TreeAMR's kept_blocks). " *
+        "Which blocks the glue stencils read depends on the schedule, so the forest " *
+        "alone does not say."))
     return [kept[b] ? Keep : flags[b] for b in eachindex(flags)]
 end

@@ -112,7 +112,7 @@ export minkowski_case, minkowski_octant_case, gauge_wave_case, shifted_minkowski
 export hole_case, kerr_schild_case, harmonic_kerr_case
 export TeukolskyWave, teukolsky_abc
 export BallGeometry, ball_geometry, ball_error!, ball_norms, ball_state_callback
-export shell_geometry, glue_frozen, dt_spacing, ball_case, ball_problem
+export shell_geometry, dt_spacing, ball_case, ball_problem
 export background_state, state_tuple, case_state_tuple, state_callback, data_background
 export fill_exact!, add_noise!, with_background, BlendedMetric, blend_weight
 
@@ -150,7 +150,8 @@ export hole_chart, hole_on_line, superposed_holes, holes_data_source
 export SuperposedMetric, superposed_kerr_schild, HolesSpec, HoleInteriors
 export layer_coordinate, acting_interior, outside_all, HolesMask, AnyMask
 export HolesDamping, holes_damping, holes_center, HolesDissipation
-export binary_case, head_on_holes, holes_source, check_holes_source, holes_forest
+export binary_case, head_on_holes, orbiting_holes, orbit_frequency, holes_source,
+    check_holes_source, holes_forest
 export seed_tracks, holes_interior, holes_source_at, holes_seed_source_at, holes_case_at
 export with_case, gauge_consistent_state
 

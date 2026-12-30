@@ -225,7 +225,10 @@ const TREEAMR_NAMES = (
     :mesh_fold, :block_fold, :Sum, :Max, :Min, :addto,
     # Regridding
     :Refine, :Coarsen, :Keep, :flag_blocks, :buffered_flags, :complete_marks,
-    :regrid!, :adapt_to_initial_data!, :kept_blocks,
+    :regrid!, :adapt_to_initial_data!,
+    # The blocks regrid! keeps at their level beside a glue (TreeAMR 0.3.12,
+    # added 2026-12-14)
+    :kept_blocks,
     # Running distributed (2026-10-19)
     :communicator, :blockrange,
     # Device-side flagging

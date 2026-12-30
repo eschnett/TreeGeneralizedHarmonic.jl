@@ -147,6 +147,8 @@ The briefs of the finished steps are under
   - [The ball over MPI and on an H200 (2026-12-09)](#the-ball-over-mpi-and-on-an-h200-2026-12-09)
   - [Solved data on the ball, and step S2's rows there (2026-12-10 to 2026-12-13)](#solved-data-on-the-ball-and-step-s2s-rows-there-2026-12-10-to-2026-12-13)
   - [The graded radius (2026-12-13)](#the-graded-radius-2026-12-13)
+  - [The ball's refinement rule from TreeAMR (2026-12-14)](#the-balls-refinement-rule-from-treeamr-2026-12-14)
+  - [The first orbit (2026-12-15 to 2026-12-30)](#the-first-orbit-2026-12-15-to-2026-12-30)
   - [The symmetric domains](#the-symmetric-domains)
 - [Possible extensions](CODE.md#possible-extensions)
   - [Extensions since built](#extensions-since-built)
@@ -3553,6 +3555,59 @@ the atlas, so nothing in `src/` changed; the run scripts took `grading=` and
 `ball_grading=`, and the Teukolsky wave through the knee converged at order four
 on Symmetry (jobs 638008 and 638009; `CODE.md`, "The cube and the shells").
 
+### The ball's refinement rule from TreeAMR (2026-12-14)
+
+Step H5's orbiting pair on the ball reduced by the half turn about `z` and the
+mirror in `z` was refused by `holes_forest`: the package froze every block
+within one of its own widths of the cube's faces (`glue_frozen`), and a reduced
+cube's faces include the mirror plane and the seam, where the orbit's refinement
+must go. TreeAMR's `regrid!` keeps only the blocks on a kinked glued face and
+those the glue stencils read; a turned face and a mirror plane keep nothing. The
+rule was TreeAMR's, so TreeAMR 0.3.12 (its pull request #90) exports it,
+`kept_blocks(forest, U => schedule)`. Step GH-11 found the same on a bitant four
+days later and made `glue_kept` that call ("Building GH-11"); joined here
+(2026-12-30), the package's fixed ring `glue_frozen` went, and the refusal moved
+from `holes_forest` into `evolve!`, where the schedule that decides it exists
+(`check_refined_kept`). The run then stopped at the first fit, hole 1 being
+outside the kept half: `fitted_interior` now reads its layer's spacing about its
+image (`CODE.md`, "The symmetric domains").
+
+### The first orbit (2026-12-15 to 2026-12-30)
+
+Step H5's `1/96` run, twice, since the first pair fell in (`CODE.md`, "The orbit,
+measured", has the second).
+
+**The first data had too little angular momentum.** XCTS solved the pair at the 2PN
+circular orbit's `v = 0.1424` (`p = 10`, Symmetry job 640137, `J_ADM = 0.7931`).
+Timed over `3–4 M` on Fir and Symmetry and then run on Fir (job 11549513), its
+separation held at `10` for `10 M` and fell to `4.0` by `77 M`, where the layer no
+longer fitted the horizon and every restart was refused. Two causes were possible,
+the harmonic coordinates contracting or an eccentric orbit. `J_ADM` against the
+2PN circular orbit's `0.956` decided it, and the 2PN equations of motion with the
+data's `J` merge by `73 M`. The free data's boosted holes carry `γ m_A v`, without
+the momentum's 1PN factor. Solves at `p = 2` gave `J_ADM(v)`, `0.7946` at `0.1424`
+and `0.9649` at `0.172`; `v = 0.1735` was chosen between the targets for a total
+mass of `1` and of the horizons' `1.011` (job 643631, `2 h 09` on an AMD node,
+`106.5 GB`). It was to be `0.971` and came out `0.9717`.
+
+**A refusal that was the check's.** The three-orbit chain's first jobs stopped at
+`check_ball_reach`, which carries each hole along its seed's quadratic, `892` from
+the centre by `663 M`. `test/binary_runs.jl orbit=1` checks the circle since.
+
+**Where it ran.** The start was written on Symmetry (job 643745, `35 min`). Fir ran
+it to `148 M` in one twelve-hour job (11701254), whose next job then waited for days;
+a one-hour test on Trillium took it to `150 M` (1617780); and from 2026-12-25 on it
+ran on Symmetry (652148). Its rows are one series: the restarts of one checkpoint on
+Fir's H100s and Symmetry's H200s, on the first data, agreed in every printed digit.
+Two things about Symmetry's H200 queue came out of the wait: a job asking for four
+GPUs never started in two days, the second at the head of the queue, since the group's cap of
+`13` lets every freed GPU go to a one-GPU job below it, and Slurm's start estimate
+does not see this; and two GPUs were as fast as four. The two-GPU job ran in
+`h200preq`, was pre-empted 38 times between 2026-12-25 and 2026-12-29 and requeued
+itself each time, continuing from its last checkpoint (`checkpoint_every=2`), and
+finished in the regular `h200q`. A set-up on Rorqual was abandoned: precompiling
+`CUDA_Runtime_jll` hung on its GPU nodes, and the site was about to close.
+
 ### The symmetric domains
 
 **The brick's half turn set aside (2026-11-30).** The design of 2026-10-25 put
@@ -4391,6 +4446,19 @@ the quick tier's `--subprocesses` job. On 2026-12-16, with the move to TreeAMR
 0.4, both jobs keep PoCL's kernel cache (`~/.cache/pocl`) between runs, as
 TreeAMR's CI does: a fresh runner otherwise compiles every CPU kernel, which
 cost TreeAMR's test files up to 1.8×.
+
+On 2026-12-28 the bounds-checked Linux cells of the schedule went from two
+shares of the plain files to three, and at one thread from three processes to
+two. From 2026-12-20, the first run with GH-11, the runner had died in the first
+of the two shares in every one of five runs, at one thread and at four ("The
+hosted runner lost communication with the server", or a shutdown signal). It was
+probably out of memory, which the logs do not show: in the last run that passed,
+2026-12-18, the processes of that share had peaked at 6.3, 7.8 and 6.3 GB at one
+thread, and at 6.1 and 9.5 GB at four, on a runner of 16 GB. The macOS cells,
+which had the new layout already, passed on 2026-12-28 with peaks of at most
+4.4 GB a process, in 48 to 54 minutes a job. The schedule moved from 05:40 to
+17:40 UTC the same day, with TreeAMR's ("Development environment and CI" in its
+`HISTORY.md`).
 
 ### Counts and times
 
