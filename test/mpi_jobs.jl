@@ -24,7 +24,7 @@ mpi_ranks(mode) = mode === :quick ? 2 : 3
 # and two in the quick, must fit the core budget, the test process only
 # waiting for them; three cores either way, which is the default budget. `TREEGH_TEST_MPI=1` or `0`
 # decides it by hand — `0` for a runner whose memory cannot hold three
-# processes of about 3 GB (a 7 GB macOS runner, CI's scheduled run).
+# processes of about 3 GB (a machine of 8 GB).
 function mpi_runnable()
     choice = get(ENV, "TREEGH_TEST_MPI", "")
     choice == "1" && return true

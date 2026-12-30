@@ -176,8 +176,8 @@ at one and two ranks; in the gate tier at three, every case but the pair at
 every rank count, and the pair too in the full tier. In the gate it runs once,
 in `jobs/gate.toml`'s `mpi` run; the other two runs pass `TREEGH_TEST_MPI=0`.
 It is skipped where the budget is under three cores, and `TREEGH_TEST_MPI=1`
-or `0` decides it by hand (`0` on GitHub's macOS runner, whose 7 GB cannot
-hold three ranks beside the suite). The workload from an environment that has
+or `0` decides it by hand (`0` where the memory cannot hold three ranks
+beside the suite). The workload from an environment that has
 MPI and the package writes `OUTDIR/n0.txt` … `n3.txt`, the serial run and the
 three rank counts; a second argument `quick` or `gate` runs that tier's cases
 (with `quick`, `n0.txt` … `n2.txt` at two ranks):
@@ -1424,7 +1424,7 @@ what is specific to a GR code. Each is in `CODE.md` with its reason.
 
 - **Run the quick tier locally before opening a pull request, and the gate
   before it is merged**: GitHub runs the quick tier on Linux only, so the
-  local run is the macOS run a pull request gets, and the gate is the
+  local run is the only macOS run there is, and the gate is the
   bounds-checked gate tier (`CODE.md`, "The suite's tiers, and where each
   runs").
 - **Before adding a test row anywhere, price it**: a new `q` or a new
