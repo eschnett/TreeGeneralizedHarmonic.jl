@@ -8621,7 +8621,8 @@ Three sources, in the order the steps use them.
   which the Dirichlet hook writes too.
 
 **2. XCTS** (step B8, for the inspiral; built for the harmonic pair in step
-S1). It solves the XCTS fields on superposed free data compactified to `i⁰`:
+S1): the package HexInitialData, which this file calls XCTS after its method.
+It solves the XCTS fields on superposed free data compactified to `i⁰`:
 on Kerr-Schild free data (SpEC's direct-K variant) its production path, on
 harmonic free data the pair this package evolves. How its solution becomes a
 run's start is [Solved data for the pair](#solved-data-for-the-pair), "From
@@ -8640,8 +8641,8 @@ XCTS to the grid"; in short:
   causally.
 - **The solution is a metric, and the start is a checkpoint.**
   `bench/xcts_metric.jl` evaluates XCTS's solution as a SpacetimeMetrics
-  metric in an environment that has both packages (XCTS has local-path
-  sources), `evolve!(…; initial_data, t_end = 0)` runs the initial-data cycle,
+  metric in an environment that has both packages (HexInitialData has
+  local-path sources), `evolve!(…; initial_data, t_end = 0)` runs the initial-data cycle,
   the finds and the fits on it serially on the CPU and writes chunk 0, and the
   same command without the data continues it anywhere. Newton stops at a
   residual floor of `1–2·10⁻⁸`, not the `10⁻¹⁰` asked of it, which is
@@ -10694,7 +10695,7 @@ and S2. The numbers are in `HISTORY.md`, "Step H4 shelved".
   S1).** The fixed-lapse pair at `R1 = 1/8` on the two-hole mesh with
   `M = 2`, `M_h = 16`, `M_f = 2`, solved at `p = 2, 4, 6, 8` in turn (each
   degree from the last one's solution), with the independent check
-  (`XCTS.constraint_norms`: the ADM constraints from the reconstructed `γ_ij`
+  (`HexInitialData.constraint_norms`: the ADM constraints from the reconstructed `γ_ij`
   and `K_ij`, `L²` in shells about the origin; the superposition's on the
   same mesh in the last column):
 
@@ -10730,7 +10731,7 @@ and S2. The numbers are in `HISTORY.md`, "Step H4 shelved".
   `bench/xcts_metric.jl` wraps the saved solution as a SpacetimeMetrics
   metric whose `dmetric` is XCTS's own: `g_ab` from `ψ`, `β^i`, `Q = αψ` and
   the conformal metric, the spatial derivatives from the spectral basis
-  (`XCTS.solved_spacetime`), `∂_t γ_ij = −2αK_ij + D_iβ_j + D_jβ_i` from the
+  (`HexInitialData.solved_spacetime`), `∂_t γ_ij = −2αK_ij + D_iβ_j + D_jβ_i` from the
   solution's `K_ij`, and `∂_t g_tb` from `C_a = 0` at `H = 0` — so every path
   that evaluates a background (`background_state`, `gauge_consistent_state`,
   the fit's sampler) reads the solved data unchanged. `evolve!`'s
@@ -10740,8 +10741,8 @@ and S2. The numbers are in `HISTORY.md`, "Step H4 shelved".
   target stay the case's. With `t_end = 0` the run writes that start as a
   checkpoint (chunk 0) and integrates nothing; the same command without the
   data continues it as a restart, on a host with no XCTS — the GPU run. The
-  host runs in an environment that has both packages (XCTS has local-path
-  sources, so never in this package's `Project.toml`), serially on the CPU,
+  host runs in an environment that has both packages (HexInitialData has
+  local-path sources, so never in this package's `Project.toml`), serially on the CPU,
   since the metric holds the solution's host arrays. `test/binary_runs.jl`
   and `test/octant_runs.jl` take it as `xcts=<file>`. A restart from chunk 0
   does not regrid first — the uninterrupted run does not regrid at `t = 0` —

@@ -108,7 +108,7 @@
 #                                  run's start — the cycle, the finds and the fits
 #                                  on those data — written to checkpoint=<dir> with
 #                                  t_end = 0, on one CPU process, from an environment
-#                                  that has XCTS (bench/xcts_metric.jl); the same
+#                                  that has HexInitialData (bench/xcts_metric.jl); the same
 #                                  command without xcts= then continues the run; a
 #                                  start that read the data inside XCTS's inner
 #                                  spheres (fit_depth too deep) is refused
@@ -191,7 +191,7 @@ adm_every = parse(Int, opt("adm", "1"))
 outdir = mkpath(abspath(opt("out", "out/binary")))
 ckdir = haskey(OPTIONS, "checkpoint") ? mkpath(abspath(OPTIONS["checkpoint"])) : nothing
 # Data solved by XCTS (step S1): the run's start from them, written as a checkpoint
-# that the same command without `xcts=` continues. The file needs XCTS loaded, which
+# that the same command without `xcts=` continues. The file needs HexInitialData loaded, which
 # this package's environment does not have (`bench/xcts_metric.jl`).
 const XCTS_FILE = get(OPTIONS, "xcts", nothing)
 # The outer faces' mismatch (step S1's acceptance): the run starts from the solved data,

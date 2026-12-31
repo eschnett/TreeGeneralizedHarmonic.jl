@@ -151,6 +151,7 @@ The briefs of the finished steps are under
   - [The ball's refinement rule from TreeAMR (2026-12-14)](#the-balls-refinement-rule-from-treeamr-2026-12-14)
   - [The first orbit (2026-12-15 to 2026-12-30)](#the-first-orbit-2026-12-15-to-2026-12-30)
   - [Toward the orbit at `1/128` (2026-12-30)](#toward-the-orbit-at-1128-2026-12-30)
+  - [XCTS.jl renamed HexInitialData.jl (2026-12-31)](#xctsjl-renamed-hexinitialdatajl-2026-12-31)
   - [The symmetric domains](#the-symmetric-domains)
 - [Possible extensions](CODE.md#possible-extensions)
   - [Extensions since built](#extensions-since-built)
@@ -3668,6 +3669,23 @@ site's Open MPI, since MPICH_jll has no InfiniBand. The `1/96` run continued fro
 **Where the `1/96` run's time went** was timed on four H100s (jobs 1716976 and
 1718057, a scratch copy with timers; `CODE.md`, "The orbit, measured"). The guess
 before it, that the equations were at most a fifth, was wrong.
+
+### XCTS.jl renamed HexInitialData.jl (2026-12-31)
+
+Erik renamed the solver's package from XCTS.jl to HexInitialData.jl
+(`~/src/jl/HexInitialData`, GitHub `eschnett/HexInitialData.jl`; its
+`HISTORY.md`, "Rename to HexInitialData"). `bench/xcts_metric.jl` loads it
+under the new name; this package's own names (`xcts=`, `load_xcts_metric`,
+`XCTSMetric`, `XCTS_FILE`) stay, since they name the method. The entries
+above, `CODE.md` and `PLAN.md` still call the package XCTS. Two things
+follow for the clusters:
+
+- The environments stacked for a start (`xctsenv`, `$XENV`) hold the package
+  as XCTS, so the loader of this commit does not find it there until they are
+  rebuilt from the renamed package.
+- A solution saved by `Serialization` (`.jls`) holds types of a module `XCTS`
+  and is read only by the package as it was before the rename; the `.h5`
+  files read under either name.
 
 ### The symmetric domains
 
