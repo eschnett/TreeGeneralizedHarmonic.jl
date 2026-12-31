@@ -406,6 +406,20 @@ julia --project=. bench/rhs_lab.jl mode=round9 N=32 roots=8
 julia --project=. bench/rhs_lab_cpu.jl
 ```
 
+The ball's right-hand side, block kind by block kind, is `bench/ball_rhs_lab.jl`
+(`CODE.md`, "The ball's right-hand side on an H100"), with a variant of the kernel for
+each cause in `bench/ball_rhs_variants.jl`. On a device it runs from a copy with `CUDA`
+added, on a GPU of its own; the first line is the CPU's check, three minutes, most of it
+compilation:
+
+```bash
+julia --project=. -t 4 bench/ball_rhs_lab.jl N=8 roots=8,4,2 margin=2 n_L=3
+```
+
+```bash
+julia --project=. bench/ball_rhs_lab.jl backend=cuda N=24 extra=bench/ball_rhs_variants.jl
+```
+
 The CPU right-hand-side lab is `bench/rhs_cpu_lab.jl`, the
 measurements of `CODE.md`'s "The right-hand side on a CPU": where `gh_rhs!` goes,
 the kernel at each SIMD width (`simd_width`), checked against the scalar one, the
