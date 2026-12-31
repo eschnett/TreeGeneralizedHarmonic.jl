@@ -116,7 +116,7 @@ TREEGH_TEST_TIER=gate julia --project=test test/runtests.jl
 ```
 
 The clean-checkout check, which is what the `[sources]` pins exist for: a
-tree with no `Manifest.toml` resolves the four pinned packages from
+tree with no `Manifest.toml` resolves the five pinned packages from
 GitHub and TreeAMR, TreeMultiPatch and HDF5 (with its binary library) from
 the General registry, and passes. It is a real check —
 every source is public, so it works anonymously, which is what CI does:
@@ -816,9 +816,9 @@ the cluster mechanics (modules, SLURM, NUMA, precompilation).
 Carried over from TreeAMR, TreeWave and TreeHydro where they apply, plus
 what is specific to a GR code. Each is in `CODE.md` with its reason.
 
-- **Four dependencies are pinned to GitHub `main`, and TreeAMR comes
+- **Five dependencies are pinned to GitHub `main`, and TreeAMR comes
   from the registry**. `SpacetimeMetrics`, `ApparentHorizonFinder`,
-  `KorzynskiSpin` and `IMEXRungeKutta` are
+  `KorzynskiSpin`, `IMEXRungeKutta` and `TreeWaveExtract` are
   what `Project.toml`'s `[sources]` entries resolve, and TreeAMR
   and TreeMultiPatch are General's releases — so `~/src/jl/…` is *not*
   what the tests see; an unpushed change there is invisible here, a pushed
@@ -831,13 +831,11 @@ what is specific to a GR code. Each is in `CODE.md` with its reason.
   `test/prerequisite_tests.jl` is what notices when a moving branch or a
   release drops a name.
   Do not vendor
-  a package and do not add a local-path source. The one exception is TreeWaveExtract,
-  which has no remote yet: its path is absolute, so this package resolves on Erik's
-  machine alone until it has one.
+  a package and do not add a local-path source.
   See `CODE.md`, "File layout".
 - **Most `[sources]` pins are necessary, not chosen.** A
   pin goes only when its package is in General at the bound asked for:
-  `IMEXRungeKutta` is not registered at all, and
+  `IMEXRungeKutta` and `TreeWaveExtract` are not registered at all, and
   `ApparentHorizonFinder` **2.1** is not released (General carries
   `2.0.0`, and `[compat]` here asks for `2.1`).
   See `CODE.md`, "File layout".

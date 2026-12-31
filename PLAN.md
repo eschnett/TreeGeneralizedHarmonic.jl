@@ -927,7 +927,7 @@ step does not.
 ## Step B6 — `Ψ₄` and the extraction
 
 Done on the branch `eschnett-claude/step-B6-wave-extract` (it ran 2026-12-30) and not
-merged: it waits for TreeWaveExtract to have a remote. The step shrank to an adapter, since
+merged. The step shrank to an adapter, since
 `Ψ₄`, the spheres and the characteristic extraction are that package's. What it built and
 measured is `CODE.md`'s "The waveform"; the brief is in `HISTORY.md`, "Step B6 — `Ψ₄` and
 the extraction".

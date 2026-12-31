@@ -6323,7 +6323,8 @@ mass's approach in `1/R` are that package's steps 1 and 2. The step ran on 2026-
 - the acceptance runs on the octant of the ball, which the wave has, an eighth of the
   ball's cost; the whole ball's rows are in `jobs/b6-extraction.toml`;
 - TreeWaveExtract by an absolute path, against this package's rule of no local-path source,
-  until it has a remote.
+  until it had a remote. Erik created that on the same day, and the pin is its GitHub `main`,
+  as the other unregistered dependency's is.
 
 **What it found:**
 

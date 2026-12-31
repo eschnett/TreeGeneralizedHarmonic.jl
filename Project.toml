@@ -28,8 +28,7 @@ ApparentHorizonFinder = {rev = "main", url = "https://github.com/eschnett/Appare
 IMEXRungeKutta = {rev = "main", url = "https://github.com/eschnett/IMEXRungeKutta.jl"}
 KorzynskiSpin = {rev = "main", url = "https://github.com/eschnett/KorzynskiSpin.jl"}
 SpacetimeMetrics = {rev = "main", url = "https://github.com/eschnett/SpacetimeMetrics.jl"}
-# By path until the package has a remote (step B6).
-TreeWaveExtract = {path = "/Users/eschnett/src/jl/TreeWaveExtract"}
+TreeWaveExtract = {rev = "main", url = "https://github.com/eschnett/TreeWaveExtract.jl"}
 
 [compat]
 AbstractSphericalHarmonics = "1.2"

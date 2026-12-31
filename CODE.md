@@ -5589,16 +5589,15 @@ library), `HDF5` (registered, `[compat]` `0.17`; loaded for TreeAMR's checkpoint
 extension and nothing else, see [Checkpoint and
 restart](#checkpoint-and-restart)), `TreeMultiPatch` (the balls' maps and
 their atlas, step B5; registered, `[compat]` `0.1.5`, the first on TreeAMR 0.4),
-`TreeWaveExtract` (the wave extraction, step B6; **by an absolute path in
-`[sources]`, which stands only until the package has a remote**: no other machine,
-CI's included, can resolve this package until then),
+`TreeWaveExtract` (the wave extraction, step B6; unregistered, pinned to GitHub `main` by
+`[sources]`, and listed in `test/Project.toml` as the next two are),
 `ApparentHorizonFinder` and `KorzynskiSpin` (from G4,
 both pinned to GitHub `main` by `[sources]` like `SpacetimeMetrics` and both
 listed in `test/Project.toml` as well, because `prerequisite_tests.jl`
 holds them to the same standard: a moving `main` that dropped a name must
 fail at the top of the suite). The `[sources]` entries would by themselves put the Julia floor at 1.11, and
-two of them are necessary rather than chosen — `IMEXRungeKutta` is not in
-General at all, and `ApparentHorizonFinder` `2.1` is not released there
+three of them are necessary rather than chosen — `IMEXRungeKutta` and
+`TreeWaveExtract` are not in General at all, and `ApparentHorizonFinder` `2.1` is not released there
 (General has `2.0.0`); `KorzynskiSpin` (`1.1.0`) and `SpacetimeMetrics`
 (`1.7.0`) are, so their pins are choices (the status of 2026-12-16, when
 `TreeMultiPatch`'s pin went: General has `0.1.5`, its `main`). Vendoring a package or
@@ -9730,7 +9729,7 @@ steps B5's and B7's.**)**
 **Two extractions, both TreeWaveExtract's.** The spheres, the worldtube data and their
 files, `Ψ₄` at finite radius, the ADM integrals, the radiated energy and momenta, and
 the characteristic evolution to scri⁺ are the package
-[TreeWaveExtract](../TreeWaveExtract), and its `CODE.md` has their formulas and
+[TreeWaveExtract](https://github.com/eschnett/TreeWaveExtract.jl), and its `CODE.md` has their formulas and
 conventions. Nothing of them is here. This package depends on it as on
 ApparentHorizonFinder, through a **provider** of the metric at a batch of points.
 

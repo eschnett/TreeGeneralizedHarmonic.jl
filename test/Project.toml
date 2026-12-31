@@ -26,8 +26,7 @@ ApparentHorizonFinder = {rev = "main", url = "https://github.com/eschnett/Appare
 KorzynskiSpin = {rev = "main", url = "https://github.com/eschnett/KorzynskiSpin.jl"}
 SpacetimeMetrics = {rev = "main", url = "https://github.com/eschnett/SpacetimeMetrics.jl"}
 TreeGeneralizedHarmonic = {path = ".."}
-# By path until the package has a remote (step B6).
-TreeWaveExtract = {path = "/Users/eschnett/src/jl/TreeWaveExtract"}
+TreeWaveExtract = {rev = "main", url = "https://github.com/eschnett/TreeWaveExtract.jl"}
 
 # TreeAMR 0.4.2, as the root `Project.toml`: the tests include its shared test
 # code, `test/shared/TreeTests.jl`, which every release from 0.3.4 on ships,

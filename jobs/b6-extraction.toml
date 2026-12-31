@@ -23,9 +23,8 @@
 #   ball-12    598e3    2112     8.4e3             20 min
 #   ball-16    1.34e6   2640    10.6e3             60 min
 #
-# This package takes TreeWaveExtract by path until that has a remote; `simlaunch snapshot`
-# copies path packages with it. Every run checkpoints each chunk, with the extraction's
-# files beside the checkpoint, and continues from there after a requeue.
+# Every run checkpoints each chunk, with the extraction's files beside the checkpoint, and
+# continues from there after a requeue.
 name = "b6-extraction"
 julia = "1.13"
 site = "symmetry"
