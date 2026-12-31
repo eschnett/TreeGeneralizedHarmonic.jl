@@ -7115,7 +7115,7 @@ it and times each kind of block by itself, the least of twenty launches;
 `bench/ball_rhs_variants.jl` has a variant of the kernel for each cause below. Nanoseconds
 per owned point (a launch computes the closed box, `25³` for `24³`, 13 % more points):
 
-| | before | now | with TreeMultiPatch's closure-free map |
+| | before | now, TreeMultiPatch 0.1.5 | now, TreeMultiPatch 0.1.6 |
 |---|---|---|---|
 | the ball, cube blocks | 5.57 | **2.09** | 2.10 |
 | the ball, shell blocks | 3.91 | **3.49** | 2.70 |
@@ -7123,9 +7123,9 @@ per owned point (a launch computes the closed box, `25³` for `24³`, 13 % more 
 | the brick, `:fitted`, the cube's blocks | 4.95 | 2.13 | 2.13 |
 | the brick, no interior, the same blocks | 1.86 | 1.86 | 1.85 |
 
-The last column is job 1720486, with TreeMultiPatch's commit `3d91260` (0.1.6
-**(proposed)**, not released): the package's kernel is the same, and the rows with the
-released 0.1.5 were launched before and after it.
+The last column is job 1720486, with TreeMultiPatch's commit `3d91260`, which is its
+release 0.1.6, whose maps have no closures: the package's kernel is the same, and the
+rows with 0.1.5 were launched before and after it.
 
 Launched again at the end of the job, the "before" rows came out within 0.5 %.
 
@@ -7147,8 +7147,8 @@ atlas.
   5 % of a shell point by itself.
 - **TreeMultiPatch 0.1.5's map forms closures and indexes a tuple at run time**
   (`shell_hessian`, `shell_profile`), and 12 calls are left in the kernel. The same terms
-  without either, TreeMultiPatch's `3d91260`, take a shell point to 2.70 ns; it needs its
-  release and a bound here, no change of the source.
+  without either, TreeMultiPatch 0.1.6's, take a shell point to 2.70 ns, with no change of
+  the source here.
 
 **What did not matter, measured:**
 - **One kernel for both kinds of block.** A launch per kind costs 35.6 ms against 35.1 ms
