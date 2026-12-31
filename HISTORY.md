@@ -3900,6 +3900,14 @@ threads, devices"):
   starts warm), and the table, which kept this package's kernels apart from
   the site's cache, went.
 
+On 2026-12-30 `[compat]` for **TreeMultiPatch** rose from `0.1.5` to `0.1.6`,
+registered that day, whose maps have no closures and no run-time tuple index. Its
+values are 0.1.5's bit for bit on the CPU and its API is the same, so nothing in
+the source changed; the bound is there so that no run on a GPU takes the slower
+maps. On an H100 the ball's kernel takes 2.34 ns per owned point with them against
+2.65, and a shell point 2.70 against 3.49 (Trillium job 1720486, on the kernel as
+changed the same day).
+
 ### TreeAMR
 
 - **2026-10-19.** Threads, GPUs and MPI through the mesh: TreeAMR's M7 is

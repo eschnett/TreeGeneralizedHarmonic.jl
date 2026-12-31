@@ -5584,7 +5584,8 @@ and `tr` on `StaticArrays`, which the pointwise algebra uses; a standard
 library), `HDF5` (registered, `[compat]` `0.17`; loaded for TreeAMR's checkpoint
 extension and nothing else, see [Checkpoint and
 restart](#checkpoint-and-restart)), `TreeMultiPatch` (the balls' maps and
-their atlas, step B5; registered, `[compat]` `0.1.5`, the first on TreeAMR 0.4),
+their atlas, step B5; registered, `[compat]` `0.1.6`, the first whose maps a GPU
+compiles without calls into Julia code),
 `ApparentHorizonFinder` and `KorzynskiSpin` (from G4,
 both pinned to GitHub `main` by `[sources]` like `SpacetimeMetrics` and both
 listed in `test/Project.toml` as well, because `prerequisite_tests.jl`
@@ -5593,8 +5594,7 @@ fail at the top of the suite). The `[sources]` entries would by themselves put t
 two of them are necessary rather than chosen — `IMEXRungeKutta` is not in
 General at all, and `ApparentHorizonFinder` `2.1` is not released there
 (General has `2.0.0`); `KorzynskiSpin` (`1.1.0`) and `SpacetimeMetrics`
-(`1.7.0`) are, so their pins are choices (the status of 2026-12-16, when
-`TreeMultiPatch`'s pin went: General has `0.1.5`, its `main`). Vendoring a package or
+(`1.7.0`) are, so their pins are choices. Vendoring a package or
 adding a local-path source would hide that instead of stating it.
 
 **The Julia floor is 1.13** (`julia = "1.13"`), and CI runs 1.13 only,
