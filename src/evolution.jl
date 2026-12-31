@@ -364,7 +364,8 @@ loop** over [`gh_rhs_pi`](@ref): nothing of `F` stays live longer than it takes 
 store it.
 
 This is the kernel where nothing modifies `F`: without a hole, and outside every
-hole's layer. The layers' points `F` with the layer's terms and take it as two vectors
+hole's layer. The layers' points combine `F` with the layer's terms and take it as two
+vectors
 ([`gh_rhs_at_point`](@ref)), from the same two functions. Measured on an H200, with
 the source before the components and the loop at run time, it is 1.2 ns a point
 against 8.5 for step 3's kernel (`CODE.md`, "The right-hand side on an H200").
