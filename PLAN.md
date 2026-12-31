@@ -1394,7 +1394,8 @@ H4's code — the harmonic chart for a hole, the pair with no source, `Π` from
 
 ### Sharp edges for steps S1–S2
 
-- **XCTS is a package with local-path `[sources]`** (`~/src/jl/XCTS`, on
+- **XCTS is the package HexInitialData, with local-path `[sources]`**
+  (`~/src/jl/HexInitialData`, XCTS.jl until 2026-12-31; on
   HexCGSEM, HexMeshes and the local SpacetimeMetrics). The host tool runs in
   an environment of its own that has both packages, never from this
   package's `Project.toml`. A change to XCTS is made in its repository, on a

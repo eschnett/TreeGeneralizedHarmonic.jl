@@ -295,7 +295,7 @@ seed = parse(Int, opt("seed", "20261002"))
 outdir = mkpath(abspath(opt("out", "out/octant")))
 ckdir = haskey(OPTIONS, "checkpoint") ? mkpath(abspath(OPTIONS["checkpoint"])) : nothing
 # Data solved by XCTS (step S1): the run's start from them, written as a checkpoint
-# that the same command without `xcts=` continues. The file needs XCTS loaded, which
+# that the same command without `xcts=` continues. The file needs HexInitialData loaded, which
 # this package's environment does not have (`bench/xcts_metric.jl`).
 const XCTS_FILE = get(OPTIONS, "xcts", nothing)
 XCTS_FILE === nothing || include(joinpath(@__DIR__, "..", "bench", "xcts_metric.jl"))

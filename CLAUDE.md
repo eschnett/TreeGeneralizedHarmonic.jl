@@ -747,7 +747,8 @@ count it.
 instead of the box: the balls of `radii` in the cube, which must keep its two
 outer rings of root blocks unrefined (`evolve!` refuses otherwise), and
 the sphere frozen at the case's `t = 0` data. `xcts=` starts it as on the box,
-from an environment with XCTS stacked on the package's. The smoke run below is
+from an environment with HexInitialData (the XCTS solver) stacked on the
+package's. The smoke run below is
 the harmonic pair's on a ball (two minutes at four threads, most of it set-up);
 step S2's rows on the ball `(32, 64, 96)` of roots `(8, 4, 2)`, whose cube is
 S2's brick block for block, are `bench/symmetry_ball_s2.sh` (the start on an
@@ -760,7 +761,7 @@ and `bench/symmetry_s2_bands.sh` writes a start's `t = 0` row in fine `bands=`:
 
 ```bash
 julia --project=. --threads=4 test/binary_runs.jl chart=harmonic interior=fitted d=8 ball=24,44,48 ball_roots=6,2,1 N=8 radii=4,3,2,6/5 q=2 masses=1,1 margin=4 t_end=1/10 chunk=1/20 finder_N=12 spin=0 adm=0 seed=rest out=out/bpair
-JULIA_LOAD_PATH="@:<env with XCTS>:@stdlib" julia --project=. --threads=4 test/binary_runs.jl … ball=… xcts=<file> t_end=0 checkpoint=<dir>
+JULIA_LOAD_PATH="@:<env with HexInitialData>:@stdlib" julia --project=. --threads=4 test/binary_runs.jl … ball=… xcts=<file> t_end=0 checkpoint=<dir>
 ```
 
 Step H5's orbit is the same script with `orbit=1` on the graded ball reduced by the
