@@ -445,6 +445,17 @@ rsynced directory, `. "$R/bench/simwatch.sh"` with `R` that directory — not
 the running studies' scripts name and source again at their exit, which stay
 as they are.
 
+Step B6's runs are `test/extraction_runs.jl`, one run per call (options in its header):
+the Teukolsky wave on the ball's octant with worldtubes at two radii, then
+TreeWaveExtract's waveform at scri⁺ from each, against the analytic strain. `N = 8` is four
+minutes at four threads, `N = 16` seventeen; the second line prints several runs' table with the orders. The
+whole ball's rows and the finer one are `jobs/b6-extraction.toml`:
+
+```bash
+julia --project=test --threads=4 test/extraction_runs.jl N=8 out=out/b6/n8
+julia --project=test test/extraction_runs.jl study=out/b6/n8,out/b6/n12,out/b6/n16
+```
+
 Step B5's runs on the cube and the shells are `test/ball_runs.jl`, one run
 per call (options in its header: `case=teukolsky|noise`, the ball's `Lc`, `Rm`,
 `R1`, `roots` and `grading=Rg,β`, `N`, `frozen`, `t_end`, `chunk`, `out=`), with
@@ -820,7 +831,9 @@ what is specific to a GR code. Each is in `CODE.md` with its reason.
   `test/prerequisite_tests.jl` is what notices when a moving branch or a
   release drops a name.
   Do not vendor
-  a package and do not add a local-path source.
+  a package and do not add a local-path source. The one exception is TreeWaveExtract,
+  which has no remote yet: its path is absolute, so this package resolves on Erik's
+  machine alone until it has one.
   See `CODE.md`, "File layout".
 - **Most `[sources]` pins are necessary, not chosen.** A
   pin goes only when its package is in General at the bound asked for:
@@ -1106,8 +1119,13 @@ what is specific to a GR code. Each is in `CODE.md` with its reason.
   differently from `is_evolved` and measured no cheaper. If a find fails,
   read `r_1 + (q+2)h/2` against the horizon's smallest coordinate radius
   before suspecting the finder.
+- **An extraction sizes the step** (`evolve!(; extract)`): a chunk is a whole number of
+  samples and its steps a multiple of them, so its cadence is in a checkpoint's recipe.
+  The provider's derivative index is last, `∂g[a, b, i]`, TreeWaveExtract's order and not
+  this package's. See `CODE.md`, "The waveform".
 - **Ghosts must be filled before anything is interpolated**, with that
-  call's hook. `find_gh_horizon` scatters and fills; `gh_adm_provider` and
+  call's hook. `find_gh_horizon` scatters and fills; `gh_adm_provider`,
+  `gh_metric_provider` and
   `gh_interpolate` do not (`CODE.md`, "Analysis quantities").
 - **The Korzyński spin is what a find costs**, not the interpolation (`CODE.md`, "Measured results", "What a find costs"). Lower the
   cadence or pass `spin = false` before lowering `N_ah`.

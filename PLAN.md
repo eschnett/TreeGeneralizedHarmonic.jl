@@ -926,38 +926,11 @@ step does not.
 
 ## Step B6 — `Ψ₄` and the extraction
 
-`CODE.md`: "The waveform". **No hole.** Uses B5's wave.
-
-**Changes:**
-
-- **`src/weyl.jl`:** the pointwise `γ`, `K`, `∂K`, the spatial Ricci
-  tensor, `E` and `B`, the radial tetrad and `Ψ₄`, from interpolated
-  values.
-- **`src/extraction.jl`:**
-  - the spheres on `AbstractSphericalHarmonics` grids;
-  - the interpolation with second derivatives through `interpolate_state`
-    (a new request kind if it does not carry them);
-  - the spin `−2` transform;
-  - the ADM surface integrals;
-  - the radiated energy, momentum and angular momentum;
-  - the CSV;
-  - the cadence at piece boundaries.
-- **`evolve!(; extract)`.**
-- **`test/weyl_tests.jl` and `test/extraction_tests.jl`.**
-
-**Accept:**
-
-- **`Ψ₄` pointwise** against `SpacetimeMetrics`' `RiemannTensor`,
-  contracted with the same tetrad, on boosted Kerr and on the Teukolsky
-  metric, to roundoff of the scale.
-- **The convention:** the sign and the normalisation, from the Teukolsky
-  wave's analytic strain, written into `CODE.md`.
-- **The Teukolsky wave's `(2, 0)` mode** converges at order `q` in
-  amplitude and phase on a small box. The other modes sit at truncation.
-- **The ADM mass** of a static and a boosted Kerr-Schild hole at radius
-  `R`, with its `1/R` approach recorded.
-- **The extraction's cost** against a right-hand side.
-- **MPI:** the same modes at one and three ranks (the MPI workload).
+Done on the branch `eschnett-claude/step-B6-wave-extract` (it ran 2026-12-30) and not
+merged: it waits for TreeWaveExtract to have a remote. The step shrank to an adapter, since
+`Ψ₄`, the spheres and the characteristic extraction are that package's. What it built and
+measured is `CODE.md`'s "The waveform"; the brief is in `HISTORY.md`, "Step B6 — `Ψ₄` and
+the extraction".
 
 ## Step B7 — Merger: the common horizon and the handover (G7)
 

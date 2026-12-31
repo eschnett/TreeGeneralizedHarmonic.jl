@@ -110,7 +110,7 @@ end
 
     # Guards the parities of a reduced ball in the provider: a point below a mirror is
     # interpolated from its image, and `g_tz`, `∂_z` and `∂_t g_xz` each take a sign.
-    @testset "a reduced ball's provider is the full ball's" begin
+    @tier :gate @testset "a reduced ball's provider is the full ball's" begin
         full = gh_metric_provider(filled_ball(wave, small_ball(), 8, 3 // 10), 0.3; order=2)
         octant = gh_metric_provider(filled_ball(wave, small_ball(; symmetry=:octant), 8,
                                                 3 // 10), 0.3; order=2)

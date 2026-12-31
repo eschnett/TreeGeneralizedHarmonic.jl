@@ -68,7 +68,7 @@ const TEST_FILES = [testfile("precision_tests", seconds(1, 1)),
                     testfile("harmonic_holes_tests", seconds(16, 477)),
                     testfile("common_horizon_tests", seconds(27, 222)),
                     # Step B6; the gate's seconds an estimate, for the next gate to measure.
-                    testfile("extraction_tests", seconds(90, 250)),
+                    testfile("extraction_tests", seconds(145, 250)),
                     testfile("simwatch_tests", seconds(3, 5)),
                     testfile("type_tests", seconds(37, 393), :gate),
                     testfile("threading_tests", seconds(25, 38); spawns=true),

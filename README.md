@@ -124,9 +124,9 @@ takes its target and its center from the horizon track, and a case of several
 holes: superposed Kerr-Schild data, one interior per hole, the holes tracked
 and found together. A head-on pair from rest at `d = 8 M` runs to `6 M` on one
 H200 with every find successful, its gauge source on the holes' Newtonian
-seeds. Steps B4–B9 — the symmetric domains, the far
-boundary and the wave zone, `Ψ₄`, merger, constraint-satisfying data and the
-inspiral — are not started. `CODE.md`, "Binary black holes", has the design
+seeds. The gravitational waves are extracted while a run goes on, through
+TreeWaveExtract: worldtube files for the characteristic extraction at scri⁺, and `Ψ₄` at
+finite radius (`CODE.md`, "The waveform"). `CODE.md`, "Binary black holes", has the design
 and the measurements; `PLAN.md` the steps.
 
 ## Documentation

@@ -1,0 +1,59 @@
+# Step B6's rows on the cube and the shells (`test/extraction_runs.jl`, one run each), all
+# on one CPU node at once: the Teukolsky wave evolved with worldtubes at R = 10 and 14, the
+# waveform at scri⁺ from each by TreeWaveExtract, and both against the analytic strain.
+# `CODE.md`, "The waveform"; TreeWaveExtract's PLAN.md, step 8, "Accept".
+#
+# The acceptance itself, N = 8, 12 and 16 on the ball's octant, ran on a laptop on
+# 2026-12-30 (`CODE.md`). These rows go on from it and have not run:
+#
+# - `octant-24`: a fourth resolution of the same configuration;
+# - `ball-8`, `ball-12`, `ball-16`: the whole ball, whose shells meet at every glue and
+#   whose waveform has no symmetry imposed on it: its other modes are the glues' own.
+#
+# The outer sphere at R1 = 24 sends the wave's front (4.5 widths ahead of its centre) back
+# to R = 14 at t = 2·24 − 9 − 14 = 25, after the end at t = 22 (the script's header).
+#
+# Predicted from the laptop's 0.5 µs a point and right-hand side at four threads, all
+# told, a Symmetry core at half the laptop's speed, and sixteen threads a row at the
+# speed of two such laptop runs, without the four minutes or so of compiling:
+#
+#   row        points   steps   right-hand sides   predicted
+#   octant-24  531e3    4224    16.9e3             40 min
+#   ball-8     198e3    1408     5.6e3             5 min
+#   ball-12    598e3    2112     8.4e3             20 min
+#   ball-16    1.34e6   2640    10.6e3             60 min
+#
+# This package takes TreeWaveExtract by path until that has a remote; `simlaunch snapshot`
+# copies path packages with it. Every run checkpoints each chunk, with the extraction's
+# files beside the checkpoint, and continues from there after a requeue.
+name = "b6-extraction"
+julia = "1.13"
+site = "symmetry"
+queue = "amdq"
+time = "8:00:00"
+resources = { nodes = 1 }
+mode = "parallel"
+env = "test"
+checkpoints = true
+
+[restart]
+to = "checkpoint"
+from = "restart_from"
+walltime = "walltime"
+continue_code = 3
+
+[[run]]
+label = "octant-24"
+cmd = "test/extraction_runs.jl N=24 group=b6 out=out"
+
+[[run]]
+label = "ball-8"
+cmd = "test/extraction_runs.jl N=8 symmetry=none group=b6 out=out"
+
+[[run]]
+label = "ball-12"
+cmd = "test/extraction_runs.jl N=12 symmetry=none group=b6 out=out"
+
+[[run]]
+label = "ball-16"
+cmd = "test/extraction_runs.jl N=16 symmetry=none group=b6 out=out"

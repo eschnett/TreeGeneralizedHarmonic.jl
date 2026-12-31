@@ -220,6 +220,7 @@ The briefs of the finished steps are under
   - [Step B2 — The tracked analytic target](#step-b2--the-tracked-analytic-target)
   - [Step B3 — Several holes in one case](#step-b3--several-holes-in-one-case)
   - [Step B4 — The ball reduced by a symmetry](#step-b4--the-ball-reduced-by-a-symmetry)
+  - [Step B6 — `Ψ₄` and the extraction](#step-b6--ψ₄-and-the-extraction)
   - [Step H1 — A harmonic hole at rest](#step-h1--a-harmonic-hole-at-rest)
   - [Step H2 — A moving harmonic hole](#step-h2--a-moving-harmonic-hole)
   - [Step H3 — Spin in the harmonic chart](#step-h3--spin-in-the-harmonic-chart)
@@ -6288,6 +6289,88 @@ and `evolve!`, regridding and the monitors on the ball):
   across the seam agrees with the full ball's to the finder's tolerance;
   every refusal fires with its reason; a hole crosses the seam, tracked
   through the crossing with no refusal and no failed find.
+
+### Step B6 — `Ψ₄` and the extraction
+
+**Decided by Erik, 2026-12-30:** the sphere machinery, `Ψ₄` and the characteristic
+extraction are a package of their own, TreeWaveExtract, and this package depends on it
+through a provider. So the step shrank to an adapter: `src/weyl.jl` and `test/weyl_tests.jl`
+of the brief below were not written here, and `Ψ₄`'s pointwise check, its sign and the ADM
+mass's approach in `1/R` are that package's steps 1 and 2. The step ran on 2026-12-30.
+
+**What `CODE.md` had proposed and no longer says:**
+
+- the tetrad was "Gram–Schmidt from `r̂`, as the Einstein Toolkit's WeylScal4 builds it".
+  WeylScal4 orthonormalises `e_φ` first and makes `e_r` orthogonal to it (found in
+  TreeWaveExtract's step 2). At Erik's request there is a second tetrad, from the sphere's
+  unit normal;
+- the cadence was `M/4`; it is `M/8`, half the characteristic step, so that every
+  Runge–Kutta stage of the characteristic evolution has a sample;
+- the output was one CSV a radius, `(t, ℓ, m, Re, Im)`; it is a worldtube file in HDF5 and a
+  CSV with a column a mode.
+
+**Step B6 proposed,** where its brief was silent:
+
+- the steps of a chunk are a multiple of its samples, and a chunk or a `t_end` that is not a
+  whole number of samples is refused. Interpolating the samples in time instead would have
+  left the step alone, at the price of a history of states;
+- the default cadence is refused without a hole, since there is no `M`;
+- an extraction radius between two radial nodes of the outer shells is refused, not moved;
+- `Ψ₄`, the radiated and the ADM integrals are CSV files, printed exactly, since `src/` calls
+  HDF5 for nothing; the ADM file has both of TreeWaveExtract's forms;
+- the recipe leaves out the directory; the extraction's cadence is in it, so that a restart
+  cannot add an extraction to a run that had none, or drop it;
+- the acceptance runs on the octant of the ball, which the wave has, an eighth of the
+  ball's cost; the whole ball's rows are in `jobs/b6-extraction.toml`;
+- TreeWaveExtract by an absolute path, against this package's rule of no local-path source,
+  until it has a remote.
+
+**What it found:**
+
+- TreeAMR's `interpolate` already has second derivatives through the atlas, with the maps'
+  Hessians, and `interpolate_state` announces any derivatives to the serving ranks. So the
+  second kind of provider needed nothing upstream and no new request.
+- At a cadence of `1/8` CCE's `Ψ₄` of the evolved wave converged at order `3.8`, then `2.8`. The
+  same extraction from the exact metric's worldtubes showed `6·10⁻⁴` of its own there, the
+  characteristic step's, and runs at `1/16` gave order `4.2`.
+- The largest error of the provider over a few points jitters by half an order between
+  neighbouring resolutions (`5.8, 5.1, 5.9, 6.0` on a brick), since it depends on where in its
+  cell a point lies; the test takes the order from the coarsest to the finest mesh.
+
+The brief as `PLAN.md` held it until the step was done:
+
+> `CODE.md`: "The waveform". **No hole.** Uses B5's wave.
+>
+> **Changes:**
+>
+> - **`src/weyl.jl`:** the pointwise `γ`, `K`, `∂K`, the spatial Ricci
+>   tensor, `E` and `B`, the radial tetrad and `Ψ₄`, from interpolated
+>   values.
+> - **`src/extraction.jl`:**
+>   - the spheres on `AbstractSphericalHarmonics` grids;
+>   - the interpolation with second derivatives through `interpolate_state`
+>     (a new request kind if it does not carry them);
+>   - the spin `−2` transform;
+>   - the ADM surface integrals;
+>   - the radiated energy, momentum and angular momentum;
+>   - the CSV;
+>   - the cadence at piece boundaries.
+> - **`evolve!(; extract)`.**
+> - **`test/weyl_tests.jl` and `test/extraction_tests.jl`.**
+>
+> **Accept:**
+>
+> - **`Ψ₄` pointwise** against `SpacetimeMetrics`' `RiemannTensor`,
+>   contracted with the same tetrad, on boosted Kerr and on the Teukolsky
+>   metric, to roundoff of the scale.
+> - **The convention:** the sign and the normalisation, from the Teukolsky
+>   wave's analytic strain, written into `CODE.md`.
+> - **The Teukolsky wave's `(2, 0)` mode** converges at order `q` in
+>   amplitude and phase on a small box. The other modes sit at truncation.
+> - **The ADM mass** of a static and a boosted Kerr-Schild hole at radius
+>   `R`, with its `1/R` approach recorded.
+> - **The extraction's cost** against a right-hand side.
+> - **MPI:** the same modes at one and three ranks (the MPI workload).
 
 ### Step H1 — A harmonic hole at rest
 
