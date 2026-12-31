@@ -213,6 +213,9 @@ export GHADMProvider, gh_adm_provider, find_gh_horizon, horizon_radii
 # The common horizon of several holes (step B7)
 export CommonHorizon
 
+# Gravitational-wave extraction, through GravitationalWaveExtraction (step B6)
+export GHMetricProvider, gh_metric_provider, Extraction, shell_radii
+
 # The driver
 export evolve!, check_cfl, forest_levels, horizon_shell, default_relaxation_rate
 export fill_fitted_initial!, adapt_fitted_initial_data!
@@ -271,6 +274,9 @@ include("tracking.jl")
 # `driver.jl`, which will build one per chunk in step 8e-ii (added in step
 # 8e): the fitted target, its samplers and its evaluator.
 include("fit.jl")
+# After `horizon.jl`, whose interpolation the provider uses, and before
+# `checkpoint.jl` and `driver.jl`, which carry the extraction (step B6).
+include("extraction.jl")
 # After `fit.jl` and `tracking.jl`, whose structs the run state holds, and
 # before `driver.jl`, which writes and reads it (added 2026-10-01).
 include("checkpoint.jl")

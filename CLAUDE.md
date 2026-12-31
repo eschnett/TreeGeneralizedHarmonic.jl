@@ -116,7 +116,7 @@ TREEGH_TEST_TIER=gate julia --project=test test/runtests.jl
 ```
 
 The clean-checkout check, which is what the `[sources]` pins exist for: a
-tree with no `Manifest.toml` resolves the four pinned packages from
+tree with no `Manifest.toml` resolves the five pinned packages from
 GitHub and TreeAMR, TreeMultiPatch and HDF5 (with its binary library) from
 the General registry, and passes. It is a real check —
 every source is public, so it works anonymously, which is what CI does:
@@ -458,6 +458,17 @@ rsynced directory, `. "$R/bench/simwatch.sh"` with `R` that directory — not
 `spin-a06/out/simwatch.sh` or `ks-study2/out/simwatch.sh`, the older copies
 the running studies' scripts name and source again at their exit, which stay
 as they are.
+
+Step B6's runs are `test/extraction_runs.jl`, one run per call (options in its header):
+the Teukolsky wave on the ball's octant with worldtubes at two radii, then
+GravitationalWaveExtraction's waveform at scri⁺ from each, against the analytic strain. `N = 8` is four
+minutes at four threads, `N = 16` seventeen; the second line prints several runs' table with the orders. The
+whole ball's rows and the finer one are `jobs/b6-extraction.toml`:
+
+```bash
+julia --project=test --threads=4 test/extraction_runs.jl N=8 out=out/b6/n8
+julia --project=test test/extraction_runs.jl study=out/b6/n8,out/b6/n12,out/b6/n16
+```
 
 Step B5's runs on the cube and the shells are `test/ball_runs.jl`, one run
 per call (options in its header: `case=teukolsky|noise`, the ball's `Lc`, `Rm`,
@@ -819,9 +830,9 @@ the cluster mechanics (modules, SLURM, NUMA, precompilation).
 Carried over from TreeAMR, TreeWave and TreeHydro where they apply, plus
 what is specific to a GR code. Each is in `CODE.md` with its reason.
 
-- **Four dependencies are pinned to GitHub `main`, and TreeAMR comes
+- **Five dependencies are pinned to GitHub `main`, and TreeAMR comes
   from the registry**. `SpacetimeMetrics`, `ApparentHorizonFinder`,
-  `KorzynskiSpin` and `IMEXRungeKutta` are
+  `KorzynskiSpin`, `IMEXRungeKutta` and `GravitationalWaveExtraction` are
   what `Project.toml`'s `[sources]` entries resolve, and TreeAMR
   and TreeMultiPatch are General's releases — so `~/src/jl/…` is *not*
   what the tests see; an unpushed change there is invisible here, a pushed
@@ -838,7 +849,7 @@ what is specific to a GR code. Each is in `CODE.md` with its reason.
   See `CODE.md`, "File layout".
 - **Most `[sources]` pins are necessary, not chosen.** A
   pin goes only when its package is in General at the bound asked for:
-  `IMEXRungeKutta` is not registered at all, and
+  `IMEXRungeKutta` and `GravitationalWaveExtraction` are not registered at all, and
   `ApparentHorizonFinder` **2.1** is not released (General carries
   `2.0.0`, and `[compat]` here asks for `2.1`).
   See `CODE.md`, "File layout".
@@ -1120,8 +1131,13 @@ what is specific to a GR code. Each is in `CODE.md` with its reason.
   differently from `is_evolved` and measured no cheaper. If a find fails,
   read `r_1 + (q+2)h/2` against the horizon's smallest coordinate radius
   before suspecting the finder.
+- **An extraction sizes the step** (`evolve!(; extract)`): a chunk is a whole number of
+  samples and its steps a multiple of them, so its cadence is in a checkpoint's recipe.
+  The provider's derivative index is last, `∂g[a, b, i]`, GravitationalWaveExtraction's order and not
+  this package's. See `CODE.md`, "The waveform".
 - **Ghosts must be filled before anything is interpolated**, with that
-  call's hook. `find_gh_horizon` scatters and fills; `gh_adm_provider` and
+  call's hook. `find_gh_horizon` scatters and fills; `gh_adm_provider`,
+  `gh_metric_provider` and
   `gh_interpolate` do not (`CODE.md`, "Analysis quantities").
 - **The Korzyński spin is what a find costs**, not the interpolation (`CODE.md`, "Measured results", "What a find costs"). Lower the
   cadence or pass `spin = false` before lowering `N_ah`.

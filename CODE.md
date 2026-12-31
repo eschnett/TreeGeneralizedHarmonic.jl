@@ -4979,7 +4979,8 @@ blocks, the adaptive hole through the initial-data cycle, the tracked
 restarted at another rank count from the three-rank checkpoint, a wall-clock
 stop, rotation with part files, and a restart file that exists on one rank
 only; and on the ball (added 2026-12-09) the Teukolsky wave on the half turn's
-reduced ball, whose glues, turned glues and mirror cross ranks, and, in the
+reduced ball, whose glues, turned glues and mirror cross ranks, the same wave
+with an extraction, stopped and continued (step B6), and, in the
 full tier, the head-on pair on the ball's octant, found through the atlas.
 `test/mpi_tests.jl` compares the lines. Measured on
 the development machine, MPICH from `MPI.jl`: every line agrees — 81 a group,
@@ -5303,6 +5304,8 @@ next chunk and cannot be recomputed from `(forest, u, t)`; that is a good deal m
   (a non-harmonic background's tracked core is re-sampled only when it has
   moved half a cell);
 - the **speed growth** `λ_end/λ` that sizes a moving hole's next step, in `T`, and the chunk's relaxation rate;
+- an **extraction's** last sample and running integrals, where there is one
+  ([The waveform](#the-waveform));
 - the **range projection's accounting**, the counters, the fits' costs and
   **the record** so far, so that a restarted run's *answer* is the
   uninterrupted one's and not only its state.
@@ -5556,6 +5559,7 @@ says that TreeAMR's `[compat]` selects **0.1.1**.
 | `src/refinement.jl` | the Löhner indicator with its global floor, the mask, the level floor and ceiling, the four marks, the buffer; TreeWave's `refinement.jl` ported |
 | `src/constraints.jl` | the gauge-constraint kernel (state and first derivatives) and the ADM one (every second derivative of `g_ab`, the `∂_t` blocks from the evolution equations, the four-dimensional Ricci tensor assembled rather than reduced), the masks they take — `AllPoints` and the `is_evolved` predicate the interior adds a method to — `masked_norms` and `constraint_norms`, and `adm_constraints_at_node`, the pointwise curvature assembly the tests check against `ddmetric` |
 | `src/horizon.jl` | the interpolating ADM provider for `ApparentHorizonFinder`; location, shape, area, `M_irr`, `J`, `M_ch`. In the order the numbers are produced: `gh_interpolate`/`gh_interpolate_grad` over TreeAMR's `interpolate` ([Upstream prerequisites](#upstream-prerequisites), item 1), with the footprint guard that refuses a query reaching inside `r_1` as the `Region` `UnevolvedRegion`, `GHADMProvider` (batched, `Float64` out whatever the run computes in, with a one-entry cache keyed on the identity of the query array because `KorzynskiSpin.surface_geometry` asks for `γ` and `K` in two calls with the same points), `find_gh_horizon`, and `Horizon` — the cadence and resolution the case carries |
+| `src/extraction.jl` | the adapter to GravitationalWaveExtraction (step B6; after `horizon.jl`, before `checkpoint.jl` and `driver.jl`): `GHMetricProvider` and `gh_metric_provider`, `Extraction`, which `evolve!` takes as `extract`, `shell_radii`, and the run's side, `ExtractionRun` with its files and its part of a checkpoint ([The waveform](#the-waveform)) |
 | `src/tracking.jl` | the tracked horizon, host-side (after `horizon.jl` and before `driver.jl`): the conversions from the finder's `hlm` (`real_shape`) and of the analytic horizon (`analytic_shape`) into real coefficients, `HorizonTrack` with `seed_track`, `update_track`, `track_center` and `TrackLostError`, `fitted_interior` — the kernel argument from a track and a mesh — `surface_shift` (the gauge source's re-sample rule), and `axis_dispersion`/`margin_efolds`, the leakage e-folds, moved in from `test/dispersion.jl`; the quadratic prediction (`TrackLine`, `track_state`, `track_position`, `fit_track_quadratic`, `find_count`, `find_interval`, `seeded_track`) and the tracked analytic target's `tracked_interior` |
 | `src/fit.jl` | the fitted target (after `tracking.jl` and before `driver.jl`): the fit's variables (`fit_variables`, `state_from_fit`), the real solid harmonics (`_solid_harmonic_fold`, `real_solid_harmonics`, `fit_directions`), the two samplers (`state_sampler`, `analytic_sampler`), the least squares (`solve_fit`, `fit_row_weights`), the validity sweep (`fit_sweep`), `FitParams` and `InteriorFit` with `build_fit`, `fit_residual` and `fit_valid`, the kernel-callable evaluator `fit_variables_at`/`fit_state`, and the kernel half: `derive_target_bounds`, the 40-variable cache (`target_cache`, `fit_target_kernel!`, `fill_target!`) and the initial data's `fitted_state_kernel!`. The variant's branch is in `evolution.jl` (`GHProblem`'s `target`/`fits`/`t_target`, `refill_target`), its residual in `constraints.jl`'s error kernel, its flow in `driver.jl` (`refit!`, the refill and the pieces of a moving chunk) |
 | `src/checkpoint.jl` | checkpoint and restart (after `fit.jl` and before `driver.jl`): the file names and their rotation and `latest_checkpoint` (TreeHydro's), `plain_reals` for exact reals, `to_plain`/`from_plain` for the run state's own structs and `fit_from_plain` for an `InteriorFit`, `run_recipe` and `run_criterion`, `check_recipe`, `save_run`/`load_run` over TreeAMR's `save_checkpoint`/`load_checkpoint`, and `check_checkpoint_keywords`. `evolve!` writes and reads through it; `test/checkpoint_tests.jl` is its file |
@@ -5587,13 +5591,15 @@ extension and nothing else, see [Checkpoint and
 restart](#checkpoint-and-restart)), `TreeMultiPatch` (the balls' maps and
 their atlas, step B5; registered, `[compat]` `0.1.6`, the first whose maps a GPU
 compiles without calls into Julia code),
+`GravitationalWaveExtraction` (the wave extraction, step B6; unregistered, pinned to GitHub `main` by
+`[sources]`, and listed in `test/Project.toml` as the next two are),
 `ApparentHorizonFinder` and `KorzynskiSpin` (from G4,
 both pinned to GitHub `main` by `[sources]` like `SpacetimeMetrics` and both
 listed in `test/Project.toml` as well, because `prerequisite_tests.jl`
 holds them to the same standard: a moving `main` that dropped a name must
 fail at the top of the suite). The `[sources]` entries would by themselves put the Julia floor at 1.11, and
-two of them are necessary rather than chosen — `IMEXRungeKutta` is not in
-General at all, and `ApparentHorizonFinder` `2.1` is not released there
+three of them are necessary rather than chosen — `IMEXRungeKutta` and
+`GravitationalWaveExtraction` are not in General at all, and `ApparentHorizonFinder` `2.1` is not released there
 (General has `2.0.0`); `KorzynskiSpin` (`1.1.0`) and `SpacetimeMetrics`
 (`1.7.0`) are, so their pins are choices. Vendoring a package or
 adding a local-path source would hide that instead of stating it.
@@ -9420,8 +9426,9 @@ ringdown tone.
 - **The modes.** A quadrature over the six faces with `angular_volume` as
   weights, counting each seam point once. The trapezoid rule across the
   face edges' kinks is second order, so it needs a higher-order rule per
-  face, or a resampling within the sphere onto step B6's equiangular grid
-  **(open)**.
+  face, or a resampling within the sphere onto an equiangular grid. As built, the
+  points are GravitationalWaveExtraction's equiangular grid, and the state is interpolated along the
+  sphere to them ([The waveform](#the-waveform)).
 
 **What a shell point costs.** In the kernel, `1.7×` a cube point on an H100
 ([measured](#the-balls-right-hand-side-on-an-h100)): 3.49 ns against 2.09. With the
@@ -9785,38 +9792,155 @@ steps B5's and B7's.**)**
 
 ### The waveform
 
-**`Ψ₄` at the extraction points, not on the mesh** **(proposed)**.
-TreeAMR 0.2.6's `interpolate` returns `h`, `∂h`, `∂∂h`, `Π` and `∂Π` at a
-batch of points (Lagrange `q + 2`, whose second derivative is order `q`).
-From those, pointwise algebra forms:
+**Two extractions, both GravitationalWaveExtraction's.** The spheres, the worldtube data and their
+files, `Ψ₄` at finite radius, the ADM integrals, the radiated energy and momenta, and
+the characteristic evolution to scri⁺ are the package
+[GravitationalWaveExtraction](https://github.com/eschnett/GravitationalWaveExtraction.jl), and its `CODE.md` has their formulas and
+conventions. Nothing of them is here. This package depends on it as on
+ApparentHorizonFinder, through a **provider** of the metric at a batch of points.
 
-- `γ`, `K` and `∂K`, as `adm_from_metric` and the ADM monitor do;
-- the spatial Ricci tensor;
-- `E_ij = R_ij + K K_ij − K_ik K^k_j` and `B_ij = ε_(i^{kl} D_k K_{l)j}`;
-- `Ψ₄ = (E_ij − i B_ij) m̄^i m̄^j`, in the coordinate radial tetrad
-  (Gram–Schmidt from `r̂`, as the Einstein Toolkit's WeylScal4 builds it).
+- **Production is the characteristic extraction (CCE)** from the worldtube files a run
+  writes. It needs first derivatives only and removes the Cauchy gauge.
+- **`Ψ₄` at finite radius is the cross-check,** with the ADM and the radiated integrals
+  for the balance laws.
 
-The sign and the normalisation are fixed once, against the Teukolsky wave's
-analytic strain, and written down. An extraction is a few hundred points
-per sphere, which is far less than a right-hand side **(predicted)**.
+`src/extraction.jl` is the adapter: the provider, the specification `evolve!` takes, and
+the run's side of it.
 
-**The modes.** `ash_transform(grid, R Ψ₄, −2)` on an
-`AbstractSphericalHarmonics` grid, `ℓ ≤ 8` **(proposed)**.
+**The provider.** `gh_metric_provider(p, t; order)` is bound to the state filled at `t`
+(`fill_state!`) and returns GravitationalWaveExtraction's jets, all in physical Cartesian components
+and `Float64` whatever the run computes in:
 
-**The balance laws.** The same spheres give the ADM mass, momentum and
-angular momentum as surface integrals. The modes give the radiated energy,
-momentum and angular momentum by integration in time (Ruiz et al. 2008).
+| `order` | fields | interpolated |
+|---|---|---|
+| 1, `MetricJet1` | `g_ab`, `∂_i g_ab`, `∂_t g_ab` | values and gradients |
+| 2, `MetricJet2` | also `∂_i∂_j g_ab`, `∂_i∂_t g_ab` | and the six second derivatives |
 
-**The cadence.** Every `M/4` **(proposed)**, at the boundaries of the
-chunk's pieces, after a ghost fill with that time's hook. It runs on rank 0
-through `interpolate_state`, outside the analysis row, whose monitors take
-`33 s` a chunk on one H200.
+- **No derivative in time is differenced:** `∂_t g_ab = β^i ∂_i g_ab + (α/√γ) Π_ab`, and its
+  gradient by the product rule with `metric_derivatives_along`.
+- **The derivative index is last** in the jets, `∂g[a, b, i] = ∂_i g_ab`, and first in the
+  pointwise algebra. `metric_jet1` and `metric_jet2` convert, and nothing else does.
+- **On the ball** the points go through the atlas, and TreeAMR's `interpolate` applies the
+  chain rule, to second derivatives with the maps' Hessians. A reduced ball's sphere is
+  whole: a point outside the reduced domain is read from its image, with the parities.
+- **The second kind needed no new request** in the served analysis: `interpolate_state`
+  announces whatever derivatives it is given.
+- **The guard** is the horizon finder's: a sphere whose footprint reaches a layer is
+  refused.
+- **Measured** (`test/extraction_tests.jl`, a spinning harmonic hole at `(9, 4, −3)`
+  moving at `1/5`, so that the lapse, the shift and every component count; points on
+  each kind of glue, at and beside the patch corners, and on a sphere): from `N = 8` to `16`
+  the largest errors of `g`, `∂_i g`, `∂_t g`, `∂_i∂_j g`, `∂_i∂_t g` fall at the orders
+  `q + 2`, `q + 1`, `q + 1`, `q`, `q` or better. On the wave at `R = 13/4` in the outer
+  shells they are 5.6–5.8, 4.7–4.8, 5.6–5.8, 3.7–3.8 and 4.6–4.8.
 
-**The output** is a CSV per radius, `(t, ℓ, m, Re, Im)`. Extrapolation to
-infinity and the strain, by fixed-frequency integration (Reisswig–Pollney
-2011), are post-processing scripts in `test/`, as `octant_study.jl` is.
-`Ψ₄` on the mesh, for slices, is an extension of the ADM monitor and waits
-for step 9's viewers.
+**`evolve!(…; extract = Extraction(…))`** samples while it runs:
+
+| option | default | |
+|---|---|---|
+| `radii`, `directory`, `lmax` | none | the spheres; the directory must exist |
+| `cadence` | `M/8` | the time between samples; no default without a hole **(proposed)** |
+| `center` | the origin | the spheres stand still |
+| `psi4`, `psi4_lmax`, `tetrad` | `false`, `min(8, lmax)`, `:coordinate` | `Ψ₄` at finite radius |
+| `adm` | `false` | the ADM integrals, linearised and physical |
+
+- **The files,** one set a radius, `R` as `0100` or `0012.5`: `worldtube_R….h5`, always;
+  `psi4_R….csv` and `radiated_R….csv`; `adm_R….csv`. The CSV files print every number so
+  that it reads back exactly **(proposed)**. `extract_waveform` can follow a worldtube
+  file while the run goes on.
+- **When:** at `t = 0` and every `cadence`, between two steps, after a ghost fill with
+  that time's hook, whether or not a chunk has pieces there. The sample at a chunk's end
+  comes before the analysis row, whose `extraction` reports the samples so far and the last
+  energies; `test/extraction_runs.jl` passes them to SimWatch.
+- **The step divides the cadence.** The characteristic evolution takes samples at equal
+  distances, so a chunk is a whole number of samples and its steps are a multiple of
+  them, rounded up (`sampled_steps`) **(proposed)**. That is the only way an extraction changes a run:
+  where the step count is the same, the state and the record are the same bits.
+- **The radii lie on radial nodes** of the outer shells, `shell_radii(layout, N)`, where the
+  interpolation is along the sphere only; one between nodes is refused **(proposed)**. Below the middle
+  sphere, off the centre, and on a brick there are none, and any radius goes.
+- **The tetrad.** `:coordinate` is WeylScal4's, and **it orthonormalises `e_φ` first, not
+  `r̂`**: `e_r` is made orthogonal to `e_φ`. `:normal` takes the sphere's unit normal for
+  `e_r`. Production CCE has no tetrad to choose.
+
+**Refused by name:** something other than an `Extraction`; no or repeated radii; a cadence
+that is not positive, or is left out without a hole; a `chunk` or a `t_end` that is not a
+whole number of samples; a sphere that leaves the domain, lies between two shell nodes or
+reaches a layer; a missing directory; on a fresh run a file that exists; and on a restart
+a missing file, one with a gap, or another run's.
+
+**A restart** (as [everything a checkpoint holds](#checkpoint-and-restart)). The run state
+has `extraction`: the number and the time of the last sample, up to which every file is
+valid, and the running integrals. The recipe has the spheres, the cadence and what is
+recorded, but not the directory, so that a job chain may move the files **(proposed)**. A restart cuts
+each file back to the checkpoint's last sample and goes on: a chain of jobs writes the
+uninterrupted run's files bit for bit, also after a job that ran on past its last
+checkpoint. A file with fewer rows than the checkpoint counted is refused.
+
+**Over MPI** rank 0 samples, transforms and writes inside `on_root`, the others serving its
+fill and its interpolations; the files are the serial run's bit for bit at one, two and
+three ranks. **The transforms are serialised** in GravitationalWaveExtraction, which sets FFTW's and
+FastTransforms' planning to one thread for the whole process, at the first sample.
+
+**The wave's strain at scri⁺.** Of the regular [Teukolsky wave](#the-teukolsky-wave) only
+the outgoing half `F(t − r)` reaches scri⁺. There `C → F⁗(u)/4r` with `f¹_θθ = 3 sin²θ =
+−f¹_φφ`, so with `u = t − r` and `₋₂Y₂₀ = √(15/32π) sin²θ`
+
+    r (h₊ − i h×) = ¾ sin²θ F⁗(u),     (2, 0) mode:  ¾ √(32π/15) F⁗(u),     Ψ₄ = −∂_u²(h₊ − i h×)
+
+and every other mode is zero.
+
+**The evolved wave at scri⁺, measured** (`test/extraction_runs.jl`, on a laptop at four
+threads). The wave has amplitude `10⁻⁶` and width `λ = 2`, on the octant of the ball
+`(5/2, 6, 24)` with roots `(2, 2, 9)`, `q = 4`, `cfl = 1/2`, with worldtubes at `R = 10` and
+`14`, `5` and `7` widths out, at `ℓ_max = 8`, to `t = 22`, when the pulse is four widths past
+the outer one. The outer sphere holds the exact wave. The front, `4.5` widths ahead of the
+centre, meets it at `t = 15`, and what the scheme's error reflects there is back at `R = 14` at
+`2·24 − 9 − 14 = 25`, after the end. The largest error of the `(2, 0)` mode over the exact
+mode's peak, and the order from the row above:
+
+| cadence | `N` | strain, `R = 10` | `R = 14` | CCE's `Ψ₄`, `R = 10` | `R = 14` |
+|---|---|---|---|---|---|
+| `1/16` | 8 | 5.07e-3 | 7.67e-3 | 9.80e-3 | 1.47e-2 |
+| | 12 | 9.08e-4 (4.24) | 1.36e-3 (4.27) | 1.67e-3 (4.37) | 2.59e-3 (4.29) |
+| | 16 | 2.75e-4 (4.15) | 4.06e-4 (4.19) | 5.03e-4 (4.16) | 7.81e-4 (4.17) |
+| `1/8` | 6 | 1.77e-2 | 2.64e-2 | 3.29e-2 | 4.83e-2 |
+| | 8 | 5.08e-3 (4.34) | 7.79e-3 (4.23) | 9.73e-3 (4.23) | 1.47e-2 (4.13) |
+| | 12 | 8.91e-4 (4.29) | 1.36e-3 (4.31) | 2.08e-3 (3.81) | 3.02e-3 (3.90) |
+| | 16 | 2.37e-4 (4.61) | 3.77e-4 (4.46) | 9.25e-4 (2.82) | 1.21e-3 (3.16) |
+
+- **The strain and `Ψ₄` at scri⁺ converge at the solver's order `q`** from either radius.
+  A constant taken off the strain changes nothing, so there is no transient: the first cone
+  is flat.
+- **At a cadence of `1/8` the characteristic step shows in `Ψ₄`.** On worldtubes of the exact
+  metric, with no mesh, the extraction's own error is `6.0·10⁻⁴` in `Ψ₄` and `6·10⁻⁵` in the
+  strain at `1/8` (`λ/16`), and `2.2·10⁻⁵` and `5·10⁻⁶` at `1/16`. So this pulse needs the
+  shorter cadence, and only for `Ψ₄`; `M/8` on a wave of `11 M` is far finer than `λ/16`.
+- **The farther radius is worse by half**: the wave has run farther over the grid.
+- **Every other mode** is below `1.0·10⁻³`, `2.6·10⁻⁴` and `9·10⁻⁵` of the peak at `N = 8, 12, 16`.
+- **`R Ψ₄` at finite radius against CCE's** at equal `t − R`, over its peak: 12 % at `R = 10`
+  and 8.5 % at `14`, at every resolution, which is the `1/R` of a radius of five and seven
+  widths. Extrapolated in `1/R` from the two, `1.4·10⁻²`, `7.6·10⁻³` and `7.0·10⁻³` at
+  `N = 8, 12, 16`. The same extrapolation of the exact metric's `Ψ₄` is off by `7.1·10⁻³`: what
+  is left is the `1/R²` that two radii cannot remove, and not the mesh.
+
+**The cost** at `N = 16` (167 000 points, a right-hand side of 60 to 76 ms), once compiled:
+the ghost fill is `0.6`–`0.8` of a right-hand side, and per sphere the first kind is `0.01`,
+the second `0.02` and the 42 transforms less than `0.01`. So two spheres every `1/8` take 1 %
+of that run's right-hand sides, and 3 % at `N = 8`. A second sphere costs almost nothing beside
+the fill, and so does `Ψ₄`. In the run itself a sample with `Ψ₄` and the ADM integrals, its
+eight files flushed and the first use's compilation spread over it, averaged `1.3` right-hand
+sides. A worldtube file is `504 kB` per unit of time at `ℓ_max = 8` and a cadence of `1/8`, and
+would be `2.4 MB` at `ℓ_max = 20` (GravitationalWaveExtraction's `298 kB` a row).
+
+**Not run:** a fourth resolution, and the whole ball instead of its octant
+(`jobs/b6-extraction.toml`, one Symmetry node). An extraction from a binary, and `M/8` on one,
+have not been tried **(open)**.
+
+**Not here:** the extrapolation in `1/R` of a binary's `Ψ₄`, the strain by fixed-frequency
+integration, cutting the first cone's transient and fixing the BMS frame are
+GravitationalWaveExtraction's post-processing. `Ψ₄` on the mesh, for slices, is an extension of the ADM
+monitor and waits for step 9's viewers.
 
 ### The record
 
@@ -9832,7 +9956,8 @@ for step 9's viewers.
   `test/binary_runs.jl` appends them to its CSV as `common_*`.
 - **The run:** the handover's state, the constraints under the composite
   mask, and the gauge roll-on's `f(t)`.
-- **The extraction** goes to its own file.
+- **The extraction** goes to files of its own ([The waveform](#the-waveform)); the row's
+  `extraction` has the samples so far and the last ADM and radiated energies.
 
 **The checkpoint** carries everything the loop now carries: the tracks,
 the common track, the handover state, the predictions' history and the

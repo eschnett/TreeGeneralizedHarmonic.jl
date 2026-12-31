@@ -144,6 +144,10 @@ three-rank group's, which the others restart from.
   turn's reduced ball, the glue's interpolated fill, the turned glues, the
   mirror and the sphere's hook across the ranks, the step from the ball's
   spacing and the `√g`-weighted norms.
+- **The extraction** (step B6): the same wave with two spheres sampled every
+  `1/64`, `Ψ₄` and the ADM integrals included, stopped after a chunk and
+  continued: rank 0 samples through the served fill and interpolation, and the
+  files it writes are the serial run's, bit for bit.
 - **Two holes on the ball** (added 2026-12-09): the head-on pair on the octant of
   `jobs/ball-pair.toml`'s ball, one chunk — the finds through the atlas on rank 0,
   the other ranks serving their interpolation, the tracks and the image-free
@@ -204,6 +208,7 @@ function mpi_cases(comm, dir, from; mode=:full)
     mode === :full && mpi_pair!(lines, comm)
 
     mpi_ball!(lines, comm)
+    mpi_extraction!(lines, comm, dir)
     mode === :full && mpi_ball_pair!(lines, comm)
 
     mpi_hole_cases!(lines, comm, dir, from, rank)
@@ -241,6 +246,47 @@ function mpi_ball!(lines, comm)
                        layout=layout, q=4, ops=Operators(prolongation=6, restriction=6,
                                                          glue=6),
                        t_end=T(1 // 8), chunk=T(1 // 16), observer=mpi_watch(lines, "ball")))
+    return lines
+end
+
+# The extraction (step B6) on the wave of `mpi_ball!`, as a chain of two jobs of one
+# chunk. Every number in the files is computed on rank 0 from interpolated values, and
+# the running integrals and the count that every rank carries come back in the result.
+function mpi_extraction!(lines, comm, dir)
+    T = Float64
+    TMP = TGHm.TreeMultiPatch
+    layout = TMP.ThirteenPatchBall(T(1), T(5 // 2), T(4), (2, 1, 1); symmetry=:half_bitant)
+    case = ball_case(T, TeukolskyWave(T; amplitude=1e-6, width=2); layout=layout,
+                     ε_KO=T(1 // 2), γ0=one(T), γ2=zero(T))
+    extract = Extraction(; radii=(5 // 2, 13 // 4), directory=dir, lmax=6,
+                         cadence=1 // 64, psi4=true, psi4_lmax=4, adm=true)
+    pre = joinpath(dir, "extraction")
+    run(t_end; kw...) = evolve!(T, case; layout=layout, q=4,
+                                ops=Operators(prolongation=6, restriction=6, glue=6),
+                                t_end=T(t_end), chunk=T(1 // 16), extract=extract,
+                                checkpoint_path_prefix=pre, checkpoint_every_chunks=1,
+                                checkpoint_sync_to_disk=false, kw...)
+    run(1 // 16; forest=TMP.layout_forest(T, layout; N=8, comm=comm))
+    # The rotation and the listing are rank 0's own; every rank names the same file.
+    newest = TGHm.rank_bcast(TreeAMR.communicator(comm), latest_checkpoint(pre))
+    out = mpi_result(lines, "extraction", run(1 // 8; restart_file=newest, comm=comm))
+    push!(lines, string("extraction rows=", out.extraction.rows, " t=",
+                        repr(out.extraction.t), " radiated=",
+                        repr([(r.t, r.I1, r.I2, r.energy, r.momentum, r.angular_momentum)
+                              for r in out.extraction.radiated])))
+    if TreeAMR.commrank(TreeAMR.communicator(comm)) == 0
+        for path in Iterators.flatten(out.extraction.paths)
+            content = if endswith(path, ".csv")
+                read(path)
+            else
+                series = TGHm.GravitationalWaveExtraction.read_worldtube(path)
+                vcat(series.t, reinterpret(Float64, vec(series.modes)))
+            end
+            digest = foldl((h, x) -> hash(x, h), content; init=UInt(0x5eed))
+            push!(lines, string("extraction file=", basename(path), " ",
+                                string(digest; base=16, pad=16)))
+        end
+    end
     return lines
 end
 

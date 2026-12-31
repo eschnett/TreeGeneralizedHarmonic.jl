@@ -395,7 +395,8 @@ are the same run. TreeHydro's `run_recipe`, for this package's parameters.
 function run_recipe(::Type{T}, case::GHCase; q, ops, chunk, cfl, adapt, adm_every,
                     ρ_max_factor, ρ_max_fixed, fit_initial_cont, fit_initial_depth,
                     handover, target_source, target_rate, fit_initial_blend,
-                    trail_ramp, target_exact, refill_cells, layout=nothing) where {T}
+                    trail_ramp, target_exact, refill_cells, layout=nothing,
+                    extract=nothing) where {T}
     r(x) = x === nothing ? nothing : plain_reals(T(x))
     # The rotating seam (added 2026-10-04) only where there is one, so that a
     # checkpoint written before it still restarts.
@@ -427,7 +428,11 @@ function run_recipe(::Type{T}, case::GHCase; q, ops, chunk, cfl, adapt, adm_ever
             fit_initial_depth=r(fit_initial_depth), handover=r(handover),
             target_source=Symbol(target_source), target_rate=Bool(target_rate),
             fit_initial_blend=Bool(fit_initial_blend), trail_ramp=r(trail_ramp),
-            target_exact=Bool(target_exact), refill_cells=r(refill_cells))
+            target_exact=Bool(target_exact), refill_cells=r(refill_cells),
+            # The extraction (step B6), whose cadence sizes the steps, only where there
+            # is one.
+            (extract === nothing ? (;) :
+             (; extraction=extraction_recipe(T, extract, case)))...)
 end
 
 """
