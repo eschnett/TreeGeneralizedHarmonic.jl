@@ -1777,6 +1777,13 @@ was changed are `CODE.md`'s, "The ball's right-hand side on an H100" (Trillium j
   (job 1720486). The prototype of it in `bench/ball_rhs_variants.jl` had promised a shell
   point at 2.50 ns, measured in a kernel of the shells alone; in the package's kernel it
   is 2.70.
+- **On an H200, 2026-12-31** (Symmetry job 660609): the rows with TreeMultiPatch 0.1.5 and
+  0.1.6, asked for to see whether the memory bandwidth bounds the kernel. It does so in
+  part: 2.02 ns a point against 2.34 on the H100.
+- **In the orbit's own tree, 2026-12-31** (Trillium jobs 1730307 and 1730432): the kernel's
+  change alone did not shorten a step, which had been expected to save a sixth of the
+  run at `1/128`, since the GPUs with shells alone kept their 58 ms; TreeMultiPatch's maps
+  brought them to 30. The queued run at `1/128` was given both that day.
 
 ### The right-hand side on a CPU
 

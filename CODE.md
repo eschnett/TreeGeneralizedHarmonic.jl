@@ -7100,7 +7100,7 @@ of `gh_rhs!` at `32³` and 53 % at `16³`.
 
 **Not measured.**
 
-- A hole, except on an H100: [The ball's right-hand side on an
+- A hole, except in the ball's kernel: [The ball's right-hand side on an
   H100](#the-balls-right-hand-side-on-an-h100). The sampled gauge source is outside
   this scope.
 - `ncu` counters: occupancy and HBM traffic above are inferred from registers,
@@ -7134,6 +7134,25 @@ release 0.1.6, whose maps have no closures: the package's kernel is the same, an
 rows with 0.1.5 were launched before and after it.
 
 Launched again at the end of the job, the "before" rows came out within 0.5 %.
+
+**On an H200** (Symmetry job 660609, one H200 of `cn113`, the same case and rows; the
+rows with 0.1.5 launched before and after 0.1.6's agree to 0.4 %):
+
+| ns per owned point | TreeMultiPatch 0.1.5 | TreeMultiPatch 0.1.6 | 0.1.6 on the H100 |
+|---|---|---|---|
+| the ball, cube blocks | 1.82 | 1.83 | 2.10 |
+| the ball, shell blocks | 3.23 | 2.32 | 2.70 |
+| the ball, all blocks | 2.38 | **2.02** | 2.34 |
+| the brick, `:fitted`, the cube's blocks | 1.85 | 1.85 | 2.13 |
+| the brick, no interior, the same blocks | 1.64 | 1.64 | 1.85 |
+| the shells in a kernel of their own | 3.22 | 2.17 | 2.52 |
+| the same with a constant map | 1.83 | 1.83 | 2.12 |
+
+The closure-free map gains there what it gains on the H100: 0.36 ns a point of the ball
+(15 %) and 0.91 of a shell point. The kernel takes 13 % less time on the H200, which has
+1.43 times the H100's memory bandwidth (4.8 against 3.35 TB/s) at the same FP64 peak: it
+is bound by neither alone. If a point's time were a part at the peak and a part at the
+bandwidth, one after the other, the bandwidth's part would be 44 % on the H100.
 
 **What the cube paid for was the interior's code at points no hole acts on.** A point
 outside every layer chose between two whole interiors (`acting_interior`, half a kilobyte
@@ -7170,11 +7189,29 @@ the device it differs by at most `3.6·10⁻¹²` where the largest value is `4.
 the shells by `2.2·10⁻¹⁹` of `1.3·10⁻⁴`: with the closures inlined, the compiler fuses
 other multiply-adds.
 
-**(open)** The share of the memory bandwidth (3.35 TB/s on the H100, 4.8 TB/s on the
-H200, at the same FP64 peak), and how the cube's gain divides between the early path and
-the closures: the same rows on an H200 are queued (job 1719109). The production run's own
-tree (TreeAMR 0.3.12) was timed at 5.6 ns on the GPUs that hold only shells too, where
-this mesh gives 3.91 before the change; why is not known.
+**In step H5's run the GPUs that hold only shells set the pace.** Its tree is on an older
+stack (TreeAMR 0.3.12, KernelAbstractions 0.9.48, CUDA 6.4.2). One right-hand side of the
+run at `1/96`, from its checkpoint at `t = 156 M` on four H100s of 722 blocks each. The
+columns by GPU are the kernel's nanoseconds per owned point; the steps are the 335 to
+`157 M`, compilation included:
+
+| Trillium job | cube only | cube and shells | shells only | shells only | right-hand side | the steps |
+|---|---|---|---|---|---|---|
+| 1718057, the kernel before | 5.8 | 5.6 | 5.5 | 5.5 | 141 ms | 207 s |
+| 1730307, this kernel | 2.2 | 4.6 | 5.8 | 5.9 | 140 ms | 203 s |
+| 1730432, with TreeMultiPatch 0.1.6's maps too | 2.2 | 2.6 | 3.0 | 3.0 | 113 ms | 173 s |
+
+- **The kernel's change alone gains the run nothing**: it is the cube's, and every step
+  waits for the slowest GPU. A mean over the blocks, as in the tables above, does not
+  predict a run whose ranks hold different kinds of block.
+- **The shells' time there was their map's closures.** Without them a shell point costs
+  3.0 ns, near the 2.70 above. The same maps with closures cost 3.49 ns on the current
+  stack, so the older one pays more for them; which of its packages does is not known
+  **(open)**.
+- The rows at `157 M` agree with the old kernel's to `4·10⁻⁹`.
+
+**(open)** How the cube's gain divides between the early path and the closures; the
+"before" rows on an H200 (Trillium job 1719109, queued).
 
 ### The right-hand side on a CPU
 
