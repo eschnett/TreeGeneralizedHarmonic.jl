@@ -5558,7 +5558,7 @@ says that TreeAMR's `[compat]` selects **0.1.1**.
 | `src/refinement.jl` | the Löhner indicator with its global floor, the mask, the level floor and ceiling, the four marks, the buffer; TreeWave's `refinement.jl` ported |
 | `src/constraints.jl` | the gauge-constraint kernel (state and first derivatives) and the ADM one (every second derivative of `g_ab`, the `∂_t` blocks from the evolution equations, the four-dimensional Ricci tensor assembled rather than reduced), the masks they take — `AllPoints` and the `is_evolved` predicate the interior adds a method to — `masked_norms` and `constraint_norms`, and `adm_constraints_at_node`, the pointwise curvature assembly the tests check against `ddmetric` |
 | `src/horizon.jl` | the interpolating ADM provider for `ApparentHorizonFinder`; location, shape, area, `M_irr`, `J`, `M_ch`. In the order the numbers are produced: `gh_interpolate`/`gh_interpolate_grad` over TreeAMR's `interpolate` ([Upstream prerequisites](#upstream-prerequisites), item 1), with the footprint guard that refuses a query reaching inside `r_1` as the `Region` `UnevolvedRegion`, `GHADMProvider` (batched, `Float64` out whatever the run computes in, with a one-entry cache keyed on the identity of the query array because `KorzynskiSpin.surface_geometry` asks for `γ` and `K` in two calls with the same points), `find_gh_horizon`, and `Horizon` — the cadence and resolution the case carries |
-| `src/extraction.jl` | the adapter to TreeWaveExtract (step B6; after `horizon.jl`, before `checkpoint.jl` and `driver.jl`): `GHMetricProvider` and `gh_metric_provider`, `Extraction`, which `evolve!` takes as `extract`, `shell_radii`, and the run's side, `ExtractionRun` with its files and its part of a checkpoint ([The waveform](#the-waveform)) |
+| `src/extraction.jl` | the adapter to GravitationalWaveExtraction (step B6; after `horizon.jl`, before `checkpoint.jl` and `driver.jl`): `GHMetricProvider` and `gh_metric_provider`, `Extraction`, which `evolve!` takes as `extract`, `shell_radii`, and the run's side, `ExtractionRun` with its files and its part of a checkpoint ([The waveform](#the-waveform)) |
 | `src/tracking.jl` | the tracked horizon, host-side (after `horizon.jl` and before `driver.jl`): the conversions from the finder's `hlm` (`real_shape`) and of the analytic horizon (`analytic_shape`) into real coefficients, `HorizonTrack` with `seed_track`, `update_track`, `track_center` and `TrackLostError`, `fitted_interior` — the kernel argument from a track and a mesh — `surface_shift` (the gauge source's re-sample rule), and `axis_dispersion`/`margin_efolds`, the leakage e-folds, moved in from `test/dispersion.jl`; the quadratic prediction (`TrackLine`, `track_state`, `track_position`, `fit_track_quadratic`, `find_count`, `find_interval`, `seeded_track`) and the tracked analytic target's `tracked_interior` |
 | `src/fit.jl` | the fitted target (after `tracking.jl` and before `driver.jl`): the fit's variables (`fit_variables`, `state_from_fit`), the real solid harmonics (`_solid_harmonic_fold`, `real_solid_harmonics`, `fit_directions`), the two samplers (`state_sampler`, `analytic_sampler`), the least squares (`solve_fit`, `fit_row_weights`), the validity sweep (`fit_sweep`), `FitParams` and `InteriorFit` with `build_fit`, `fit_residual` and `fit_valid`, the kernel-callable evaluator `fit_variables_at`/`fit_state`, and the kernel half: `derive_target_bounds`, the 40-variable cache (`target_cache`, `fit_target_kernel!`, `fill_target!`) and the initial data's `fitted_state_kernel!`. The variant's branch is in `evolution.jl` (`GHProblem`'s `target`/`fits`/`t_target`, `refill_target`), its residual in `constraints.jl`'s error kernel, its flow in `driver.jl` (`refit!`, the refill and the pieces of a moving chunk) |
 | `src/checkpoint.jl` | checkpoint and restart (after `fit.jl` and before `driver.jl`): the file names and their rotation and `latest_checkpoint` (TreeHydro's), `plain_reals` for exact reals, `to_plain`/`from_plain` for the run state's own structs and `fit_from_plain` for an `InteriorFit`, `run_recipe` and `run_criterion`, `check_recipe`, `save_run`/`load_run` over TreeAMR's `save_checkpoint`/`load_checkpoint`, and `check_checkpoint_keywords`. `evolve!` writes and reads through it; `test/checkpoint_tests.jl` is its file |
@@ -5589,7 +5589,7 @@ library), `HDF5` (registered, `[compat]` `0.17`; loaded for TreeAMR's checkpoint
 extension and nothing else, see [Checkpoint and
 restart](#checkpoint-and-restart)), `TreeMultiPatch` (the balls' maps and
 their atlas, step B5; registered, `[compat]` `0.1.5`, the first on TreeAMR 0.4),
-`TreeWaveExtract` (the wave extraction, step B6; unregistered, pinned to GitHub `main` by
+`GravitationalWaveExtraction` (the wave extraction, step B6; unregistered, pinned to GitHub `main` by
 `[sources]`, and listed in `test/Project.toml` as the next two are),
 `ApparentHorizonFinder` and `KorzynskiSpin` (from G4,
 both pinned to GitHub `main` by `[sources]` like `SpacetimeMetrics` and both
@@ -5597,7 +5597,7 @@ listed in `test/Project.toml` as well, because `prerequisite_tests.jl`
 holds them to the same standard: a moving `main` that dropped a name must
 fail at the top of the suite). The `[sources]` entries would by themselves put the Julia floor at 1.11, and
 three of them are necessary rather than chosen — `IMEXRungeKutta` and
-`TreeWaveExtract` are not in General at all, and `ApparentHorizonFinder` `2.1` is not released there
+`GravitationalWaveExtraction` are not in General at all, and `ApparentHorizonFinder` `2.1` is not released there
 (General has `2.0.0`); `KorzynskiSpin` (`1.1.0`) and `SpacetimeMetrics`
 (`1.7.0`) are, so their pins are choices (the status of 2026-12-16, when
 `TreeMultiPatch`'s pin went: General has `0.1.5`, its `main`). Vendoring a package or
@@ -9361,7 +9361,7 @@ ringdown tone.
   weights, counting each seam point once. The trapezoid rule across the
   face edges' kinks is second order, so it needs a higher-order rule per
   face, or a resampling within the sphere onto an equiangular grid. As built, the
-  points are TreeWaveExtract's equiangular grid, and the state is interpolated along the
+  points are GravitationalWaveExtraction's equiangular grid, and the state is interpolated along the
   sphere to them ([The waveform](#the-waveform)).
 
 **What a shell point costs** **(predicted, not measured)**: about `1.5–2×`
@@ -9726,10 +9726,10 @@ steps B5's and B7's.**)**
 
 ### The waveform
 
-**Two extractions, both TreeWaveExtract's.** The spheres, the worldtube data and their
+**Two extractions, both GravitationalWaveExtraction's.** The spheres, the worldtube data and their
 files, `Ψ₄` at finite radius, the ADM integrals, the radiated energy and momenta, and
 the characteristic evolution to scri⁺ are the package
-[TreeWaveExtract](https://github.com/eschnett/TreeWaveExtract.jl), and its `CODE.md` has their formulas and
+[GravitationalWaveExtraction](https://github.com/eschnett/GravitationalWaveExtraction.jl), and its `CODE.md` has their formulas and
 conventions. Nothing of them is here. This package depends on it as on
 ApparentHorizonFinder, through a **provider** of the metric at a batch of points.
 
@@ -9742,7 +9742,7 @@ ApparentHorizonFinder, through a **provider** of the metric at a batch of points
 the run's side of it.
 
 **The provider.** `gh_metric_provider(p, t; order)` is bound to the state filled at `t`
-(`fill_state!`) and returns TreeWaveExtract's jets, all in physical Cartesian components
+(`fill_state!`) and returns GravitationalWaveExtraction's jets, all in physical Cartesian components
 and `Float64` whatever the run computes in:
 
 | `order` | fields | interpolated |
@@ -9813,7 +9813,7 @@ checkpoint. A file with fewer rows than the checkpoint counted is refused.
 
 **Over MPI** rank 0 samples, transforms and writes inside `on_root`, the others serving its
 fill and its interpolations; the files are the serial run's bit for bit at one, two and
-three ranks. **The transforms are serialised** in TreeWaveExtract, which sets FFTW's and
+three ranks. **The transforms are serialised** in GravitationalWaveExtraction, which sets FFTW's and
 FastTransforms' planning to one thread for the whole process, at the first sample.
 
 **The wave's strain at scri⁺.** Of the regular [Teukolsky wave](#the-teukolsky-wave) only
@@ -9865,7 +9865,7 @@ of that run's right-hand sides, and 3 % at `N = 8`. A second sphere costs almost
 the fill, and so does `Ψ₄`. In the run itself a sample with `Ψ₄` and the ADM integrals, its
 eight files flushed and the first use's compilation spread over it, averaged `1.3` right-hand
 sides. A worldtube file is `504 kB` per unit of time at `ℓ_max = 8` and a cadence of `1/8`, and
-would be `2.4 MB` at `ℓ_max = 20` (TreeWaveExtract's `298 kB` a row).
+would be `2.4 MB` at `ℓ_max = 20` (GravitationalWaveExtraction's `298 kB` a row).
 
 **Not run:** a fourth resolution, and the whole ball instead of its octant
 (`jobs/b6-extraction.toml`, one Symmetry node). An extraction from a binary, and `M/8` on one,
@@ -9873,7 +9873,7 @@ have not been tried **(open)**.
 
 **Not here:** the extrapolation in `1/R` of a binary's `Ψ₄`, the strain by fixed-frequency
 integration, cutting the first cone's transient and fixing the BMS frame are
-TreeWaveExtract's post-processing. `Ψ₄` on the mesh, for slices, is an extension of the ADM
+GravitationalWaveExtraction's post-processing. `Ψ₄` on the mesh, for slices, is an extension of the ADM
 monitor and waits for step 9's viewers.
 
 ### The record

@@ -6293,7 +6293,7 @@ and `evolve!`, regridding and the monitors on the ball):
 ### Step B6 — `Ψ₄` and the extraction
 
 **Decided by Erik, 2026-12-30:** the sphere machinery, `Ψ₄` and the characteristic
-extraction are a package of their own, TreeWaveExtract, and this package depends on it
+extraction are a package of their own, GravitationalWaveExtraction, and this package depends on it
 through a provider. So the step shrank to an adapter: `src/weyl.jl` and `test/weyl_tests.jl`
 of the brief below were not written here, and `Ψ₄`'s pointwise check, its sign and the ADM
 mass's approach in `1/R` are that package's steps 1 and 2. The step ran on 2026-12-30.
@@ -6302,7 +6302,7 @@ mass's approach in `1/R` are that package's steps 1 and 2. The step ran on 2026-
 
 - the tetrad was "Gram–Schmidt from `r̂`, as the Einstein Toolkit's WeylScal4 builds it".
   WeylScal4 orthonormalises `e_φ` first and makes `e_r` orthogonal to it (found in
-  TreeWaveExtract's step 2). At Erik's request there is a second tetrad, from the sphere's
+  GravitationalWaveExtraction's step 2). At Erik's request there is a second tetrad, from the sphere's
   unit normal;
 - the cadence was `M/4`; it is `M/8`, half the characteristic step, so that every
   Runge–Kutta stage of the characteristic evolution has a sample;
@@ -6317,14 +6317,17 @@ mass's approach in `1/R` are that package's steps 1 and 2. The step ran on 2026-
 - the default cadence is refused without a hole, since there is no `M`;
 - an extraction radius between two radial nodes of the outer shells is refused, not moved;
 - `Ψ₄`, the radiated and the ADM integrals are CSV files, printed exactly, since `src/` calls
-  HDF5 for nothing; the ADM file has both of TreeWaveExtract's forms;
+  HDF5 for nothing; the ADM file has both of GravitationalWaveExtraction's forms;
 - the recipe leaves out the directory; the extraction's cadence is in it, so that a restart
   cannot add an extraction to a run that had none, or drop it;
 - the acceptance runs on the octant of the ball, which the wave has, an eighth of the
   ball's cost; the whole ball's rows are in `jobs/b6-extraction.toml`;
-- TreeWaveExtract by an absolute path, against this package's rule of no local-path source,
+- GravitationalWaveExtraction by an absolute path, against this package's rule of no local-path source,
   until it had a remote. Erik created that on the same day, and the pin is its GitHub `main`,
   as the other unregistered dependency's is.
+- **The package was TreeWaveExtract until 2026-12-31,** when Erik renamed it: it depends on no
+  Tree* package. This branch was written against the old name and follows it here, in the
+  dependency, the imports and the text; the UUID is the same.
 
 **What it found:**
 

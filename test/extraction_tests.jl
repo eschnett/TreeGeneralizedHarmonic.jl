@@ -1,7 +1,7 @@
 # The gravitational-wave extraction inside a run (step B6): the provider
-# TreeWaveExtract samples a sphere with, and `evolve!(; extract)`, which writes the
+# GravitationalWaveExtraction samples a sphere with, and `evolve!(; extract)`, which writes the
 # worldtube files (`src/extraction.jl`). `CODE.md`, "The waveform". What the spheres,
-# the transforms, `Ψ₄` and the files are is TreeWaveExtract's and tested there; what is
+# the transforms, `Ψ₄` and the files are is GravitationalWaveExtraction's and tested there; what is
 # claimed here is that this package hands it the right numbers at the right times.
 
 using Test
@@ -10,13 +10,13 @@ using StaticArrays: SMatrix, SVector
 using TreeAMR
 using TreeGeneralizedHarmonic
 import SpacetimeMetrics
-import TreeWaveExtract as TWEx
+import GravitationalWaveExtraction as GWEx
 
 const TGHx = TreeGeneralizedHarmonic
 const TMPx = TGHx.TreeMultiPatch
 
 # A metric whose type hides what it is, so that SpacetimeMetrics' second derivatives
-# compile once for the file and not once a metric (TreeWaveExtract's test helper).
+# compile once for the file and not once a metric (GravitationalWaveExtraction's test helper).
 struct OpaqueMetricX <: SpacetimeMetrics.AbstractMetric
     metric::Any
 end
@@ -32,7 +32,7 @@ end
     small_ball(; symmetry=nothing) =
         TMPx.ThirteenPatchBall(T(1), T(5 // 2), T(4), (2, 1, 1); symmetry=symmetry)
     wave = TeukolskyWave(T; amplitude=1e-6, width=2)
-    analytic(m, t; order=1) = TWEx.analytic_provider(OpaqueMetricX(m), t; order=order)
+    analytic(m, t; order=1) = GWEx.analytic_provider(OpaqueMetricX(m), t; order=order)
 
     # The largest error of each field of the jets over the points.
     jet_errors(a, b) = [maximum(maximum(abs, getfield(x, k) - getfield(y, k))
@@ -74,10 +74,10 @@ end
                   ((a, 0.3, 0.2), (0.3, -a, 0.2), (a, a, a), (a, a, 0.4), (a, a - 1e-3, a),
                    (m, m, m), (m, m, 0.3 * m), (-m, m, m + 1e-3), (2.0, 2.0, 0.1),
                    (0.0, 0.0, 0.0), (0.4, -0.7, 0.55), (1.2, 0.8, -1.1), (0.3, 0.2, -3.9))])
-    append!(points, vec(TWEx.ExtractionSphere((0, 0, 0), 3.25, 6).points))
+    append!(points, vec(GWEx.ExtractionSphere((0, 0, 0), 3.25, 6).points))
 
     # Guards the index order (this package's algebra has the derivative first,
-    # TreeWaveExtract's last), the chain rule through the shells' maps, the evolution
+    # GravitationalWaveExtraction's last), the chain rule through the shells' maps, the evolution
     # equation's `∂_t g` and its gradient, and an interpolation one order short: any of
     # them leaves an error that does not fall at these orders — values at `q + 2`, first
     # derivatives and `∂_t g` (through `∂_i g`) at `q + 1`, second ones at `q`.
@@ -93,10 +93,10 @@ end
         errs = map(Ns) do N
             p = fill(N, t)
             jets = gh_metric_provider(p, t; order=2)(points)
-            @test eltype(jets) === TWEx.MetricJet2 && size(jets) == size(points)
+            @test eltype(jets) === GWEx.MetricJet2 && size(jets) == size(points)
             # The first kind is the second's first three fields.
             first_kind = gh_metric_provider(p, t)(points)
-            @test eltype(first_kind) === TWEx.MetricJet1
+            @test eltype(first_kind) === GWEx.MetricJet1
             @test maximum(jet_errors(first_kind, jets)) ≤ 1e-14
             jet_errors(jets, exact)
         end
@@ -114,7 +114,7 @@ end
         full = gh_metric_provider(filled_ball(wave, small_ball(), 8, 3 // 10), 0.3; order=2)
         octant = gh_metric_provider(filled_ball(wave, small_ball(; symmetry=:octant), 8,
                                                 3 // 10), 0.3; order=2)
-        xs = TWEx.ExtractionSphere((0, 0, 0), 3.25, 6).points
+        xs = GWEx.ExtractionSphere((0, 0, 0), 3.25, 6).points
         rounding = 1e-6 .* [1e-9, 1e-8, 1e-9, 1e-7, 1e-8]
         @test all(jet_errors(octant(xs), full(xs)) .≤ rounding)
     end
@@ -124,8 +124,8 @@ end
     # metric itself, at the second derivatives' order `q`.
     @testset "Ψ₄'s modes from the state converge to the analytic provider's" begin
         t = 2.0
-        s = TWEx.ExtractionSphere((0, 0, 0), 3.25, 8)
-        modes(provider) = TWEx.psi4_modes(TWEx.sample(provider, s, t); lmax=4).modes
+        s = GWEx.ExtractionSphere((0, 0, 0), 3.25, 8)
+        modes(provider) = GWEx.psi4_modes(GWEx.sample(provider, s, t); lmax=4).modes
         exact = modes(analytic(wave, t; order=2))
         Ns = tier_runs(:gate) ? (8, 12, 16) : (8, 12)
         octant = small_ball(; symmetry=:octant)
@@ -156,7 +156,7 @@ end
     function written(out)
         map(Iterators.flatten(out.extraction.paths)) do path
             endswith(path, ".csv") && return basename(path) => read(path, String)
-            s = TWEx.read_worldtube(path)
+            s = GWEx.read_worldtube(path)
             basename(path) => (s.sphere, s.t, s.modes)
         end
     end
@@ -188,9 +188,9 @@ end
         errs = map(Ns) do N
             out = run_wave(; N=N, extract=extraction(mktempdir(); psi4=false, adm=false))
             map(out.extraction.paths) do paths
-                s = TWEx.read_worldtube(only(paths))
+                s = GWEx.read_worldtube(only(paths))
                 @test s.t == 0:(1 / 32):(1 / 8)
-                exact = [TWEx.worldtube_modes(TWEx.sample(analytic(wave, t), s.sphere, t))
+                exact = [GWEx.worldtube_modes(GWEx.sample(analytic(wave, t), s.sphere, t))
                          for t in s.t]
                 [norm(s[n].modes - exact[n].modes) for n in (1, length(s))]
             end
@@ -210,8 +210,8 @@ end
                          γ0=one(T), γ2=zero(T))
         out = run_wave(; case=flat, extract=extraction(mktempdir()))
         for paths in out.extraction.paths
-            s = TWEx.read_worldtube(paths[1])
-            exact = TWEx.worldtube_modes(TWEx.sample(analytic(SpacetimeMetrics.Minkowski(),
+            s = GWEx.read_worldtube(paths[1])
+            exact = GWEx.worldtube_modes(GWEx.sample(analytic(SpacetimeMetrics.Minkowski(),
                                                               0.0), s.sphere, 0.0))
             @test all(n -> maximum(abs, s[n].modes - exact.modes) ≤ 1e-13, 1:length(s))
             for path in paths[2:end], row in readlines(path)[2:end]
@@ -266,9 +266,9 @@ end
         @test_throws "`extraction`" again(; extract=extraction(dir; cadence=1 // 16))
         @test_throws "`extraction`" again()
         path = out.extraction.paths[2][1]
-        s = TWEx.read_worldtube(path)
+        s = GWEx.read_worldtube(path)
         rm(path)
-        TWEx.open_worldtube(f -> push!(f, s[1]), path, s.sphere)
+        GWEx.open_worldtube(f -> push!(f, s[1]), path, s.sphere)
         @test_throws "a gap" again(; extract=extraction(dir))
     end
 

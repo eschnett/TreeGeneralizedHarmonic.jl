@@ -3,7 +3,7 @@
 #
 # `Project.toml` pins TreeAMR and SpacetimeMetrics — and, from step 7,
 # `ApparentHorizonFinder` and `KorzynskiSpin`, and from step B6
-# `TreeWaveExtract` — to GitHub `main` through
+# `GravitationalWaveExtraction` — to GitHub `main` through
 # `[sources]` entries, so what these tests run against is a resolved commit
 # of each of those branches and *not* the checkouts at `~/src/jl/TreeAMR`
 # and `~/src/jl/SpacetimeMetrics`. Three claims are made here, and a `main`
@@ -315,10 +315,10 @@ const AHF_NAMES = (:ADMVars, :find_horizon, :horizon_points, :horizon_grid,
                    :horizon_area, :horizon_shape, :pointwise)
 const KORZYNSKI_NAMES = (:horizon_spin, :SpinResult, :shape_embedding)
 
-# The names `src/extraction.jl` calls in TreeWaveExtract (step B6), which is
+# The names `src/extraction.jl` calls in GravitationalWaveExtraction (step B6), which is
 # pinned to a moving `main` too, and is reached through functions whose shape matters too:
 # `extraction_tests.jl` holds the provider's structs and the files to theirs.
-const TREEWAVEEXTRACT_NAMES = (:ExtractionSphere, :MetricJet1, :MetricJet2,
+const GRAVITATIONALWAVEEXTRACTION_NAMES = (:ExtractionSphere, :MetricJet1, :MetricJet2,
                                :metric_time_derivative, :sample, :worldtube_modes,
                                :open_worldtube, :read_worldtube, :psi4_modes,
                                :adm_integrals, :RadiatedIntegrals, :extract_waveform)
@@ -338,8 +338,8 @@ const TREEWAVEEXTRACT_NAMES = (:ExtractionSphere, :MetricJet1, :MetricJet2,
                  collect(SPACETIMEMETRICS_INTERNAL)) == Symbol[]
     @test setdiff(AHF_NAMES, names(ApparentHorizonFinder)) == Symbol[]
     @test setdiff(KORZYNSKI_NAMES, names(KorzynskiSpin)) == Symbol[]
-    @test setdiff(TREEWAVEEXTRACT_NAMES,
-                  names(TreeGeneralizedHarmonic.TreeWaveExtract)) == Symbol[]
+    @test setdiff(GRAVITATIONALWAVEEXTRACTION_NAMES,
+                  names(TreeGeneralizedHarmonic.GravitationalWaveExtraction)) == Symbol[]
     TreeMultiPatch = TreeGeneralizedHarmonic.TreeMultiPatch
     @test :SymmetricBall in names(TreeMultiPatch)
     @test filter(n -> !isdefined(TreeMultiPatch, n),

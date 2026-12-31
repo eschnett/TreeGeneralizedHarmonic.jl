@@ -1,8 +1,8 @@
-# Gravitational-wave extraction inside a run: the adapter to TreeWaveExtract
+# Gravitational-wave extraction inside a run: the adapter to GravitationalWaveExtraction
 # (step B6). `CODE.md`, "The waveform".
 #
 # The spheres, the worldtube data and their files, `Ψ₄`, the ADM integrals and
-# the radiated energy and momenta are TreeWaveExtract's, which never sees a mesh:
+# the radiated energy and momenta are GravitationalWaveExtraction's, which never sees a mesh:
 # it asks a *provider* for the metric and its derivatives at a batch of points.
 # This file is what it needs from the solver, as `horizon.jl` is what
 # ApparentHorizonFinder needs:
@@ -16,7 +16,7 @@
 #
 # Three things are easy to get wrong here:
 #
-#   * **The derivative index is last in TreeWaveExtract**, `∂g[a, b, i] = ∂_i
+#   * **The derivative index is last in GravitationalWaveExtraction**, `∂g[a, b, i] = ∂_i
 #     g_ab`, and first in this package's pointwise algebra. The conversion is in
 #     `metric_jet1` and `metric_jet2` and nowhere else.
 #   * **The samples lie at equal distances in time**, or the characteristic
@@ -26,8 +26,8 @@
 #   * **Over MPI all of it is rank 0's** (`on_root`), the other ranks serving the
 #     ghost fill and the interpolations; only rank 0 has the files.
 
-import TreeWaveExtract
-using TreeWaveExtract: ExtractionSphere, MetricJet1, MetricJet2, RadiatedIntegrals
+import GravitationalWaveExtraction
+using GravitationalWaveExtraction: ExtractionSphere, MetricJet1, MetricJet2, RadiatedIntegrals
 
 # --- the provider -----------------------------------------------------------
 
@@ -42,7 +42,7 @@ const SECOND_SLOT = SMatrix{3,3,Int}(1, 2, 3, 2, 4, 5, 3, 5, 6)
 """
     GHMetricProvider(fs, q, mask; atlas = nothing, order = 1)
 
-The metric provider TreeWaveExtract samples a sphere with: called with an array
+The metric provider GravitationalWaveExtraction samples a sphere with: called with an array
 of Cartesian points, it returns an array of the same shape of its `MetricJet1`
 (`order = 1`: `g_ab`, `∂_i g_ab` and `∂_t g_ab`) or `MetricJet2` (`order = 2`:
 `∂_i ∂_j g_ab` and `∂_i ∂_t g_ab` as well, which `Ψ₄` needs), in Cartesian
@@ -112,14 +112,14 @@ end
 @inline packed_Π(vals::AbstractArray{T,3}, k, j) where {T} =
     SVector{NC,T}(ntuple(v -> vals[NC + v, k, j], Val(NC)))
 
-# TreeWaveExtract's `[a, b, i]` from one 4×4 matrix per direction.
+# GravitationalWaveExtraction's `[a, b, i]` from one 4×4 matrix per direction.
 @inline derivative_last(d::NTuple{3,SMatrix{4,4,T,16}}) where {T} =
     SArray{Tuple{4,4,3},T}((d[1]..., d[2]..., d[3]...))
 
 @inline function metric_jet1(vals::AbstractArray{T,3}, j) where {T}
     g = _sym4(packed_h(vals, 1, j)) + _η4(T)
     ∂g = derivative_last(ntuple(i -> _sym4(packed_h(vals, i + 1, j)), Val(3)))
-    ∂tg = TreeWaveExtract.metric_time_derivative(g, ∂g, _sym4(packed_Π(vals, 1, j)))
+    ∂tg = GravitationalWaveExtraction.metric_time_derivative(g, ∂g, _sym4(packed_Π(vals, 1, j)))
     return MetricJet1(tofloat64.(g), tofloat64.(∂g), tofloat64.(∂tg))
 end
 
@@ -153,15 +153,15 @@ end
                adm = false)
 
 What [`evolve!`](@ref)`(…; extract)` records on coordinate spheres while it runs,
-through TreeWaveExtract (`CODE.md`, "The waveform"). In `directory`, which must
+through GravitationalWaveExtraction (`CODE.md`, "The waveform"). In `directory`, which must
 exist, each radius `R` gets
 
 - `worldtube_R….h5`, always: the worldtube data for the characteristic
-  extraction, which TreeWaveExtract's `extract_waveform` turns into the waveform
+  extraction, which GravitationalWaveExtraction's `extract_waveform` turns into the waveform
   at scri⁺, also while the run is still going on;
 - `psi4_R….csv` and `radiated_R….csv` with `psi4 = true`: the modes of `R Ψ₄` up to
   `psi4_lmax` at that radius, and the energy and momenta radiated through it since
-  the start. `tetrad` is TreeWaveExtract's, `:coordinate` (WeylScal4's) or
+  the start. `tetrad` is GravitationalWaveExtraction's, `:coordinate` (WeylScal4's) or
   `:normal`;
 - `adm_R….csv` with `adm = true`: the ADM energy, momentum and angular momentum as
   integrals over the sphere, linearised and with the physical metric.
@@ -375,7 +375,7 @@ extraction_paths_written(x::Extraction, s) =
 
 # One radius's open files, rank 0's alone.
 struct SphereFiles
-    worldtube::TreeWaveExtract.WorldtubeFile
+    worldtube::GravitationalWaveExtraction.WorldtubeFile
     psi4::Union{Nothing,SampleTable}
     radiated::Union{Nothing,SampleTable}
     adm::Union{Nothing,SampleTable}
@@ -456,7 +456,7 @@ function open_extraction!(x::ExtractionRun, comm, saved=nothing)
             table(on, path, header) = on ? open_table(path, header; keep, t) : nothing
             # The checkpoint's last sample is in the file and stays: the cut is just
             # after it.
-            w = TreeWaveExtract.open_worldtube(P.worldtube, s;
+            w = GravitationalWaveExtraction.open_worldtube(P.worldtube, s;
                                                restart=keep === nothing ? nothing :
                                                        nextfloat(t))
             if keep !== nothing && (w.nrows, w.tlast) != (keep, t)
@@ -505,7 +505,7 @@ function extract!(x::ExtractionRun{T}, p::GHProblem{T}, u, t) where {T}
         fill_state!(p, u, t)
         t1 = time_ns()
         provider = gh_metric_provider(p, t; order=spec.psi4 ? 2 : 1)
-        samples = [TreeWaveExtract.sample(provider, s, row_t) for s in spec.spheres]
+        samples = [GravitationalWaveExtraction.sample(provider, s, row_t) for s in spec.spheres]
         t2 = time_ns()
         done = [write_sample!(spec, files[k], s, before === nothing ? nothing : before[k])
                 for (k, s) in enumerate(samples)]
@@ -527,10 +527,10 @@ end
 
 # One sphere's row in each of its files, and what the next sample needs of it.
 function write_sample!(spec::Extraction, f::SphereFiles, s, before)
-    push!(f.worldtube, TreeWaveExtract.worldtube_modes(s))
+    push!(f.worldtube, GravitationalWaveExtraction.worldtube_modes(s))
     radiated = nothing
     if spec.psi4
-        m = TreeWaveExtract.psi4_modes(s; lmax=spec.psi4_lmax, tetrad=spec.tetrad)
+        m = GravitationalWaveExtraction.psi4_modes(s; lmax=spec.psi4_lmax, tetrad=spec.tetrad)
         push!(f.psi4, psi4_row(m))
         # A new object: what the run carries is replaced after the analysis, on every
         # rank, and not changed inside it.
@@ -540,8 +540,8 @@ function write_sample!(spec::Extraction, f::SphereFiles, s, before)
     end
     energy = nothing
     if spec.adm
-        l = TreeWaveExtract.adm_integrals(s; form=:linear)
-        h = TreeWaveExtract.adm_integrals(s; form=:physical)
+        l = GravitationalWaveExtraction.adm_integrals(s; form=:linear)
+        h = GravitationalWaveExtraction.adm_integrals(s; form=:physical)
         push!(f.adm, (l.t, l.energy, l.momentum..., l.angular_momentum...,
                       h.energy, h.momentum..., h.angular_momentum...))
         energy = l.energy

@@ -213,7 +213,7 @@ export GHADMProvider, gh_adm_provider, find_gh_horizon, horizon_radii
 # The common horizon of several holes (step B7)
 export CommonHorizon
 
-# Gravitational-wave extraction, through TreeWaveExtract (step B6)
+# Gravitational-wave extraction, through GravitationalWaveExtraction (step B6)
 export GHMetricProvider, gh_metric_provider, Extraction, shell_radii
 
 # The driver

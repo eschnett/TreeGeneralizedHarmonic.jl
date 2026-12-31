@@ -1,5 +1,5 @@
 # Step B6's runs: the Teukolsky wave evolved on the cube and the shells with worldtubes
-# at two radii, the waveform at scri⁺ from each worldtube by TreeWaveExtract's
+# at two radii, the waveform at scri⁺ from each worldtube by GravitationalWaveExtraction's
 # characteristic extraction, and both against the wave's analytic strain. One run per
 # call. `CODE.md`, "The waveform".
 #
@@ -35,7 +35,7 @@ using Printf: @printf, @sprintf
 using TOML: TOML
 using TreeAMR
 using TreeGeneralizedHarmonic
-import TreeWaveExtract as TWE
+import GravitationalWaveExtraction as GWE
 const TGH = TreeGeneralizedHarmonic
 const TMP = TGH.TreeMultiPatch
 
@@ -184,10 +184,10 @@ function evolve_wave(out)
                 "threads" => Threads.nthreads(), "wall_s" => wall, "rhs_s" => rhs,
                 "sample_run_s" => sum(r.extraction.seconds) / n,
                 "fill_s" => warm(() -> TGH.fill_state!(r.problem, r.u, t_end)),
-                "jet1_s" => warm(() -> TWE.sample(provider, s, t_end)),
-                "jet2_s" => warm(() -> TWE.sample(second, s, t_end)),
-                "modes_s" => (w = TWE.sample(provider, s, t_end);
-                              warm(() -> TWE.worldtube_modes(w))),
+                "jet1_s" => warm(() -> GWE.sample(provider, s, t_end)),
+                "jet2_s" => warm(() -> GWE.sample(second, s, t_end)),
+                "modes_s" => (w = GWE.sample(provider, s, t_end);
+                              warm(() -> GWE.worldtube_modes(w))),
                 "worldtube_bytes_per_M" => filesize(r.extraction.paths[1][1]) / t_end,
                 "err_l2" => r.records[end].err_l2)
     open(io -> TOML.print(io, info; sorted=true), joinpath(files, "evolved.toml"), "w")
@@ -206,9 +206,9 @@ function analyse(out, files)
         label = "R" * TGH.radius_label(R)
         target = joinpath(out, "waveform_$label.h5")
         foreach(p -> rm(p; force=true), (target, target * ".checkpoint"))
-        seconds = @elapsed TWE.extract_waveform(joinpath(files, "worldtube_$label.h5"),
+        seconds = @elapsed GWE.extract_waveform(joinpath(files, "worldtube_$label.h5"),
                                                 target)
-        w = TWE.read_waveform(target)
+        w = GWE.read_waveform(target)
         # A waveform's rows wait for three cones after them.
         if length(w.t) < 8
             println("$label: the run ends at t = $(info["t_end"]), too early for a ",
@@ -264,8 +264,8 @@ end
 function exact_extrapolation(wave, info, us)
     Ra, Rb = extrema(info["radii"])
     modes = map((Ra, Rb)) do R
-        s = TWE.ExtractionSphere((0, 0, 0), R, Int(info["lmax"]))
-        [TWE.psi4_modes(TWE.sample(TWE.analytic_provider(wave, u + R; order=2), s, u + R);
+        s = GWE.ExtractionSphere((0, 0, 0), R, Int(info["lmax"]))
+        [GWE.psi4_modes(GWE.sample(GWE.analytic_provider(wave, u + R; order=2), s, u + R);
                         lmax=2).modes[7] for u in us]
     end
     limit = (Rb * modes[2] - Ra * modes[1]) / (Rb - Ra)

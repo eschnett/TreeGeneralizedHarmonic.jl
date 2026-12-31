@@ -2,6 +2,7 @@
 AbstractSphericalHarmonics = "ee470b23-2871-4f3a-b920-8523874a9e46"
 ApparentHorizonFinder = "2326d305-03d0-4260-ba27-fc7d1edfc55d"
 ForwardDiff = "f6369f11-7733-5829-9624-2563aa707210"
+GravitationalWaveExtraction = "e87c6e3f-e56c-496c-b0c6-449688c1f190"
 KernelAbstractions = "63c18a36-062a-441e-b654-da1e3ab1ce7c"
 KorzynskiSpin = "dddeb715-7fc8-4947-8935-98683755b697"
 LinearAlgebra = "37e2e46d-f89d-539d-b4ee-838fcccc9c8e"
@@ -15,7 +16,6 @@ TOML = "fa267f1f-6049-4f14-aa54-33bafae1ed76"
 Test = "8dfed614-e22c-5e08-85e1-65c5234f0b40"
 TreeAMR = "91bc416d-811c-44c1-9bc4-b9c8bbdbbd08"
 TreeGeneralizedHarmonic = "ec251ae6-5b3e-4df5-a9c7-7e3f01cdd68c"
-TreeWaveExtract = "e87c6e3f-e56c-496c-b0c6-449688c1f190"
 
 # The package from this checkout, and the pinned dependencies the tests load
 # themselves from the same branches as the root `Project.toml`, so that
@@ -23,10 +23,10 @@ TreeWaveExtract = "e87c6e3f-e56c-496c-b0c6-449688c1f190"
 # SimLaunch study (`env = "test"`) resolves what `Pkg.test` does.
 [sources]
 ApparentHorizonFinder = {rev = "main", url = "https://github.com/eschnett/ApparentHorizonFinder.jl"}
+GravitationalWaveExtraction = {rev = "main", url = "https://github.com/eschnett/GravitationalWaveExtraction.jl"}
 KorzynskiSpin = {rev = "main", url = "https://github.com/eschnett/KorzynskiSpin.jl"}
 SpacetimeMetrics = {rev = "main", url = "https://github.com/eschnett/SpacetimeMetrics.jl"}
 TreeGeneralizedHarmonic = {path = ".."}
-TreeWaveExtract = {rev = "main", url = "https://github.com/eschnett/TreeWaveExtract.jl"}
 
 # TreeAMR 0.4.2, as the root `Project.toml`: the tests include its shared test
 # code, `test/shared/TreeTests.jl`, which every release from 0.3.4 on ships,

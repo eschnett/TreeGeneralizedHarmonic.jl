@@ -447,7 +447,7 @@ as they are.
 
 Step B6's runs are `test/extraction_runs.jl`, one run per call (options in its header):
 the Teukolsky wave on the ball's octant with worldtubes at two radii, then
-TreeWaveExtract's waveform at scri⁺ from each, against the analytic strain. `N = 8` is four
+GravitationalWaveExtraction's waveform at scri⁺ from each, against the analytic strain. `N = 8` is four
 minutes at four threads, `N = 16` seventeen; the second line prints several runs' table with the orders. The
 whole ball's rows and the finer one are `jobs/b6-extraction.toml`:
 
@@ -818,7 +818,7 @@ what is specific to a GR code. Each is in `CODE.md` with its reason.
 
 - **Five dependencies are pinned to GitHub `main`, and TreeAMR comes
   from the registry**. `SpacetimeMetrics`, `ApparentHorizonFinder`,
-  `KorzynskiSpin`, `IMEXRungeKutta` and `TreeWaveExtract` are
+  `KorzynskiSpin`, `IMEXRungeKutta` and `GravitationalWaveExtraction` are
   what `Project.toml`'s `[sources]` entries resolve, and TreeAMR
   and TreeMultiPatch are General's releases — so `~/src/jl/…` is *not*
   what the tests see; an unpushed change there is invisible here, a pushed
@@ -835,7 +835,7 @@ what is specific to a GR code. Each is in `CODE.md` with its reason.
   See `CODE.md`, "File layout".
 - **Most `[sources]` pins are necessary, not chosen.** A
   pin goes only when its package is in General at the bound asked for:
-  `IMEXRungeKutta` and `TreeWaveExtract` are not registered at all, and
+  `IMEXRungeKutta` and `GravitationalWaveExtraction` are not registered at all, and
   `ApparentHorizonFinder` **2.1** is not released (General carries
   `2.0.0`, and `[compat]` here asks for `2.1`).
   See `CODE.md`, "File layout".
@@ -1119,7 +1119,7 @@ what is specific to a GR code. Each is in `CODE.md` with its reason.
   before suspecting the finder.
 - **An extraction sizes the step** (`evolve!(; extract)`): a chunk is a whole number of
   samples and its steps a multiple of them, so its cadence is in a checkpoint's recipe.
-  The provider's derivative index is last, `∂g[a, b, i]`, TreeWaveExtract's order and not
+  The provider's derivative index is last, `∂g[a, b, i]`, GravitationalWaveExtraction's order and not
   this package's. See `CODE.md`, "The waveform".
 - **Ghosts must be filled before anything is interpolated**, with that
   call's hook. `find_gh_horizon` scatters and fills; `gh_adm_provider`,

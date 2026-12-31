@@ -279,7 +279,7 @@ function mpi_extraction!(lines, comm, dir)
             content = if endswith(path, ".csv")
                 read(path)
             else
-                series = TGHm.TreeWaveExtract.read_worldtube(path)
+                series = TGHm.GravitationalWaveExtraction.read_worldtube(path)
                 vcat(series.t, reinterpret(Float64, vec(series.modes)))
             end
             digest = foldl((h, x) -> hash(x, h), content; init=UInt(0x5eed))

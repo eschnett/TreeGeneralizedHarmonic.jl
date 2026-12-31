@@ -1,7 +1,7 @@
 # Step B6's rows on the cube and the shells (`test/extraction_runs.jl`, one run each), all
 # on one CPU node at once: the Teukolsky wave evolved with worldtubes at R = 10 and 14, the
-# waveform at scri⁺ from each by TreeWaveExtract, and both against the analytic strain.
-# `CODE.md`, "The waveform"; TreeWaveExtract's PLAN.md, step 8, "Accept".
+# waveform at scri⁺ from each by GravitationalWaveExtraction, and both against the analytic strain.
+# `CODE.md`, "The waveform"; GravitationalWaveExtraction's PLAN.md, step 8, "Accept".
 #
 # The acceptance itself, N = 8, 12 and 16 on the ball's octant, ran on a laptop on
 # 2026-12-30 (`CODE.md`). These rows go on from it and have not run:
