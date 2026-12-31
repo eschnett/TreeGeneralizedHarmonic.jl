@@ -161,7 +161,7 @@ call_observer(f, p, t, u, row) =
             ρ_max_fixed = nothing, find = find_gh_horizon,
             fit_initial_cont = 1, fit_initial_depth = 0, handover = 0,
             target_source = :fit, comm = the forest's, check_unified = true,
-            layout = nothing)
+            layout = nothing, extract = nothing)
 
 **The** time-stepping loop: fill the initial data on `forest`, then evolve
 in chunks of `chunk`, writing `CODE.md`'s analysis record at every chunk
@@ -344,6 +344,24 @@ other initial data. So is a run whose outer sphere reaches a hole before `t_end`
 solution, and `causal_boundary = false` admits such a run only to measure the
 sphere.
 
+## Gravitational waves (step B6)
+
+`extract` is an [`Extraction`](@ref), the coordinate spheres to sample and what to
+write about them: worldtube files for the characteristic extraction, and `Ψ₄`, the
+radiated energy and momenta and the ADM integrals at finite radius (`CODE.md`,
+"The waveform"). The state is sampled at `t = 0` and every `cadence` after it,
+between two steps, on ghosts filled with that time's hook; over MPI rank 0 samples
+and writes. The steps of a chunk are then a multiple of its samples, so the time
+step may be shorter than without it, and nothing else of the run changes. The
+record's rows have `extraction`, the samples so far and the last energies, and the
+result has `extraction`, the files and the cost.
+
+A checkpoint has the number and the time of the last sample and the running
+integrals, and its recipe the spheres, the cadence and what is recorded. A restart
+is given the same `Extraction` (its directory may be another, if the files were moved
+there), cuts the files back to that sample and goes on, so that a chain of jobs writes
+the files of the uninterrupted run. Without `extract` the run is bit for bit what it was.
+
 ## The range projection (added in step 8b)
 
 A case with [`StateBounds`](@ref) gets `CODE.md`'s third state writer:
@@ -519,7 +537,7 @@ function evolve!(::Type{T}, case::GHCase{T}; forest=nothing, q::Integer, ops,
                  rollon_separation=nothing, hole_find_interval=nothing,
                  initial_data=nothing, common_horizon=nothing,
                  common_find=common_horizon_row, check_unified::Bool=true,
-                 layout=nothing, causal_boundary::Bool=true) where {T}
+                 layout=nothing, causal_boundary::Bool=true, extract=nothing) where {T}
     # The job's wall clock starts here: whatever ran before the call —
     # startup, compilation, the queue — is the caller's margin to leave
     # (TreeHydro's rule for `max_walltime_seconds`).
@@ -584,6 +602,9 @@ function evolve!(::Type{T}, case::GHCase{T}; forest=nothing, q::Integer, ops,
     layout === nothing || !causal_boundary || check_ball_reach(case, layout, t_end)
     # And on a ball reduced by a symmetry, a case its group does not hold (step B4).
     layout === nothing || check_ball_symmetry(case, layout)
+    extract === nothing || extract isa Extraction || throw(ArgumentError(
+        "extract is an Extraction(; radii, directory, lmax, …), what to record on " *
+        "which spheres, or nothing; got a $(typeof(extract))."))
     t_end, chunk, cfl = T(t_end), T(chunk), T(cfl)
     t_end ≥ 0 || throw(ArgumentError("t_end must not be negative, got $t_end."))
     # `t_end = 0` integrates nothing: it writes the run's start — the initial
@@ -660,7 +681,7 @@ function evolve!(::Type{T}, case::GHCase{T}; forest=nothing, q::Integer, ops,
                     target_source=target_source, target_rate=target_rate,
                     fit_initial_blend=fit_initial_blend, trail_ramp=trail_ramp,
                     target_exact=target_exact, refill_cells=refill_cells,
-                    layout=layout),
+                    layout=layout, extract=extract),
          run_criterion(T, case; regrid=regrid, buffer=buffer))
     else
         (nothing, nothing)
@@ -681,6 +702,12 @@ function evolve!(::Type{T}, case::GHCase{T}; forest=nothing, q::Integer, ops,
                                   "first regrid uses: " * join(last.(changes), "; ")
         forest = ck.forest
     end
+
+    # The extraction on spheres (step B6; `src/extraction.jl`): its checks here, before
+    # anything is built, its files once there is a state to sample.
+    xrun = extract === nothing ? nothing :
+           start_extraction(T, extract, case; chunk=chunk, t_end=t_end, layout=layout,
+                            N=forest.N, restarting=ck !== nothing, comm=comm)
 
     G = q ÷ 2 + 1
     # The outer boundary's hook at `t` for a regrid or the initial-data cycle,
@@ -1944,6 +1971,8 @@ function evolve!(::Type{T}, case::GHCase{T}; forest=nothing, q::Integer, ops,
             end
         end
         handing && (rec = (; rec..., merged=merged[] ? R(t_merged[]) : nothing))
+        # The extraction's samples so far, the last of them this row's time (step B6).
+        xrun === nothing || (rec = (; rec..., extraction=(; xrun.rows, xrun.last...)))
         handed[] = handed_now
         push!(records, rec)
         observer === nothing || call_observer(observer, p, t, u, rec)
@@ -1971,6 +2000,8 @@ function evolve!(::Type{T}, case::GHCase{T}; forest=nothing, q::Integer, ops,
         # perturbation draws per entry.
         unify_state!(u, p0)
         stage_limit!(u, p0, zero(T))
+        # The extraction's first sample, before the row that reports it (step B6).
+        xrun === nothing || extract!(open_extraction!(xrun, comm), p0, u, zero(T))
         record!(p0, zero(T), u, zero(T), 0, λ_initial, λ_initial, zero(T))
     end
 
@@ -1986,6 +2017,9 @@ function evolve!(::Type{T}, case::GHCase{T}; forest=nothing, q::Integer, ops,
         "restart_file $(repr(restart_file)) ends at t = $t_saved, and chunk " *
         "$(c_done + 1) of this call would start at $(min(c_done * chunk, t_end)): " *
         "the file was not written by this recipe, or is damaged."))
+    # A restart's extraction files, cut back to the checkpoint's last sample (step B6) —
+    # here, where every refusal of the restart is behind.
+    xrun === nothing || saved === nothing || open_extraction!(xrun, comm, saved.extraction)
     p = p0
     # **A moving hole's step is sized for the speed it will have (proposed in
     # step 8f).** `λ_max` is measured at the chunk's start and the recheck
@@ -2120,7 +2154,8 @@ function evolve!(::Type{T}, case::GHCase{T}; forest=nothing, q::Integer, ops,
                           hole_offsets, rollon_t0=rollon[], acc,
                           fit_cost=agreed_fit_cost(), records,
                           common_state=common_horizon === nothing ? nothing : cstate[],
-                          merged_state=merged_state())
+                          merged_state=merged_state(),
+                          extraction=xrun === nothing ? nothing : extraction_state(xrun))
         save_run(path, U.forest, U, u; recipe=recipe, criterion=criterion, run=state,
                  filters=checkpoint_hdf5_filters, sync=checkpoint_sync_to_disk,
                  io=checkpoint_io)
@@ -2172,7 +2207,11 @@ function evolve!(::Type{T}, case::GHCase{T}; forest=nothing, q::Integer, ops,
         # their logical speed of light.
         h_min = dt_spacing(p)
         dt = cfl * h_min / (moving ? λ * max(growth * growth, T(101 // 100)) : λ)
-        steps = max(1, ceilint((stop - tstart) / dt))
+        # With an extraction the steps are a multiple of the chunk's samples, so that each
+        # falls on a step (step B6).
+        nsamples = xrun === nothing ? 0 : chunk_samples(xrun, c, nchunks)
+        steps = xrun === nothing ? max(1, ceilint((stop - tstart) / dt)) :
+                sampled_steps(stop - tstart, dt, nsamples)
         dt_used = (stop - tstart) / steps
         p = with_interior(p, chunk_interior(case, dt_used, ρ_max_factor,
                                             ρ_max_fixed;
@@ -2259,6 +2298,7 @@ function evolve!(::Type{T}, case::GHCase{T}; forest=nothing, q::Integer, ops,
             "internal error: the integrator counts $(integ.nsteps) steps over " *
             "this chunk where the driver sized $steps; the step would not be " *
             "the one the CFL check and the relaxation rate were computed for.")
+        nstepped = 0
         for piece in 1:npieces
             nk = (steps * piece) ÷ npieces - (steps * (piece - 1)) ÷ npieces
             if piece > 1 && binary
@@ -2328,6 +2368,11 @@ function evolve!(::Type{T}, case::GHCase{T}; forest=nothing, q::Integer, ops,
             end
             for _ in 1:nk
                 IRK.step!(integ)
+                nstepped += 1
+                # The extraction (step B6), between two steps, as a find is: it reads the
+                # state and changes the working array alone.
+                xrun !== nothing && iszero(nstepped % (steps ÷ nsamples)) &&
+                    extract!(xrun, p, integ.u, integ.t)
             end
         end
         integ.t == stop || error(
@@ -2400,7 +2445,9 @@ function evolve!(::Type{T}, case::GHCase{T}; forest=nothing, q::Integer, ops,
                                   records,
                                   common_state=common_horizon === nothing ? nothing :
                                                cstate[],
-                                  merged_state=merged_state())
+                                  merged_state=merged_state(),
+                                  extraction=xrun === nothing ? nothing :
+                                             extraction_state(xrun))
                 save_run(path, U.forest, U, u; recipe=recipe, criterion=criterion,
                          run=state, filters=checkpoint_hdf5_filters,
                          sync=checkpoint_sync_to_disk, io=checkpoint_io)
@@ -2433,6 +2480,7 @@ function evolve!(::Type{T}, case::GHCase{T}; forest=nothing, q::Integer, ops,
         chunk_max = max(chunk_max, time() - chunk_start)
     end
 
+    xrun === nothing || close_extraction!(xrun)
     cost = fitmode ? agreed_fit_cost() : nothing
     return (records=records, nsteps=nsteps, nchunks=length(records) - 1,
             nregrids=nregrids, passes=passes, converged=converged,
@@ -2446,6 +2494,11 @@ function evolve!(::Type{T}, case::GHCase{T}; forest=nothing, q::Integer, ops,
             target_source=target_source, finished=finished, t=t_done,
             checkpoints_written=written, restart_file=restart_file,
             criterion_changed=criterion_changed,
+            extraction=xrun === nothing ? nothing :
+                       (rows=xrun.rows, t=xrun.t, cadence=tofloat64(xrun.cadence),
+                        paths=[extraction_paths_written(extract, s) for s in extract.spheres],
+                        radiated=xrun.radiated, nsampled=xrun.nsampled,
+                        seconds=xrun.seconds),
             fit_cost=fitmode ?
                      (build_ms=cost.build_ns / 1e6, nbuild=cost.nbuild,
                       fill_ms=cost.fill_ns / 1e6, nfill=cost.nfill,
@@ -2947,7 +3000,8 @@ function run_state(::Type{T}; chunk, t, t_chunk, nsteps, nregrids, nresamples, p
                    converged, λ_initial, growth, ρ_chunk, tr, tr_chunk, sample_t,
                    sample_track, fits, tbounds, fit_initial, hfit, binary, hlm_seed,
                    trigger_pending, hole_offsets, rollon_t0, acc, fit_cost,
-                   records, common_state=nothing, merged_state=nothing) where {T}
+                   records, common_state=nothing, merged_state=nothing,
+                   extraction=nothing) where {T}
     return (; chunk, t=plain_reals(T(t)), t_chunk=plain_reals(T(t_chunk)),
             nsteps, nregrids, nresamples, passes, converged,
             lambda_initial=plain_reals(T(λ_initial)),
@@ -2984,5 +3038,8 @@ function run_state(::Type{T}; chunk, t, t_chunk, nsteps, nregrids, nresamples, p
              (; merged=(t=plain_reals(T(merged_state.t)),
                         retired=to_plain(merged_state.retired; path="run.merged.retired"),
                         rate=plain_reals(T(merged_state.rate)),
-                        h=plain_reals(T(merged_state.h)))))...)
+                        h=plain_reals(T(merged_state.h)))))...,
+            # The extraction's (step B6): up to when each file is valid, and the
+            # running integrals.
+            (extraction === nothing ? (;) : (; extraction))...)
 end

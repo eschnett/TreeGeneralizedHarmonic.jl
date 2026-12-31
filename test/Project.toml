@@ -15,6 +15,7 @@ TOML = "fa267f1f-6049-4f14-aa54-33bafae1ed76"
 Test = "8dfed614-e22c-5e08-85e1-65c5234f0b40"
 TreeAMR = "91bc416d-811c-44c1-9bc4-b9c8bbdbbd08"
 TreeGeneralizedHarmonic = "ec251ae6-5b3e-4df5-a9c7-7e3f01cdd68c"
+TreeWaveExtract = "e87c6e3f-e56c-496c-b0c6-449688c1f190"
 
 # The package from this checkout, and the pinned dependencies the tests load
 # themselves from the same branches as the root `Project.toml`, so that
@@ -25,6 +26,8 @@ ApparentHorizonFinder = {rev = "main", url = "https://github.com/eschnett/Appare
 KorzynskiSpin = {rev = "main", url = "https://github.com/eschnett/KorzynskiSpin.jl"}
 SpacetimeMetrics = {rev = "main", url = "https://github.com/eschnett/SpacetimeMetrics.jl"}
 TreeGeneralizedHarmonic = {path = ".."}
+# By path until the package has a remote (step B6).
+TreeWaveExtract = {path = "/Users/eschnett/src/jl/TreeWaveExtract"}
 
 # TreeAMR 0.4.2, as the root `Project.toml`: the tests include its shared test
 # code, `test/shared/TreeTests.jl`, which every release from 0.3.4 on ships,

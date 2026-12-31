@@ -92,6 +92,9 @@ function mpi_compare(files, mode)
         # The ball (added 2026-12-09): both chunks ran, with the wave's error.
         ball = filter(l -> startswith(l, "ball row="), serial)
         @test length(ball) == 3 && all(l -> occursin("finite=true", l), ball)
+        # The extraction (step B6): nine samples over the two jobs, eight files.
+        @test occursin(" rows=9 ", only(filter(startswith("extraction rows="), serial)))
+        @test count(startswith("extraction file="), serial) == 8
         stop = only(filter(startswith("stop "), serial))
         @test occursin("finished=false", stop) && occursin("written=1", stop)
     end

@@ -21,12 +21,15 @@ StaticArrays = "90137ffa-7385-5640-81b9-e52037218182"
 TOML = "fa267f1f-6049-4f14-aa54-33bafae1ed76"
 TreeAMR = "91bc416d-811c-44c1-9bc4-b9c8bbdbbd08"
 TreeMultiPatch = "7cd1219e-1b18-4d4d-a931-ceef91256e6d"
+TreeWaveExtract = "e87c6e3f-e56c-496c-b0c6-449688c1f190"
 
 [sources]
 ApparentHorizonFinder = {rev = "main", url = "https://github.com/eschnett/ApparentHorizonFinder.jl"}
 IMEXRungeKutta = {rev = "main", url = "https://github.com/eschnett/IMEXRungeKutta.jl"}
 KorzynskiSpin = {rev = "main", url = "https://github.com/eschnett/KorzynskiSpin.jl"}
 SpacetimeMetrics = {rev = "main", url = "https://github.com/eschnett/SpacetimeMetrics.jl"}
+# By path until the package has a remote (step B6).
+TreeWaveExtract = {path = "/Users/eschnett/src/jl/TreeWaveExtract"}
 
 [compat]
 AbstractSphericalHarmonics = "1.2"
@@ -46,4 +49,5 @@ StaticArrays = "1"
 TOML = "1"
 TreeAMR = "0.4.2"
 TreeMultiPatch = "0.1.5"
+TreeWaveExtract = "0.1"
 julia = "1.13"
