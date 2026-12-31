@@ -7183,10 +7183,29 @@ the device it differs by at most `3.6·10⁻¹²` where the largest value is `4.
 the shells by `2.2·10⁻¹⁹` of `1.3·10⁻⁴`: with the closures inlined, the compiler fuses
 other multiply-adds.
 
+**In step H5's run the GPUs that hold only shells set the pace.** Its tree is on an older
+stack (TreeAMR 0.3.12, KernelAbstractions 0.9.48, CUDA 6.4.2). One right-hand side of the
+run at `1/96`, from its checkpoint at `t = 156 M` on four H100s of 722 blocks each. The
+columns by GPU are the kernel's nanoseconds per owned point; the steps are the 335 to
+`157 M`, compilation included:
+
+| Trillium job | cube only | cube and shells | shells only | shells only | right-hand side | the steps |
+|---|---|---|---|---|---|---|
+| 1718057, the kernel before | 5.8 | 5.6 | 5.5 | 5.5 | 141 ms | 207 s |
+| 1730307, this kernel | 2.2 | 4.6 | 5.8 | 5.9 | 140 ms | 203 s |
+| 1730432, with TreeMultiPatch 0.1.6's maps too | 2.2 | 2.6 | 3.0 | 3.0 | 113 ms | 173 s |
+
+- **The kernel's change alone gains the run nothing**: it is the cube's, and every step
+  waits for the slowest GPU. A mean over the blocks, as in the tables above, does not
+  predict a run whose ranks hold different kinds of block.
+- **The shells' time there was their map's closures.** Without them a shell point costs
+  3.0 ns, near the 2.70 above. The same maps with closures cost 3.49 ns on the current
+  stack, so the older one pays more for them; which of its packages does is not known
+  **(open)**.
+- The rows at `157 M` agree with the old kernel's to `4·10⁻⁹`.
+
 **(open)** How the cube's gain divides between the early path and the closures; the
-"before" rows on an H200 (Trillium job 1719109, queued). The production run's own
-tree (TreeAMR 0.3.12) was timed at 5.6 ns on the GPUs that hold only shells too, where
-this mesh gives 3.91 before the change; why is not known.
+"before" rows on an H200 (Trillium job 1719109, queued).
 
 ### The right-hand side on a CPU
 
