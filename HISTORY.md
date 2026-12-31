@@ -123,6 +123,7 @@ The briefs of the finished steps are under
   - [Single black holes: recommended settings](CODE.md#single-black-holes-recommended-settings)
   - [The analysis cadence on an H200](CODE.md#the-analysis-cadence-on-an-h200)
   - [The right-hand side on an H200](CODE.md#the-right-hand-side-on-an-h200)
+  - [The ball's right-hand side on an H100 (2026-12-30)](#the-balls-right-hand-side-on-an-h100-2026-12-30)
   - [The right-hand side on a CPU](CODE.md#the-right-hand-side-on-a-cpu)
   - [The run scripts](#the-run-scripts)
 - [Binary black holes](#binary-black-holes)
@@ -1748,6 +1749,33 @@ That is 4.5× to 7× per step. At `128³` the first column's change alone gives 
 
    **(Done 2026-10-05 by the second route:** nothing in the kernel is a closure
    any more, and forcing inlining changes nothing — below.**)**
+
+### The ball's right-hand side on an H100 (2026-12-30)
+
+A timing of step H5's run on 2026-12-30 (Trillium job 1718057, its older tree on TreeAMR
+0.3.12) gave 5.6 ns a point for the ball's kernel on an H100, a third of the run's time,
+against 1.1 ns for the tuned brick kernel on an H200, and asked why. The numbers and what
+was changed are `CODE.md`'s, "The ball's right-hand side on an H100" (Trillium job
+1719107). What the study tried:
+
+- **The first timings were useless.** On Trillium's login node, whose H100s are shared,
+  one kernel took 25 and 58 ms within one run. Instruction counts from there held; times
+  were taken in jobs with a GPU of their own.
+- **A launch per kind of block was built and taken out again.** It was the suspected fix,
+  since the joint kernel has 22784 instructions and 1480 `STL` against 8856 and 455 for
+  the shells alone. It gained nothing (35.6 ms against 35.1 ms): code that a point does
+  not run costs it next to nothing.
+- **`gh_rhs_point!`'s order.** Until then a point outside every layer was tested for after
+  the choice of the acting hole and after `F` had been collected, and stored through a
+  closure. The interior's branches had kept the closures that the kernel without a hole
+  lost on 2026-10-05.
+- **Forcing inlining** (`CUDABackend(always_inline = true)`) takes the changed kernel from
+  35.1 to 30.1 ms, by inlining the atlas's closures. TreeMultiPatch then wrote its maps
+  without them (its commit `3d91260`, released as 0.1.6 the same day), which gives 31.0 ms
+  without the flag
+  (job 1720486). The prototype of it in `bench/ball_rhs_variants.jl` had promised a shell
+  point at 2.50 ns, measured in a kernel of the shells alone; in the package's kernel it
+  is 2.70.
 
 ### The right-hand side on a CPU
 
