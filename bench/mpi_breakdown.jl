@@ -19,7 +19,8 @@
 #     and its unpacks alone, through TreeAMR's internals as its
 #     `bench/mpi.jl` does; what a fill costs beyond their sum is the messages,
 #     the host staging, the boundary hook and the synchronizations;
-#   * `kernel`, the fused right-hand-side kernel alone;
+#   * `kernel`, the fused right-hand-side kernel alone, and `unify`, the
+#     exchange that makes every copy of a shared point one value;
 #   * `rhs`, a whole `gh_rhs!`, and `step`, a whole RK4 step.
 #
 # Rank 0 prints each rank's time for each (ms), and each rank's load: blocks
@@ -28,7 +29,7 @@
 # by kind — a sender computes what it sends, prolongation included.
 #
 # Options (`key=value`): L=32 N=32 roots=4 radii=16,8,4 q=4 cfl=1/2 reps=5
-# backend=cpu|cuda mpi=false deviceaware=false
+# backend=cpu|cuda|amdgpu mpi=false deviceaware=false
 
 using TreeAMR
 using TreeGeneralizedHarmonic
@@ -50,18 +51,9 @@ if use_mpi
     @eval using MPI
     MPI.Init()
 end
-backend = if opt("backend", "cpu") == "cuda"
-    @eval using CUDA
-    if use_mpi
-        node = MPI.Comm_split_type(MPI.COMM_WORLD, MPI.COMM_TYPE_SHARED,
-                                   MPI.Comm_rank(MPI.COMM_WORLD))
-        Base.invokelatest(() -> CUDA.device!(MPI.Comm_rank(node) % length(CUDA.devices())))
-        MPI.free(node)
-    end
-    Base.invokelatest(() -> CUDA.CUDABackend())
-else
-    TGH.CPU()
-end
+# `cpu`, `cuda` or `amdgpu`; over MPI one device per rank.
+include(joinpath(@__DIR__, "script_backend.jl"))
+backend = script_backend(opt("backend", "cpu"); mpi=use_mpi)
 comm = use_mpi ? communicator(MPI.COMM_WORLD;
                               deviceaware=opt("deviceaware", "false") in ("true", "1")) :
        communicator(nothing)
@@ -136,8 +128,7 @@ for (tag, lv) in sort!(unique(pairs); by=first)
     row("  $name locals", timed(() -> st === nothing ? nothing :
                                       TreeAMR.run_phase!(U.work, U.work, st.locals,
                                                          U.nvars, be;
-                                                         factors=U.factors,
-                                                         rotvars=U.rotvars)))
+                                                         tables=U.tables)))
     r = st === nothing ? nothing : st.remote
     any(TreeAMR.allgather(comm, r !== nothing)) || continue
     bufs = r === nothing ? nothing : TreeAMR.stagebuffers(r, U.nvars, be, forest)
@@ -147,7 +138,9 @@ for (tag, lv) in sort!(unique(pairs); by=first)
                                        TreeAMR.unpack_stage!(U, r, bufs, be)))
 end
 row("kernel", timed(() -> map_blocks!(TGH.gh_rhs_kernel!, U,
-                                      TGH.gh_rhs_kernel_args(p, du, t)...)))
+                                      TGH.gh_rhs_kernel_args(p, du, t)...;
+                                      workgroupsize=p.workgroupsize)))
+row("unify", timed(() -> TGH.unify_state!(du, p)))
 row("rhs", timed(() -> gh_rhs!(du, u, p, t)))
 integ = gh_integrator(p, copy(u), (t, t + 1000dt); dt=dt)
 row("step", timed(() -> TGH.IRK.step!(integ)))

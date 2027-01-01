@@ -6,7 +6,7 @@
 #
 #   BENCH_MODE     step | driver | scan   (default step)
 #   BENCH_CASE     wave | hole | wave,hole (default wave)
-#   BENCH_BACKEND  cpu | cuda | metal     (default cpu)
+#   BENCH_BACKEND  cpu | cuda | amdgpu | metal (default cpu)
 #   BENCH_T        Float64 | Float32      (default Float64)
 #   BENCH_N        points per block edge  (default 16)
 #   BENCH_ROOTS_WAVE, BENCH_ROOTS_HOLE    roots per edge (default 8 and 2:
@@ -32,8 +32,9 @@
 # and any the hole's radius checks refuse; one row per size, in ns per point.
 # driver: `evolve!` for three chunks after one to compile;
 # it runs on any version of the package, which is how `main` is compared.
-# `cuda` and `metal` need the device package in the environment (again a
-# scratch copy: neither is a dependency of this package).
+# `cuda`, `amdgpu` and `metal` need the device package in the environment (a
+# scratch copy, or SimLaunch's `env = "cuda"` or `"amdgpu"`: none is a
+# dependency of this package).
 using TreeAMR, TreeGeneralizedHarmonic, KernelAbstractions, Printf, Statistics
 include(joinpath(pkgdir(TreeGeneralizedHarmonic), "test", "helpers", "evolution_cases.jl"))
 
@@ -49,10 +50,11 @@ const REPS = parse(Int, get(ENV, "BENCH_REPS", "5"))
 const SIMDKW = haskey(ENV, "BENCH_SIMD") ? (; simd_width=parse(Int, ENV["BENCH_SIMD"])) : (;)
 const q = 4
 
-if BK == "cuda"
-    @eval using CUDA
-    CUDA.allowscalar(false)
-    const backend = CUDABackend()
+if BK in ("cuda", "amdgpu")
+    # `script_backend.jl` loads the device package into `Main`.
+    include(joinpath(@__DIR__, "script_backend.jl"))
+    const backend = script_backend(BK)
+    Base.invokelatest(() -> getfield(Main, BK == "cuda" ? :CUDA : :AMDGPU).allowscalar(false))
 elseif BK == "metal"
     @eval using Metal
     Metal.allowscalar(false)
@@ -224,7 +226,7 @@ function scan_mode(CASE)
                     first(split(sprint(showerror, e), '\n')))
         end
         GC.gc(true)
-        BK == "cuda" && CUDA.reclaim()
+        BK in ("cuda", "amdgpu") && script_device_reclaim(backend)
     end
 end
 

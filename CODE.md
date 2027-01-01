@@ -99,6 +99,7 @@ research project; the inherited documents live in `notes/`.
   - [The right-hand side on an H200](#the-right-hand-side-on-an-h200)
   - [The ball's right-hand side on an H100](#the-balls-right-hand-side-on-an-h100)
   - [The right-hand side on a CPU](#the-right-hand-side-on-a-cpu)
+  - [The right-hand side on an MI250X](#the-right-hand-side-on-an-mi250x)
 - [Binary black holes (proposed)](#binary-black-holes-proposed)
   - [What the single holes hand over](#what-the-single-holes-hand-over)
   - [A case without a background](#a-case-without-a-background)
@@ -5569,7 +5570,7 @@ says that TreeAMR's `[compat]` selects **0.1.1**.
 | `src/benchmark.jl` | per-phase timings in TreeWave's format |
 | `test/` | one `*_tests.jl` per section above, `prerequisite_tests.jl` (what the two pinned dependencies must still provide), `type_tests.jl`, `threading_tests.jl`, `device_tests.jl`, the standalone `thread_workload.jl`, the runner's `runtests.jl` and `test_groups.jl`, and `test/helpers/`, what more than one file shares: `evolution_cases.jl` — the runs the convergence and noise studies are made of, a helper because what it wraps is the integrator loop (after TreeAMR's `test/wave.jl`) — `pointwise_backgrounds.jl`, `plummer_star.jl` and `common.jl`. `pointwise.jl`'s tests are **two** files over the helper `pointwise_backgrounds.jl` — `pointwise_tests.jl` for the algebra as a function of the state, `pointwise_identity_tests.jl` for the two identities that need derivatives of it — because between them they compile the metric library's nested dual passes for six backgrounds at two precisions. The interface-order table has a file of its own, `interface_tests.jl`, rather than a testset in `convergence_tests.jl`: it is fifteen evolutions on a mesh where the ghost fill costs four times what it costs on a uniform one, and separating it keeps the cheap order study cheap. The hole has `interior_tests.jl` (the profiles, the core rule, the masks, the radius assertions, and one right-hand-side evaluation on a mesh), `driver_tests.jl` (the runs), the hole fixture in `evolution_cases.jl`, and the **standalone** `test/hole_runs.jl` — the `t = 50 M` runs, `q = 4`, and the two harmonic charts, which are minutes rather than seconds and are run by hand with their numbers recorded here (following `PLAN.md`'s instruction to put what cannot fit a test file in a script under `test/`). The range projection has `bounds_tests.jl` (the projection on synthetic states and on every background, its `Float32` row, planted failures on the fixture's mesh, and the bitwise control) and `hole_runs.jl`'s `bounds` section. The layer's calibration has the E3 target `CurvatureTarget` in `evolution_cases.jl`, its claims in `interior_tests.jl` and `driver_tests.jl`, and `hole_runs.jl`'s `calibration` section. The tracked geometry has `tracking_tests.jl` — the real harmonics against `AbstractSphericalHarmonics`, the seed against the charts' quartic, the depth of an oblate spheroid, the footprint guard on a non-spherical surface, the e-folds against `dispersion.jl`, the bit-identity of a fitted sphere with step 5's layer, one find of the fixture, and the tracked runs — and `evolution_cases.jl`'s shell norms are the interior's own `shell_mask`. The fitted target has `fit_tests.jl` — the fit's harmonics against `shape_series` and `ash_evaluate`, the whole ansatz recovered by `solve_fit`, the static hole's fit against its truncation and the interpolation order, the validity sweep on three holes and the `g_ab` mean control, the evaluator against the model at `Float64` and `Float32`, and the fit of the tracked run's final state; and the `:fitted` right-hand side against `:damped`'s bit for bit, the fixture's `:fitted` run to `0.15 M` and one chunk of it at `Float32` — and `fitted_fixture` is in `evolution_cases.jl` beside `tracked_fixture_run`, the one tracked run `tracking_tests.jl` and `fit_tests.jl` share; `hole_runs.jl` has a `fitted` section (the fixture's initial-data study to `1 M`, the boosted seed, harmonic `a = 9/10`); GH-3's matter term has `matter_tests.jl` — the acceptance on a static star with its `EinsteinTensor` matter, the lanes with matter, the anti-Cowling run, and a test adapter (`SampledMatter`) shaped as TreeGRRMHD's will be; the star and its fixed matter are `plummer_star.jl`'s, which the standalone damping study `star_runs.jl` (one run) and `star_study.jl` (its tables) share; GH-4's verbs have `verbs_tests.jl` — a script's integrator over two sets, and the limiters, the speed and the initial state on a segment |
 | `bin/` | `gh.jl` (the CLI, after GHSO2's `gh3d.jl`), viewers, `benchmark.jl`, `backend.jl`, own `Project.toml` |
-| `jobs/` | [SimLaunch](https://github.com/eschnett/SimLaunch.jl) job specs: what a cluster job runs and what it needs, per site — `gate.toml` (the gate tier in three runs side by side on one node, which `ci/gate.sh` submits; "The suite's tiers, and where each runs"), `full.toml` (the full tier), `mpi-gpu.toml`, `mpi-steps.toml` and `mpi-breakdown.toml` (the MPI port on four H200s) and `h4-pair.toml` (step H4's pair on Trillium), among others. SimLaunch writes the batch script, the environments and the SimWatch files; the Julia scripts they run are unchanged. The MPI scripts (`bench/symmetry_mpi_*.sh`) stay until a spec's first job has matched one of theirs (`CLAUDE.md`, "Commands") |
+| `jobs/` | [SimLaunch](https://github.com/eschnett/SimLaunch.jl) job specs: what a cluster job runs and what it needs, per site — `gate.toml` (the gate tier in three runs side by side on one node, which `ci/gate.sh` submits; "The suite's tiers, and where each runs"), `full.toml` (the full tier), `mpi-gpu.toml`, `mpi-steps.toml` and `mpi-breakdown.toml` (the MPI port on four H200s), `frontier-gpu.toml`, `frontier-mpi.toml`, `frontier-mpi-bench.toml` and `frontier-mpi-breakdown.toml` (the same device rows on Frontier's MI250X GCDs, `backend=amdgpu` through `bench/script_backend.jl`) and `h4-pair.toml` (step H4's pair on Trillium), among others. SimLaunch writes the batch script, the environments and the SimWatch files; the Julia scripts they run are unchanged. The MPI scripts (`bench/symmetry_mpi_*.sh`) stay until a spec's first job has matched one of theirs (`CLAUDE.md`, "Commands") |
 
 **Inconsistent:** the `test/` row says `prerequisite_tests.jl` checks what
 "the two pinned dependencies" must still provide; the dependencies
@@ -7497,6 +7498,73 @@ code.)
 inferred from the native code and the clock.
 
 **On the CPU the kernel's algebra runs on SIMD lanes.** Bit-identity across thread counts is unaffected — a block is one thread's.
+
+### The right-hand side on an MI250X
+
+On an AMD GPU the right-hand-side kernel is launched, as on every backend, with the
+backend's own workgroup. `GHProblem`'s `workgroupsize` asks for another, and TreeAMR's
+`map_blocks!` builds the kernel for it. Only such a kernel gets a launch bound from
+AMDGPU.jl; without one the compiler budgets registers for a workgroup of 1024, 128 a
+lane on gfx90a, and the kernel spills. No size is the default, because the one that
+halves the gauge wave's cost doubles a hole's.
+
+**The gauge wave's kernel** (OLCF job 6188839: AMDGPU.jl 2.13.1 on the system's ROCm
+7.0.2, KernelAbstractions 0.10.9; one MI250X GCD; 512 blocks of `32³`, ns per owned
+point):
+
+| Kernel | ns/pt | VGPRs | spilled | occupancy |
+|---|---|---|---|---|
+| the backend's choice, unbounded | 26.0 | 128 | 913 | 4 |
+| the same, `(32, 4, 1, 1)` passed at the launch | 57.4 | 128 | 913 | 4 |
+| built for `(64, 1, 1, 1)` | **9.2** | 486 | 0 | 1 |
+| built for 64–256 lanes, other shapes | 9.8–12.1 | 486 | 0 | 1 |
+| built for 512 lanes | 17–19 | 256 | 369 | 2 |
+| built for 1024 lanes | 51–53 | 128 | 851 | 4 |
+
+**The hole's right-hand side** (`bench/stepping.jl`'s, with scatter and fill, ns per
+owned point; unbounded in job 6188839, `(64, 1, 1, 1)` in job 6198014):
+
+| Mesh | wave, unbounded | wave, 64×1 | hole, unbounded | hole, 64×1 |
+|---|---|---|---|---|
+| `16³`, 512 blocks | 30.9 | 17.6 | 36.1 | 71.4 |
+| `24³`, 512 blocks | 25.9 | 13.0 | 24.9 | 42.7 |
+| `32³`, 64 (wave), 120 (hole) | 28.2 | 10.7 | 25.4 | 32.9 |
+
+With `(64, 1, 1, 1)` the tracked `:fitted` octant hole's evolution took 1.28× as long as
+in job 6178724 (AMDGPU.jl 2.8, unbounded), and every printed digit of its record, and
+of the ball's wave, pair and seam, was the same.
+
+The other seven GCDs of the node busy or idle, and the host at 1, 7 or 56 threads,
+changed nothing (job 6188841). Scatter and ghost fill cost the gauge wave 1.9 ns a
+point at `32³`, 2.5 at `24³` and 4.1 at `16³`.
+
+**The workgroup on a hole's kernel** (OLCF job 6217314, `jobs/frontier-holes.toml`; the
+kernel alone, ns per owned point; *packed* is the fastest of the shapes that fill the
+wavefronts at that block size):
+
+| Kernel | Block | backend's | `(64, 1, 1)` | packed |
+|---|---|---|---|---|
+| octant, `:fitted`, algebraic source | `16³` | **20.2** | 56.9 | 21.6 `(17, 5, 3)` |
+| | `24³` | 17.0 | 36.7 | **16.5** `(25, 5, 2)` |
+| | `32³` | 20.2 | 29.5 | **16.8** `(11, 11, 1)` |
+| | `48³` | 17.0 | 20.0 | **14.7** `(49, 5, 1)` |
+| `:damped`, sampled source | `16³` | 20.1 | 55.9 | **19.8** `(17, 5, 3)` |
+| | `32³` | 20.4 | 27.9 | **16.0** `(11, 11, 1)` |
+| gauge wave | `16³` | 26.6 | 13.1 | **9.4** `(17, 1, 3)` |
+| | `32³` | 25.5 | 9.6 | **8.3** `(7, 3, 3)` |
+
+A hole's kernel costs 0.8 to 1.2 µs a wavefront in every shape of up to 256 lanes, with 27 %
+of its lanes in use or 98 %: a workgroup of powers of two leaves lanes empty on a box of
+`N + 1` points an edge, and pays for them. Packing them recovers that and 1 to 22 % more,
+except at `16³` on the octant, where the backend's own choice stays ahead. That is too little,
+and too tied to the block size, for a default; a long run at `32³` can ask for
+`workgroupsize = (11, 11, 1, 1)`, about 14 % of its right-hand side.
+
+**(open)** A hole's kernel does not fit the GCD's registers. Bound to 256 lanes or fewer it
+has all 512 vector registers of a lane and still spills about 650 (1400 to 1825 unbounded);
+the gauge wave's fits, with 486, and runs twice as fast. No workgroup mends that. Splitting
+the kernel, or fewer values live at once, is what is left between the GCD's 15–20 ns a point
+and the H200's 1.05–1.74 (`bench/gauge_source_cost.jl`).
 
 ## Binary black holes (proposed)
 

@@ -985,8 +985,16 @@ default, is the host's ([`default_simd_width`](@ref) — four `Float64` on AVX2 
 aarch64, eight with AVX-512, one on a device), and `1` is the scalar kernel. The
 lanes compute the scalar kernel's numbers to roundoff, and the same numbers at any
 thread count.
+
+`workgroupsize` is the right-hand-side kernel's workgroup on a device (added
+2026-12-18; `CODE.md`, "The right-hand side on an MI250X"): a tuple with a size per
+axis of its launch, the three of a block's box and the block axis (`1`), or
+`nothing`, the default, for the backend's own choice. TreeAMR's `map_blocks!` builds
+the kernel for it, and an AMD GPU then bounds the kernel's registers by it, which
+speeds some of the package's kernels up and slows others down: measure it on the
+case at hand. The CPU ignores it. Any size gives the same numbers bit for bit.
 """
-struct GHProblem{T,G,q,HASH,DISS,INT,W,F,S,H,D,O,V,C,I,A,X,Y,B}
+struct GHProblem{T,G,q,HASH,DISS,INT,W,F,S,H,D,O,V,C,I,A,X,Y,B,K}
     U::F
     schedule::S
     Hsrc::H                      # the sampled gauge source, or `nothing`
@@ -1027,6 +1035,10 @@ struct GHProblem{T,G,q,HASH,DISS,INT,W,F,S,H,D,O,V,C,I,A,X,Y,B}
     # a forest of patches (`ball.jl`). Last, so that every method that names the
     # leading parameters dispatches as before.
     ball::B
+    # The right-hand-side kernel's workgroup on a device (added 2026-12-18), a
+    # tuple a size per axis of its launch, or `nothing` for the backend's own.
+    # After `ball`, for the same reason.
+    workgroupsize::K
 end
 
 function GHProblem(U::FieldSet{T,3}, schedule, case::GHCase{T}; q::Integer,
@@ -1034,7 +1046,8 @@ function GHProblem(U::FieldSet{T,3}, schedule, case::GHCase{T}; q::Integer,
                    accounting=nothing, target=nothing, fits=nothing,
                    t_target=zero(T), target_rate::Bool=false, trail=zero(T),
                    target_exact::Bool=false, simd_width=nothing, layout=nothing,
-                   frozen::Bool=false) where {T}
+                   frozen::Bool=false,
+                   workgroupsize=nothing) where {T}
     q ≥ 2 && iseven(q) || throw(ArgumentError(
         "the finite-difference order must be even and at least 2, so that " *
         "the centered stencils have an integer half-width q/2 and CODE.md's " *
@@ -1167,14 +1180,16 @@ function GHProblem(U::FieldSet{T,3}, schedule, case::GHCase{T}; q::Integer,
     # asks for another — `simd_width = 1` is the scalar kernel.
     W = simd_width === nothing ? default_simd_width(T, backend, U.forest.N) :
         check_simd_width(simd_width, T, backend, U.forest.N)
+    wg = check_workgroupsize(workgroupsize)
     return GHProblem{T,U.G,Int(q),HASH,DISS,INT,W,typeof(U),typeof(schedule),
                      typeof(Hsrc),typeof(diag),typeof(origins),
                      typeof(spacings),typeof(case),typeof(interior),
-                     typeof(accounting),typeof(target),typeof(fits),typeof(ball)}(
+                     typeof(accounting),typeof(target),typeof(fits),typeof(ball),
+                     typeof(wg)}(
         U, schedule, Hsrc, diag, origins, spacings, case, interior,
         accounting, target, fits, T(t_target), target_rate, T(trail),
         target_exact, hasdirichlet, Val(U.G),
-        Val(Int(q)), Val(HASH), Val(DISS), Val(INT), Val(W), ball)
+        Val(Int(q)), Val(HASH), Val(DISS), Val(INT), Val(W), ball, wg)
 end
 
 # A forest of patches needs its atlas: the positions are logical without it.
@@ -1277,11 +1292,13 @@ function with_interior(p::GHProblem{T,G,q,HASH,DISS,INT0,W}, interior;
     return GHProblem{T,G,q,HASH,DISS,INT,W,typeof(p.U),typeof(p.schedule),
                      typeof(p.Hsrc),typeof(p.diag),typeof(p.origins),
                      typeof(p.spacings),typeof(p.case),typeof(interior),
-                     typeof(p.accounting),typeof(target),typeof(fits),typeof(p.ball)}(
+                     typeof(p.accounting),typeof(target),typeof(fits),typeof(p.ball),
+                     typeof(p.workgroupsize)}(
         p.U, p.schedule, p.Hsrc, p.diag, p.origins, p.spacings, p.case,
         interior, p.accounting, target, fits, T(t_target), target_rate,
         T(trail), target_exact, p.hasdirichlet,
-        p.valG, p.valq, p.valH, p.valdiss, Val(INT), p.valsimd, p.ball)
+        p.valG, p.valq, p.valH, p.valdiss, Val(INT), p.valsimd, p.ball,
+        p.workgroupsize)
 end
 
 """
@@ -1309,11 +1326,11 @@ function with_case(p::GHProblem{T,G,q,HASH,DISS,INT,W}, case::GHCase{T};
                      typeof(q2.schedule),typeof(Hsrc),typeof(q2.diag),
                      typeof(q2.origins),typeof(q2.spacings),typeof(case),
                      typeof(interior),typeof(q2.accounting),typeof(q2.target),
-                     typeof(q2.fits),typeof(q2.ball)}(
+                     typeof(q2.fits),typeof(q2.ball),typeof(q2.workgroupsize)}(
         q2.U, q2.schedule, Hsrc, q2.diag, q2.origins, q2.spacings, case, interior,
         q2.accounting, q2.target, q2.fits, q2.t_target, q2.target_rate, q2.trail,
         q2.target_exact, q2.hasdirichlet, q2.valG, q2.valq, q2.valH, q2.valdiss,
-        q2.valint, q2.valsimd, q2.ball)
+        q2.valint, q2.valsimd, q2.ball, q2.workgroupsize)
 end
 
 """
@@ -1538,7 +1555,8 @@ sphere's `du` is first set to the hook's rate ([`ball_wall_rates!`](@ref)).
 function rhs!(du, p::GHProblem, t; matter=nothing)
     if p.ball === nothing
         map_blocks!(gh_rhs_kernel!, p.U,
-                    gh_rhs_kernel_args(p, du, t, bind_matter(matter, p.U))...)
+                    gh_rhs_kernel_args(p, du, t, bind_matter(matter, p.U))...;
+                    workgroupsize=p.workgroupsize)
     else
         # The cube and the shells (step B5), `ball.jl`: one launch over the closed
         # range, the branch per block on its patch; then the prescribed sphere's

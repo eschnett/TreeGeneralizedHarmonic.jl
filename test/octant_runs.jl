@@ -398,20 +398,9 @@ ratio_expected = axis == 3 ? contraction_expected * (r_pole / r_equator) :
 r_hmin = axis == 3 ? r_pole * contraction_expected :
          min(r_pole, r_equator * contraction_expected)
 
-backend = if opt("backend", "cpu") == "cuda"
-    @eval using CUDA
-    if use_mpi
-        # One GPU per rank: the rank's place among the ranks of its node,
-        # TreeAMR's `test/mpi_device_workload.jl`.
-        node = MPI.Comm_split_type(MPI.COMM_WORLD, MPI.COMM_TYPE_SHARED,
-                                   MPI.Comm_rank(MPI.COMM_WORLD))
-        Base.invokelatest(() -> CUDA.device!(MPI.Comm_rank(node) % length(CUDA.devices())))
-        MPI.free(node)
-    end
-    Base.invokelatest(() -> CUDA.CUDABackend())
-else
-    TreeGeneralizedHarmonic.CPU()
-end
+# `cpu`, `cuda` or `amdgpu`; over MPI one device per rank (`bench/script_backend.jl`).
+include(joinpath(@__DIR__, "..", "bench", "script_backend.jl"))
+backend = script_backend(opt("backend", "cpu"); mpi=use_mpi)
 comm = use_mpi ? communicator(MPI.COMM_WORLD;
                               deviceaware=opt("deviceaware", "false") in ("true", "1")) :
        nothing

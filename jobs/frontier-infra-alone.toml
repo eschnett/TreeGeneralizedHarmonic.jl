@@ -1,0 +1,38 @@
+# The right-hand-side kernel and a step on one GCD with the rest of the node
+# idle, and the step at 1, 7 and 56 Julia threads (added 2026-12-16): against
+# `jobs/frontier-infra.toml`'s rows, where all eight GCDs are busy, what the
+# other seven cost a run, and whether the host's threads matter to a step on a
+# device.
+#
+#     simlaunch submit <study> jobs/frontier-infra-alone.toml --site frontier --queue batch
+#
+# One run after another, each with the whole node; each uses the first GCD.
+name = "frontier-infra-alone"
+julia = "1.13"                      # the package's floor (CLAUDE.md, "Repository facts")
+site = "frontier"
+env = "amdgpu"
+time = "1:00:00"
+resources = { gpus = 8 }
+mode = "sequential"
+threads = 7
+
+[[run]]
+label = "probe-n32-alone"
+cmd = "bench/rhs_amdgpu_probe.jl N=32 roots=8 out=out"
+
+[[run]]
+label = "stepping-t7"
+cmd = "bench/stepping.jl"
+vars = { BENCH_BACKEND = "amdgpu", BENCH_MODE = "step", BENCH_CASE = "wave,hole" }
+
+[[run]]
+label = "stepping-t1"
+cmd = "bench/stepping.jl"
+threads = 1
+vars = { BENCH_BACKEND = "amdgpu", BENCH_MODE = "step", BENCH_CASE = "wave,hole" }
+
+[[run]]
+label = "stepping-t56"
+cmd = "bench/stepping.jl"
+threads = 56
+vars = { BENCH_BACKEND = "amdgpu", BENCH_MODE = "step", BENCH_CASE = "wave,hole" }

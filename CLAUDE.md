@@ -602,6 +602,31 @@ mpiexec --bind-to none -n 4 julia --threads=8 --project=<hpcx-env> test/octant_r
 julia test/harmonic_spin_study.jl
 ```
 
+**On Frontier** (OLCF, MI250X): only device runs make sense there — a job
+gets a whole node, eight GCDs — and Erik carries SimLaunch's bundles over its
+relay with Globus and runs `relay submit` on a login node, so `prepare` and
+`submit` only write bundles into `~/frontier-relay/to-frontier/`. Every script
+that takes `backend=` takes `amdgpu` (`bench/script_backend.jl`;
+`BENCH_BACKEND=amdgpu` for `bench/stepping.jl`). `jobs/frontier-gpu.toml` is
+the device rows on one GCD each, side by side; `jobs/frontier-mpi.toml` the
+octant hole and the ball pair over Cray MPICH, compared with the serial run by
+its last octant run; `jobs/frontier-mpi-bench.toml` the step's cost
+over ranks and `jobs/frontier-mpi-breakdown.toml` where it goes; `jobs/frontier-infra.toml` and
+`jobs/frontier-infra-alone.toml` the kernel's workgroup and block size, a
+node's other GCDs busy or idle, and a step's host threads;
+`jobs/frontier-holes.toml` the kernel's workgroup on the hole cases
+(`bench/rhs_amdgpu_probe.jl`, `case=`). A workgroup measured on the wave says nothing
+of a hole. Run a script on the CPU before bundling it: a job waits for days. `[after]` does
+not run through the relay. The specs pin
+`julia = "1.13"`, which needs juliaup's `1.13` channel on Frontier (`juliaup add
+1.13`): `release` alone is refused even while it is 1.13. Check a spec
+with `--dry-run`, and give `--queue batch` when more than one job is queued
+(the `debug` QOS takes one job a user):
+
+```bash
+simlaunch submit <study> jobs/frontier-gpu.toml --site frontier --dry-run
+```
+
 **On Nibi** (the `nibi-hpc` skill has the cluster): step H3's `v = 3/10` pair
 ran on eight H100s of one node from an environment with Symmetry's HPC-X
 environment's `Project.toml` and `Manifest.toml` and

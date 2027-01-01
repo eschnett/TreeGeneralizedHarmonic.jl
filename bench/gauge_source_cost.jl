@@ -31,12 +31,9 @@ const N = parse(Int, get(OPTS, "N", "16"))
 const ROOTS = parse(Int, get(OPTS, "roots", "4"))
 const REPS = parse(Int, get(OPTS, "reps", "20"))
 const SOURCES = split(get(OPTS, "sources", "none,sampled,ks,accel,two,dh,roll"), ',')
-const backend = if get(OPTS, "backend", "cpu") == "cuda"
-    @eval using CUDA
-    Base.invokelatest(() -> CUDA.CUDABackend())
-else
-    KernelAbstractions.CPU()
-end
+# `cpu`, `cuda` or `amdgpu` (`script_backend.jl`).
+include(joinpath(@__DIR__, "script_backend.jl"))
+const backend = script_backend(get(OPTS, "backend", "cpu"))
 sync() = KernelAbstractions.synchronize(backend)
 
 box = ntuple(_ -> (T(2), T(6)), 3)
@@ -88,7 +85,8 @@ for name in SOURCES, W in widths
     best = Inf
     for _ in 1:REPS
         t0 = time_ns()
-        map_blocks!(TGH.gh_rhs_kernel!, p.U, args...)
+        # as `rhs!` launches it, with the problem's workgroup
+        map_blocks!(TGH.gh_rhs_kernel!, p.U, args...; workgroupsize=p.workgroupsize)
         sync()
         best = min(best, (time_ns() - t0) / 1e9)
     end

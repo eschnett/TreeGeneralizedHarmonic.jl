@@ -31,6 +31,18 @@ function default_simd_width(::Type{T}, backend, N::Integer) where {T}
     return W
 end
 
+# A workgroup as GHProblem takes it: `nothing`, or a size per axis of the kernel's
+# launch (a block's three and the block axis).
+check_workgroupsize(::Nothing) = nothing
+function check_workgroupsize(wg)
+    wg isa Tuple && length(wg) == 4 && all(n -> n isa Integer && n ≥ 1, wg) ||
+        throw(ArgumentError(
+            "the right-hand-side kernel's workgroup is a size per axis of its " *
+            "launch, a block's three and the block axis, such as (64, 1, 1, 1), " *
+            "or nothing for the backend's own choice, but got $(repr(wg))"))
+    return ntuple(d -> Int(wg[d]), Val(4))
+end
+
 # The width of the host's vector registers in bytes, as the kernel uses them.
 function simd_vector_bytes()
     Sys.ARCH === :x86_64 || return 32
