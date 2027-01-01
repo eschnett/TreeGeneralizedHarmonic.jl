@@ -1,0 +1,93 @@
+# The package over MPI on one LUMI-G node, a rank per GCD or more (added
+# 2027-01-01): `jobs/frontier-mpi.toml`'s rows, whose comments say what they
+# check — the tracked `:fitted` hole on the octant at 2, 4 and 8 ranks, through
+# host buffers and with the device buffers handed to MPI, each against the serial
+# run on one GCD (`octant-compare`), and the head-on pair on the ball at 2 and 8.
+#
+#     simlaunch snapshot <copy> --study <study> --note "<what for>"
+#     simlaunch prepare <study> --site lumi --spec jobs/lumi-mpi.toml
+#     simlaunch submit <study> jobs/lumi-mpi.toml --site lumi
+#
+# **It needs a TreeAMR that keeps its page-locked host mirrors** (its branch
+# `eschnett-claude/static-workgroup`, in no release up to 0.4.6): without it the
+# staged runs at 4 and 8 ranks died on Frontier (OLCF job 6188844). So <copy> is a
+# copy of this project whose `[sources]` take that TreeAMR by path.
+#
+# `cray-gpu` is the recipe that links Cray's GTL, which the direct runs need;
+# LUMI's default recipe, `cray`, passes host buffers only. SimLaunch's profile lets
+# each rank reach every GCD of its step and shows it its own, next to its cores
+# (TreeAMR's `HISTORY.md`, "Every rank needs to reach the other GCDs"), so each
+# uses its first (`bench/script_backend.jl`).
+name = "lumi-mpi"
+julia = "1.13"                      # the package's floor (CLAUDE.md, "Repository facts")
+site = "lumi"
+env = "amdgpu"
+mpi = "cray-gpu"                    # Cray MPICH with the GTL, in every run
+time = "2:00:00"
+queue = "dev-g"                     # `--queue small-g` for the long queue
+resources = { gpus = 8 }
+threads = 7                         # per rank: a GCD's cores
+
+[[run]]                             # one GCD, no ranks: the reference
+label = "octant-serial"
+cmd = "test/octant_runs.jl case=ks interior=fitted L=32 N=32 roots=4 radii=16,8,4 t_end=2 chunk=1/2 cfl=1/2 backend=amdgpu out=out"
+
+[[run]]
+label = "octant-staged-n2"
+ranks = 2
+cmd = "test/octant_runs.jl case=ks interior=fitted L=32 N=32 roots=4 radii=16,8,4 t_end=2 chunk=1/2 cfl=1/2 backend=amdgpu out=out mpi=true deviceaware=false"
+
+[[run]]
+label = "octant-staged-n4"
+ranks = 4
+cmd = "test/octant_runs.jl case=ks interior=fitted L=32 N=32 roots=4 radii=16,8,4 t_end=2 chunk=1/2 cfl=1/2 backend=amdgpu out=out mpi=true deviceaware=false"
+
+[[run]]
+label = "octant-staged-n8"
+ranks = 8
+cmd = "test/octant_runs.jl case=ks interior=fitted L=32 N=32 roots=4 radii=16,8,4 t_end=2 chunk=1/2 cfl=1/2 backend=amdgpu out=out mpi=true deviceaware=false"
+
+[[run]]
+label = "octant-direct-n2"
+ranks = 2
+cmd = "test/octant_runs.jl case=ks interior=fitted L=32 N=32 roots=4 radii=16,8,4 t_end=2 chunk=1/2 cfl=1/2 backend=amdgpu out=out mpi=true deviceaware=true"
+
+[[run]]
+label = "octant-direct-n4"
+ranks = 4
+cmd = "test/octant_runs.jl case=ks interior=fitted L=32 N=32 roots=4 radii=16,8,4 t_end=2 chunk=1/2 cfl=1/2 backend=amdgpu out=out mpi=true deviceaware=true"
+
+[[run]]
+label = "octant-direct-n8"
+ranks = 8
+cmd = "test/octant_runs.jl case=ks interior=fitted L=32 N=32 roots=4 radii=16,8,4 t_end=2 chunk=1/2 cfl=1/2 backend=amdgpu out=out mpi=true deviceaware=true"
+
+# Every ranked run against the serial one: each argument is a run's directory,
+# two levels up from this run's job directory; `bench/octant_compare.jl` reads
+# its newest job directory's `out/`.
+[[run]]
+label = "octant-compare"
+cmd = "bench/octant_compare.jl ../../lumi-mpi-octant-serial ../../lumi-mpi-octant-staged-n2 ../../lumi-mpi-octant-staged-n4 ../../lumi-mpi-octant-staged-n8 ../../lumi-mpi-octant-direct-n2 ../../lumi-mpi-octant-direct-n4 ../../lumi-mpi-octant-direct-n8"
+
+[[run]]
+label = "ball-pair-n2"
+ranks = 2
+cmd = "test/ball_pair_runs.jl case=headon symmetry=octant t_end=1/2 chunk=1/8 backend=amdgpu mpi=true deviceaware=false out=out"
+
+[[run]]
+label = "ball-pair-n8"
+ranks = 8
+cmd = "test/ball_pair_runs.jl case=headon symmetry=octant t_end=1/2 chunk=1/8 backend=amdgpu mpi=true deviceaware=false out=out"
+
+[after]
+cmd = """
+for d in $SIMLAUNCH_JOBDIRS; do
+    echo "=== $d"
+    case $d in
+        *octant-compare*) cat "$d"/output.log ;;
+        *) grep -E '^t = |^done|ERROR|Error' "$d"/output.log | sed -E 's/^(t = +[0-9.]+ +wall +[0-9.]+ s).*/\\1/' || true ;;
+    esac
+done
+echo "=== the ball pair's records"
+for d in $SIMLAUNCH_JOBDIRS; do case $d in *ball-pair*) echo "--- $d"; cat "$d"/out/records.csv || true ;; esac; done
+"""

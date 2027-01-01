@@ -1,0 +1,80 @@
+# The package's device runs on one LUMI-G node, eight MI250X GCDs side by side,
+# one run a GCD (added 2027-01-01): `jobs/frontier-gpu.toml`'s rows, whose
+# comments say what each is for. LUMI's GPU nodes are Frontier's, reached with
+# ssh and with short queues in `dev-g`. The suite has no device test (`CODE.md`,
+# "The suite's tiers, and where each runs"), so these are the device's tests: do
+# the right-hand side, the ball's glue fill, the finder's interpolation and the
+# analysis run on a GCD, and give Frontier's numbers? To compare with: OLCF job
+# 6178724 (2026-12-14) and `CODE.md`, "The right-hand side on an MI250X". The
+# ball's kernel has changed since (`CODE.md`, "The ball's right-hand side on an
+# H100"), so expect new times for its rows but the same records.
+#
+#     simlaunch snapshot . --study <study> --note "<what for>"
+#     simlaunch prepare <study> --site lumi --spec jobs/lumi-gpu.toml
+#     simlaunch submit <study> jobs/lumi-gpu.toml --site lumi
+#
+# Released packages do: nothing here page-locks a host mirror. Frontier's rows
+# took at most ten minutes. A node is 4 GPU-hours an hour. There must be exactly
+# eight runs, or a divisor of eight.
+name = "lumi-gpu"
+julia = "1.13"                      # the package's floor (CLAUDE.md, "Repository facts")
+site = "lumi"
+env = "amdgpu"
+time = "1:00:00"
+queue = "dev-g"                     # `--queue small-g` for the long queue
+resources = { gpus = 8 }
+mode = "parallel"
+threads = 7                         # a GCD's cores
+
+# The ball's right-hand side, glue fill and sphere on a GCD, against the CPU
+# run's error norms in `jobs/ball-gpu.toml` (Symmetry job 632205).
+[[run]]
+label = "ball-wave"
+cmd = "test/ball_runs.jl case=teukolsky N=8 t_end=1/2 chunk=1/8 backend=amdgpu out=out"
+
+# The same ball at `N = 32`, 2.0 M points: the cost per point (42 ns on an H200).
+[[run]]
+label = "ball-wave-n32"
+cmd = "test/ball_runs.jl case=teukolsky N=32 t_end=1/8 chunk=1/32 backend=amdgpu out=out"
+
+# The head-on pair on the ball's octant: the finds and the tracks through the
+# atlas (8 s/M on an H200, job 632126).
+[[run]]
+label = "ball-pair"
+cmd = "test/ball_pair_runs.jl case=headon symmetry=octant t_end=1/2 chunk=1/8 backend=amdgpu out=out"
+
+# Step B4's seam crossing on the half turn's ball (21 s/M on an H200).
+[[run]]
+label = "ball-seam"
+cmd = "test/ball_pair_runs.jl case=seam symmetry=half_bitant t_end=1 backend=amdgpu out=out"
+
+# The tracked `:fitted` hole on the octant, `jobs/mpi-gpu.toml`'s reference run:
+# the fit, the finder and the moving layer on a GCD.
+[[run]]
+label = "octant-fitted"
+cmd = "test/octant_runs.jl case=ks interior=fitted L=32 N=32 roots=4 radii=16,8,4 t_end=2 chunk=1/2 cfl=1/2 backend=amdgpu out=out"
+
+# One right-hand side and one RK4 step, by integrator, on the wave and the hole.
+[[run]]
+label = "stepping"
+cmd = "bench/stepping.jl"
+vars = { BENCH_BACKEND = "amdgpu", BENCH_MODE = "step", BENCH_CASE = "wave,hole" }
+
+# The right-hand side and a step over block sizes and counts, in ns per point.
+[[run]]
+label = "stepping-scan"
+cmd = "bench/stepping.jl"
+vars = { BENCH_BACKEND = "amdgpu", BENCH_MODE = "scan", BENCH_CASE = "wave,hole", BENCH_MAX_POINTS = "1.6e7" }
+
+# The kernel's cost per point with each gauge source.
+[[run]]
+label = "gauge-source-cost"
+cmd = "bench/gauge_source_cost.jl backend=amdgpu N=16 roots=4"
+
+[after]
+cmd = """
+for d in $SIMLAUNCH_JOBDIRS; do
+    echo "=== $d"
+    grep -vE 'Warning|^ *[│└┌]|^ *$' "$d"/output.log | tail -40 || true
+done
+"""

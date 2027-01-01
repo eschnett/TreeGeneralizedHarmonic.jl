@@ -627,6 +627,19 @@ with `--dry-run`, and give `--queue batch` when more than one job is queued
 simlaunch submit <study> jobs/frontier-gpu.toml --site frontier --dry-run
 ```
 
+**On LUMI** (the `lumi-hpc` skill has the cluster): Frontier's GPU nodes, reached
+with ssh, so SimLaunch prepares and submits there directly. CPU jobs are refused
+while the project's CPU hours are spent. `jobs/lumi-gpu.toml`,
+`jobs/lumi-mpi.toml`, `jobs/lumi-mpi-bench.toml` and
+`jobs/lumi-mpi-breakdown.toml` are the Frontier specs of the same names, in `dev-g`,
+which takes one job at a time: submit the next when the last has ended. The three
+MPI specs need TreeAMR's branch `eschnett-claude/static-workgroup` until a release
+has it (`jobs/lumi-mpi.toml`'s header). They have not run yet:
+
+```bash
+simlaunch submit <study> jobs/lumi-gpu.toml --site lumi --dry-run
+```
+
 **On Nibi** (the `nibi-hpc` skill has the cluster): step H3's `v = 3/10` pair
 ran on eight H100s of one node from an environment with Symmetry's HPC-X
 environment's `Project.toml` and `Manifest.toml` and
