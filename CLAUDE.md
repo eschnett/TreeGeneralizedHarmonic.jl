@@ -635,7 +635,8 @@ while the project's CPU hours are spent. `jobs/lumi-gpu.toml`,
 which takes one job at a time: submit the next when the last has ended. The three
 MPI specs need TreeAMR's branch `eschnett-claude/static-workgroup` until a release
 has it (`jobs/lumi-mpi.toml`'s header). `jobs/lumi-holes-ab.toml` compares the hole
-kernels of two versions of the package (`--variant`). Ten minutes to three quarters of
+kernels of two versions of the package (`--variant`), `jobs/lumi-workgroup.toml` and
+`jobs/lumi-split-hole.toml` time AMD's defaults. Ten minutes to three quarters of
 an hour each (`CODE.md`, "The right-hand side on an MI250X" and "Running distributed"):
 
 ```bash
@@ -1083,6 +1084,12 @@ what is specific to a GR code. Each is in `CODE.md` with its reason.
   it.** `fitted_interior` reads the coarsest spacing of the blocks the layer
   lives in.
   See `CODE.md`, "The tracked geometry".
+- **On an AMD GPU the right-hand side is the kernels of `src/split.jl`, not
+  `gh_rhs_kernel!`** (`CODE.md`, "The right-hand side split into kernels"). A new term of
+  `F` goes into both: `gh_rhs_head`/`gh_rhs_pi` and the split's coefficients, source or Π
+  component; a new branch of the interior goes into `gh_rhs_point!` alone, which both use.
+  `test/split_tests.jl` compares them on the CPU. The split's first launches do evaluate
+  `F` in the core, and its last overwrites every core point without reading it.
 - **`F` is never evaluated where `w = 0`.** The frozen core holds
   finite, stale data by design — the analytic solution is singular
   inside it — and `F` of that data may be `NaN`; `0 · NaN = NaN`. The

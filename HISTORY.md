@@ -1890,6 +1890,12 @@ reversed the December conclusion that packing gains a hole little. Erik decided 
 day to make a packed shape the default on an AMD GPU, chosen from the block size
 (`CODE.md`, "The right-hand side on an MI250X").
 
+The kernel's split had been measured on an H200 in October 2026 and left out, since it
+gained 6 % there. Erik asked for it on AMD on 2027-01-01, on the gauge wave first (LUMI job
+24855244: 1.8 to 2.2 times faster in three kernels) and then, as that helped, on a hole
+(job 24855496, 2027-01-02: 1.6 to 1.9 times), and decided that it would then be AMD's
+default (`CODE.md`, "The right-hand side split into kernels").
+
 ## Binary black holes
 
 ### The design proposed on 2026-10-25

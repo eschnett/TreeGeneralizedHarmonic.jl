@@ -144,6 +144,19 @@ row("gh_rhs!", timeit(() -> gh_rhs!(du, u, p, t0)))
 row("scatter! (TreeAMR)", timeit(() -> scatter!(p.U, u)))
 row("prepare!: scatter! and fill_ghosts!", timeit(() -> TGH.prepare!(p, u, t0)))
 row("kernel, the backend's workgroup", timeit(first_launch))
+# The package's launches after `prepare!`: the fused kernel, and the split ones
+# (`src/split.jl`), each with the default workgroup, and their largest difference.
+let fused = similar(u), split = similar(u),
+    pf = TGH.with_split_rhs(p, false), ps = TGH.with_split_rhs(p, true)
+    local tf = timeit(() -> TGH.rhs!(fused, pf, t0))
+    local ts = timeit(() -> TGH.rhs!(split, ps, t0))
+    row("rhs!, the fused kernel", tf)
+    row("rhs!, the split kernels", ts)
+    off = mapreduce((a, b) -> isequal(a, b) ? zero(a) : abs(a - b), max, split, fused)
+    scale = mapreduce(a -> isnan(a) ? zero(a) : abs(a), max, fused)
+    @printf("  split: %.2f times faster, off the fused kernel's du by %.1e of its maximum\n",
+            tf / ts, off / scale)
+end
 flush(stdout)
 
 # On a CPU `sweep=1` runs the second part too, without assembly: a check that

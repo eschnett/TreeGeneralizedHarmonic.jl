@@ -43,6 +43,8 @@ const TEST_FILES = [testfile("precision_tests", seconds(1, 1)),
                     testfile("symmetric_ball_tests", seconds(15, 250)),
                     testfile("unified_tests", seconds(16, 103)),
                     testfile("simd_tests", seconds(29, 226)),
+                    # The quick seconds the laptop's; the gate's an estimate.
+                    testfile("split_tests", seconds(30, 120)),
                     testfile("matter_tests", seconds(156, 218), :gate),
                     testfile("verbs_tests", seconds(62, 150)),
                     testfile("initial_state_tests", seconds(15, 20)),

@@ -46,7 +46,10 @@ backend is told by its type's name, since the package depends on no device packa
 Every other backend keeps its own choice, which the H200's kernel was tuned under.
 """
 default_workgroupsize(backend, extents::NTuple{3,Integer}) =
-    nameof(typeof(backend)) === :ROCBackend ? (packed_workgroup(extents)..., 1) : nothing
+    is_amd_gpu(backend) ? (packed_workgroup(extents)..., 1) : nothing
+
+# AMDGPU.jl's backend, by its type's name: the package depends on no device package.
+is_amd_gpu(backend) = nameof(typeof(backend)) === :ROCBackend
 
 """
     packed_workgroup(extents; lanes = 256, wavefront = 64) -> NTuple{3,Int}
