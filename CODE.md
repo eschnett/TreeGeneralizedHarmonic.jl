@@ -7587,10 +7587,23 @@ H100. `(64, 1, 1)` leaves about half of its lanes empty or more on a box of `N +
 points an edge: 14.7 and 16.2 ns at `32³`, 25.4 at `16³`. Every shape's `du` is the
 backend's launch's bit for bit.
 
-The default is the packed shape of the last column. **(open)** Not measured with the
-present kernel: `24³`, `48³` and the ball. The gauge wave's, which has no layer, takes 9.4
-ns at `16³` with `(17, 1, 3)` and 8.3 at `32³` with `(7, 3, 3)`, against 26.6 and 25.5
-(OLCF job 6217314); its time with the default's shapes is open too.
+The default is the packed shape of the last column. **What it gains** (LUMI job 24854895,
+`jobs/lumi-workgroup.toml`, against job 24852345 with the backend's workgroup; the
+right-hand side with scatter and fill, ns per owned point):
+
+| Mesh | wave, backend's | wave, default | hole, backend's | hole, default |
+|---|---|---|---|---|
+| `8³`, 512 blocks | 48.6 | 25.2 | 143.9 | 114.8 |
+| `16³`, 512 blocks | 31.7 | 14.5 | 47.5 | 27.5 |
+| `24³`, 512 blocks | 26.9 | 10.7 | 34.7 | 15.9 |
+| `32³`, 64 (wave), 120 (hole) | 28.1 | 9.6 | 35.2 | 13.9 |
+
+Every size of the scan gains, 1.25 to 2.9 times. The kernel alone takes 7.9 ns on the
+gauge wave at `32³`, without a spill, and on the octant's `:fitted` hole 9.3 at `24³` and
+9.4 at `48³`; no other shape of the nine timed beat the default by more than 3 %. The
+octant hole's evolution is 2.2 times faster as a whole. The ball gains little, 14 % on the
+wave at `32³` and nothing on the pair at `8³`, where the glue fill is most of a step. The
+records are the same in every printed digit.
 
 **(open)** A hole's kernel still spills with every register a lane can have. Splitting
 it, or fewer values live at once, is what is left between 9.5 ns a point and the H200's

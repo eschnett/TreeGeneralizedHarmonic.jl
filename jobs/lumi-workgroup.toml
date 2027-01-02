@@ -10,7 +10,8 @@
 #     simlaunch prepare <study> --site lumi --spec jobs/lumi-workgroup.toml
 #     simlaunch submit <study> jobs/lumi-workgroup.toml --site lumi
 #
-# The TreeAMR it needs is `jobs/lumi-mpi.toml`'s.
+# The TreeAMR it needs is `jobs/lumi-mpi.toml`'s. Passed, job 24854895 on 2027-01-01
+# (`CODE.md`, "The right-hand side on an MI250X").
 name = "lumi-workgroup"
 julia = "1.13"                      # the package's floor (CLAUDE.md, "Repository facts")
 site = "lumi"
