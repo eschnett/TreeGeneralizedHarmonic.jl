@@ -8,6 +8,8 @@
 #     simlaunch submit <study> jobs/lumi-mpi-bench.toml --site lumi
 #
 # The TreeAMR it needs, the recipe and the placement are `jobs/lumi-mpi.toml`'s.
+#
+# Passed in 25 minutes, job 24853371 on 2027-01-01.
 name = "lumi-mpi-bench"
 julia = "1.13"                      # the package's floor (CLAUDE.md, "Repository facts")
 site = "lumi"

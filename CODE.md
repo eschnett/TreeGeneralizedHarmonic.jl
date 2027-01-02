@@ -5063,6 +5063,30 @@ and 56 steps, in ms (and points a nanosecond):
   rank 0's host work — the find, the spin, the fit. It
   is Open MPI's core binding, below.
 
+**On MI250X GCDs** (LUMI, one node, Cray MPICH 8.1.32, a rank a GCD;
+`jobs/lumi-mpi*.toml`). The tracked `:fitted` octant hole is the serial run bit for
+bit apart from the L2 sums (`3·10⁻¹⁶`) at 2, 4 and 8 ranks, through host buffers and
+with device buffers (job 24852675). A step, in ms, the slowest rank
+(`bench/mpi_breakdown.jl`, 7.6 M points, job 24853795):
+
+| run | fill | kernel | rhs | step | ×1 GCD |
+|---|---|---|---|---|---|
+| 1 GCD, no MPI | 30.7 | 218.0 | 251.8 | 1023.9 | 1 |
+| host buffers, 2 | 23.3 | 111.1 | 134.9 | 547.4 | 1.87 |
+| host buffers, 4 | 24.7 | 57.4 | 80.5 | 328.0 | 3.12 |
+| host buffers, 8 | 18.3 | 30.6 | 48.1 | 190.9 | 5.36 |
+| device buffers, 2 | 22.0 | 111.1 | 132.2 | 535.7 | 1.91 |
+| device buffers, 4 | 18.1 | 56.9 | 73.4 | 299.0 | 3.42 |
+| device buffers, 8 | 10.5 | 30.8 | 39.5 | 159.8 | 6.41 |
+
+At 25.7 M points through host buffers 8 ranks are 6.2 times faster than one, 471 ms
+against 2902 (`bench/mpi_steps.jl`, job 24853371). It scales better than the H200s below
+because the kernel is over seven times slower and the fill only three; a faster kernel
+("[The right-hand side on an MI250X](#the-right-hand-side-on-an-mi250x)") will show more
+of the fill. These runs need a TreeAMR that keeps its page-locked host mirrors, which no
+release does (0.4.6): without it three of the same rows died on Frontier (OLCF job
+6188844).
+
 **Where a step goes, rank by rank (job 578648 on cn113's
 H200s, and the same mesh at `N = 16` on the development machine's CPU, one
 thread a rank).** `bench/mpi_breakdown.jl` times, on every rank by itself,
@@ -5570,7 +5594,7 @@ says that TreeAMR's `[compat]` selects **0.1.1**.
 | `src/benchmark.jl` | per-phase timings in TreeWave's format |
 | `test/` | one `*_tests.jl` per section above, `prerequisite_tests.jl` (what the two pinned dependencies must still provide), `type_tests.jl`, `threading_tests.jl`, `device_tests.jl`, the standalone `thread_workload.jl`, the runner's `runtests.jl` and `test_groups.jl`, and `test/helpers/`, what more than one file shares: `evolution_cases.jl` — the runs the convergence and noise studies are made of, a helper because what it wraps is the integrator loop (after TreeAMR's `test/wave.jl`) — `pointwise_backgrounds.jl`, `plummer_star.jl` and `common.jl`. `pointwise.jl`'s tests are **two** files over the helper `pointwise_backgrounds.jl` — `pointwise_tests.jl` for the algebra as a function of the state, `pointwise_identity_tests.jl` for the two identities that need derivatives of it — because between them they compile the metric library's nested dual passes for six backgrounds at two precisions. The interface-order table has a file of its own, `interface_tests.jl`, rather than a testset in `convergence_tests.jl`: it is fifteen evolutions on a mesh where the ghost fill costs four times what it costs on a uniform one, and separating it keeps the cheap order study cheap. The hole has `interior_tests.jl` (the profiles, the core rule, the masks, the radius assertions, and one right-hand-side evaluation on a mesh), `driver_tests.jl` (the runs), the hole fixture in `evolution_cases.jl`, and the **standalone** `test/hole_runs.jl` — the `t = 50 M` runs, `q = 4`, and the two harmonic charts, which are minutes rather than seconds and are run by hand with their numbers recorded here (following `PLAN.md`'s instruction to put what cannot fit a test file in a script under `test/`). The range projection has `bounds_tests.jl` (the projection on synthetic states and on every background, its `Float32` row, planted failures on the fixture's mesh, and the bitwise control) and `hole_runs.jl`'s `bounds` section. The layer's calibration has the E3 target `CurvatureTarget` in `evolution_cases.jl`, its claims in `interior_tests.jl` and `driver_tests.jl`, and `hole_runs.jl`'s `calibration` section. The tracked geometry has `tracking_tests.jl` — the real harmonics against `AbstractSphericalHarmonics`, the seed against the charts' quartic, the depth of an oblate spheroid, the footprint guard on a non-spherical surface, the e-folds against `dispersion.jl`, the bit-identity of a fitted sphere with step 5's layer, one find of the fixture, and the tracked runs — and `evolution_cases.jl`'s shell norms are the interior's own `shell_mask`. The fitted target has `fit_tests.jl` — the fit's harmonics against `shape_series` and `ash_evaluate`, the whole ansatz recovered by `solve_fit`, the static hole's fit against its truncation and the interpolation order, the validity sweep on three holes and the `g_ab` mean control, the evaluator against the model at `Float64` and `Float32`, and the fit of the tracked run's final state; and the `:fitted` right-hand side against `:damped`'s bit for bit, the fixture's `:fitted` run to `0.15 M` and one chunk of it at `Float32` — and `fitted_fixture` is in `evolution_cases.jl` beside `tracked_fixture_run`, the one tracked run `tracking_tests.jl` and `fit_tests.jl` share; `hole_runs.jl` has a `fitted` section (the fixture's initial-data study to `1 M`, the boosted seed, harmonic `a = 9/10`); GH-3's matter term has `matter_tests.jl` — the acceptance on a static star with its `EinsteinTensor` matter, the lanes with matter, the anti-Cowling run, and a test adapter (`SampledMatter`) shaped as TreeGRRMHD's will be; the star and its fixed matter are `plummer_star.jl`'s, which the standalone damping study `star_runs.jl` (one run) and `star_study.jl` (its tables) share; GH-4's verbs have `verbs_tests.jl` — a script's integrator over two sets, and the limiters, the speed and the initial state on a segment |
 | `bin/` | `gh.jl` (the CLI, after GHSO2's `gh3d.jl`), viewers, `benchmark.jl`, `backend.jl`, own `Project.toml` |
-| `jobs/` | [SimLaunch](https://github.com/eschnett/SimLaunch.jl) job specs: what a cluster job runs and what it needs, per site — `gate.toml` (the gate tier in three runs side by side on one node, which `ci/gate.sh` submits; "The suite's tiers, and where each runs"), `full.toml` (the full tier), `mpi-gpu.toml`, `mpi-steps.toml` and `mpi-breakdown.toml` (the MPI port on four H200s), `frontier-gpu.toml`, `frontier-mpi.toml`, `frontier-mpi-bench.toml` and `frontier-mpi-breakdown.toml` (the same device rows on Frontier's MI250X GCDs, `backend=amdgpu` through `bench/script_backend.jl`), `lumi-gpu.toml`, `lumi-mpi.toml`, `lumi-mpi-bench.toml` and `lumi-mpi-breakdown.toml` (those rows on LUMI's) and `h4-pair.toml` (step H4's pair on Trillium), among others. SimLaunch writes the batch script, the environments and the SimWatch files; the Julia scripts they run are unchanged. The MPI scripts (`bench/symmetry_mpi_*.sh`) stay until a spec's first job has matched one of theirs (`CLAUDE.md`, "Commands") |
+| `jobs/` | [SimLaunch](https://github.com/eschnett/SimLaunch.jl) job specs: what a cluster job runs and what it needs, per site — `gate.toml` (the gate tier in three runs side by side on one node, which `ci/gate.sh` submits; "The suite's tiers, and where each runs"), `full.toml` (the full tier), `mpi-gpu.toml`, `mpi-steps.toml` and `mpi-breakdown.toml` (the MPI port on four H200s), `frontier-gpu.toml`, `frontier-mpi.toml`, `frontier-mpi-bench.toml` and `frontier-mpi-breakdown.toml` (the same device rows on Frontier's MI250X GCDs, `backend=amdgpu` through `bench/script_backend.jl`), `lumi-gpu.toml`, `lumi-mpi.toml`, `lumi-mpi-bench.toml` and `lumi-mpi-breakdown.toml` (those rows on LUMI's), `lumi-holes-ab.toml` (the hole kernels with and without a commit) and `h4-pair.toml` (step H4's pair on Trillium), among others. SimLaunch writes the batch script, the environments and the SimWatch files; the Julia scripts they run are unchanged. The MPI scripts (`bench/symmetry_mpi_*.sh`) stay until a spec's first job has matched one of theirs (`CLAUDE.md`, "Commands") |
 
 **Inconsistent:** the `test/` row says `prerequisite_tests.jl` checks what
 "the two pinned dependencies" must still provide; the dependencies
@@ -7505,8 +7529,10 @@ On an AMD GPU the right-hand-side kernel is launched, as on every backend, with 
 backend's own workgroup. `GHProblem`'s `workgroupsize` asks for another, and TreeAMR's
 `map_blocks!` builds the kernel for it. Only such a kernel gets a launch bound from
 AMDGPU.jl; without one the compiler budgets registers for a workgroup of 1024, 128 a
-lane on gfx90a, and the kernel spills. No size is the default, because the one that
-halves the gauge wave's cost doubles a hole's.
+lane on gfx90a, and the kernel spills. No size is the default: `(64, 1, 1, 1)`, which
+halved the gauge wave's cost, doubled a hole's with the kernel of the time
+(`HISTORY.md`, "[The right-hand side on an MI250X](HISTORY.md#the-right-hand-side-on-an-mi250x)"),
+and whether a packed size becomes one is open (below).
 
 **The gauge wave's kernel** (OLCF job 6188839: AMDGPU.jl 2.13.1 on the system's ROCm
 7.0.2, KernelAbstractions 0.10.9; one MI250X GCD; 512 blocks of `32³`, ns per owned
@@ -7521,50 +7547,59 @@ point):
 | built for 512 lanes | 17–19 | 256 | 369 | 2 |
 | built for 1024 lanes | 51–53 | 128 | 851 | 4 |
 
-**The hole's right-hand side** (`bench/stepping.jl`'s, with scatter and fill, ns per
-owned point; unbounded in job 6188839, `(64, 1, 1, 1)` in job 6198014):
+**The right-hand side with the backend's workgroup** (`bench/stepping.jl`, with scatter
+and fill, ns per owned point; LUMI job 24852345 — AMDGPU.jl 2.13.1, the system's ROCm
+6.3.4 — and OLCF job 6188839, before the points outside a hole's layer had a path of
+their own):
 
-| Mesh | wave, unbounded | wave, 64×1 | hole, unbounded | hole, 64×1 |
+| Mesh | wave, LUMI | wave, Frontier | hole, LUMI | hole, Frontier, before |
 |---|---|---|---|---|
-| `16³`, 512 blocks | 30.9 | 17.6 | 36.1 | 71.4 |
-| `24³`, 512 blocks | 25.9 | 13.0 | 24.9 | 42.7 |
-| `32³`, 64 (wave), 120 (hole) | 28.2 | 10.7 | 25.4 | 32.9 |
+| `16³`, 512 blocks | 31.7 | 30.9 | 47.5 | 36.1 |
+| `24³`, 512 blocks | 26.9 | 25.9 | 34.7 | 24.9 |
+| `32³`, 64 (wave), 120 (hole) | 28.1 | 28.2 | 35.2 | 25.4 |
 
-With `(64, 1, 1, 1)` the tracked `:fitted` octant hole's evolution took 1.28× as long as
-in job 6178724 (AMDGPU.jl 2.8, unbounded), and every printed digit of its record, and
-of the ball's wave, pair and seam, was the same.
+The machines are the same to a few per cent, and every printed digit of the tracked
+`:fitted` octant hole's record, and of the ball's wave, pair and seam, is Frontier's.
+The hole's loss is the separate path (`outside_all` in `gh_rhs_point!`), which made the
+kernel 1.9 times faster on an H100 ("The ball's right-hand side on an H100").
+
+**The workgroup decides what that path is worth** (LUMI job 24853242,
+`jobs/lumi-holes-ab.toml`; the kernel alone, ns per owned point; *packed* is the fastest
+of the shapes that fill the wavefronts at that block size; *before* is without commit
+`8f5d599`):
+
+| Kernel | Block | before, backend's | now, backend's | before, packed | now, packed |
+|---|---|---|---|---|---|
+| `:damped`, sampled source | `16³` | 20.9 | 31.8 | 19.3 | **12.0** `(17, 5, 3)` |
+| | `32³` | 20.2 | 30.4 | 15.1 | **9.5** `(11, 11, 1)` |
+| octant, `:fitted`, algebraic source | `32³` | 20.4 | 28.6 | 16.1 | **9.5** `(11, 11, 1)` |
+
+Taking the path away alone (`nobranch`, at `32³`) gives the times and the spills of *before*, so
+the path is the whole difference. Unbounded, the compiler has 128 registers a lane, and
+the path takes the spills from 1400–1825 to 2400–2830. Bound to 256 lanes or fewer the
+kernel has all 512 and spills 650–730 either way, and the path pays as it does on an
+H100. `(64, 1, 1)` leaves about half of its lanes empty or more on a box of `N + 1`
+points an edge: 14.7 and 16.2 ns at `32³`, 25.4 at `16³`. Every shape's `du` is the
+backend's launch's bit for bit.
+
+**(open)** A packed shape as the default on an AMD GPU, chosen from the block's edge: it
+is 2.7–3.2 times faster than the backend's choice on these kernels. Not measured with the
+present kernel: `24³`, `48³` and the ball. The gauge wave's, which has no layer, takes 9.4 ns
+at `16³` with `(17, 1, 3)` and 8.3 at `32³` with `(7, 3, 3)`, against 26.6 and 25.5 (OLCF job
+6217314). Until then a run asks for
+`workgroupsize = (11, 11, 1, 1)` at `32³` or `(17, 5, 3, 1)` at `16³`. It needs a TreeAMR
+whose `map_blocks!` builds the kernel for the size, which no release does (0.4.6).
+
+**(open)** A hole's kernel still spills with every register a lane can have. Splitting
+it, or fewer values live at once, is what is left between 9.5 ns a point and the H200's
+1.05–1.74 (`bench/gauge_source_cost.jl`).
+
+**Over MPI** the eight GCDs of a node take a step 6.4 times faster than one
+("[Running distributed](#running-distributed)").
 
 The other seven GCDs of the node busy or idle, and the host at 1, 7 or 56 threads,
 changed nothing (job 6188841). Scatter and ghost fill cost the gauge wave 1.9 ns a
 point at `32³`, 2.5 at `24³` and 4.1 at `16³`.
-
-**The workgroup on a hole's kernel** (OLCF job 6217314, `jobs/frontier-holes.toml`; the
-kernel alone, ns per owned point; *packed* is the fastest of the shapes that fill the
-wavefronts at that block size):
-
-| Kernel | Block | backend's | `(64, 1, 1)` | packed |
-|---|---|---|---|---|
-| octant, `:fitted`, algebraic source | `16³` | **20.2** | 56.9 | 21.6 `(17, 5, 3)` |
-| | `24³` | 17.0 | 36.7 | **16.5** `(25, 5, 2)` |
-| | `32³` | 20.2 | 29.5 | **16.8** `(11, 11, 1)` |
-| | `48³` | 17.0 | 20.0 | **14.7** `(49, 5, 1)` |
-| `:damped`, sampled source | `16³` | 20.1 | 55.9 | **19.8** `(17, 5, 3)` |
-| | `32³` | 20.4 | 27.9 | **16.0** `(11, 11, 1)` |
-| gauge wave | `16³` | 26.6 | 13.1 | **9.4** `(17, 1, 3)` |
-| | `32³` | 25.5 | 9.6 | **8.3** `(7, 3, 3)` |
-
-A hole's kernel costs 0.8 to 1.2 µs a wavefront in every shape of up to 256 lanes, with 27 %
-of its lanes in use or 98 %: a workgroup of powers of two leaves lanes empty on a box of
-`N + 1` points an edge, and pays for them. Packing them recovers that and 1 to 22 % more,
-except at `16³` on the octant, where the backend's own choice stays ahead. That is too little,
-and too tied to the block size, for a default; a long run at `32³` can ask for
-`workgroupsize = (11, 11, 1, 1)`, about 14 % of its right-hand side.
-
-**(open)** A hole's kernel does not fit the GCD's registers. Bound to 256 lanes or fewer it
-has all 512 vector registers of a lane and still spills about 650 (1400 to 1825 unbounded);
-the gauge wave's fits, with 486, and runs twice as fast. No workgroup mends that. Splitting
-the kernel, or fewer values live at once, is what is left between the GCD's 15–20 ns a point
-and the H200's 1.05–1.74 (`bench/gauge_source_cost.jl`).
 
 ## Binary black holes (proposed)
 

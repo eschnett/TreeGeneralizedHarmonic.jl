@@ -18,6 +18,8 @@
 # each rank reach every GCD of its step and shows it its own, next to its cores
 # (TreeAMR's `HISTORY.md`, "Every rank needs to reach the other GCDs"), so each
 # uses its first (`bench/script_backend.jl`).
+#
+# Passed in 44 minutes, job 24852675 on 2027-01-01.
 name = "lumi-mpi"
 julia = "1.13"                      # the package's floor (CLAUDE.md, "Repository facts")
 site = "lumi"

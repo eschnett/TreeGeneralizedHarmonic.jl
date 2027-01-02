@@ -7,7 +7,9 @@
 # analysis run on a GCD, and give Frontier's numbers? To compare with: OLCF job
 # 6178724 (2026-12-14) and `CODE.md`, "The right-hand side on an MI250X". The
 # ball's kernel has changed since (`CODE.md`, "The ball's right-hand side on an
-# H100"), so expect new times for its rows but the same records.
+# H100"): new times for its rows, the same records.
+#
+# Passed in nine minutes, job 24852345 on 2027-01-01.
 #
 #     simlaunch snapshot . --study <study> --note "<what for>"
 #     simlaunch prepare <study> --site lumi --spec jobs/lumi-gpu.toml

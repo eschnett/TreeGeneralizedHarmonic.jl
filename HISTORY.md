@@ -1853,7 +1853,41 @@ gauge wave's kernel alone, and the first runs with it (OLCF 6198014, 2026-12-21)
 it wrong: the wave 1.8–2.6 times faster, every hole 1.3–2.4 times slower. It was taken
 back the same day, before it was on `main`; the keyword stayed. The sweep on the hole
 kernels (OLCF 6217314, 2026-12-22) found why, empty lanes, and that packed shapes gain a
-hole at most a fifth (`CODE.md`, "The right-hand side on an MI250X").
+hole at most a fifth.
+
+Those measurements were of the kernel before `8f5d599` (2026-12-30). The right-hand side
+with scatter and fill, ns per owned point (unbounded in job 6188839, `(64, 1, 1, 1)` in
+job 6198014), the octant hole's evolution taking 1.28× as long with `(64, 1, 1, 1)`:
+
+| Mesh | wave, unbounded | wave, 64×1 | hole, unbounded | hole, 64×1 |
+|---|---|---|---|---|
+| `16³`, 512 blocks | 30.9 | 17.6 | 36.1 | 71.4 |
+| `24³`, 512 blocks | 25.9 | 13.0 | 24.9 | 42.7 |
+| `32³`, 64 (wave), 120 (hole) | 28.2 | 10.7 | 25.4 | 32.9 |
+
+and the kernel alone by workgroup (job 6217314, `jobs/frontier-holes.toml`; *packed* is
+the fastest of the shapes that fill the wavefronts at that block size):
+
+| Kernel | Block | backend's | `(64, 1, 1)` | packed |
+|---|---|---|---|---|
+| octant, `:fitted`, algebraic source | `16³` | **20.2** | 56.9 | 21.6 `(17, 5, 3)` |
+| | `24³` | 17.0 | 36.7 | **16.5** `(25, 5, 2)` |
+| | `32³` | 20.2 | 29.5 | **16.8** `(11, 11, 1)` |
+| | `48³` | 17.0 | 20.0 | **14.7** `(49, 5, 1)` |
+| `:damped`, sampled source | `16³` | 20.1 | 55.9 | **19.8** `(17, 5, 3)` |
+| | `32³` | 20.4 | 27.9 | **16.0** `(11, 11, 1)` |
+| gauge wave | `16³` | 26.6 | 13.1 | **9.4** `(17, 1, 3)` |
+| | `32³` | 25.5 | 9.6 | **8.3** `(7, 3, 3)` |
+
+On 2027-01-01 the same rows ran on LUMI (jobs 24852345, 24852675, 24853371, 24853795;
+`jobs/lumi-*.toml`), whose `dev-g` started each within the hour while Frontier's MPI jobs
+of 2026-12-27 still waited. Every printed digit was Frontier's and the gauge wave's time
+too, but the hole's right-hand side was 15–39 % slower. The A/B job (24853242) traced it to
+`8f5d599`, which gave the points outside a hole's layer a path of their own and had been
+measured on an H100 and an H200 only. The same job showed that with the path a kernel
+built for a packed workgroup is 2.7–3.2 times faster than the backend's launch, which
+reversed the December conclusion that packing gains a hole little (`CODE.md`, "The
+right-hand side on an MI250X").
 
 ## Binary black holes
 

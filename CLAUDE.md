@@ -634,7 +634,9 @@ while the project's CPU hours are spent. `jobs/lumi-gpu.toml`,
 `jobs/lumi-mpi-breakdown.toml` are the Frontier specs of the same names, in `dev-g`,
 which takes one job at a time: submit the next when the last has ended. The three
 MPI specs need TreeAMR's branch `eschnett-claude/static-workgroup` until a release
-has it (`jobs/lumi-mpi.toml`'s header). They have not run yet:
+has it (`jobs/lumi-mpi.toml`'s header). `jobs/lumi-holes-ab.toml` compares the hole
+kernels of two versions of the package (`--variant`). Ten minutes to three quarters of
+an hour each (`CODE.md`, "The right-hand side on an MI250X" and "Running distributed"):
 
 ```bash
 simlaunch submit <study> jobs/lumi-gpu.toml --site lumi --dry-run
