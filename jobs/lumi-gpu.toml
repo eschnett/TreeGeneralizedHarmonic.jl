@@ -9,14 +9,16 @@
 # ball's kernel has changed since (`CODE.md`, "The ball's right-hand side on an
 # H100"): new times for its rows, the same records.
 #
-# Passed in nine minutes, job 24852345 on 2027-01-01.
+# Passed in nine minutes, job 24852345 on 2027-01-01, with the backend's
+# workgroup.
 #
-#     simlaunch snapshot . --study <study> --note "<what for>"
+#     simlaunch snapshot <copy> --study <study> --note "<what for>"
 #     simlaunch prepare <study> --site lumi --spec jobs/lumi-gpu.toml
 #     simlaunch submit <study> jobs/lumi-gpu.toml --site lumi
 #
-# Released packages do: nothing here page-locks a host mirror. Frontier's rows
-# took at most ten minutes. A node is 4 GPU-hours an hour. There must be exactly
+# The default workgroup on an AMD GPU needs a TreeAMR that builds the kernel for it
+# (`CODE.md`, "The right-hand side on an MI250X"): see `jobs/lumi-mpi.toml`'s header.
+# Frontier's rows took at most ten minutes. A node is 4 GPU-hours an hour. There must be exactly
 # eight runs, or a divisor of eight.
 name = "lumi-gpu"
 julia = "1.13"                      # the package's floor (CLAUDE.md, "Repository facts")

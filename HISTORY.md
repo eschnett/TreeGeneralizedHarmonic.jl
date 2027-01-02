@@ -1886,8 +1886,9 @@ too, but the hole's right-hand side was 15–39 % slower. The A/B job (24853242)
 `8f5d599`, which gave the points outside a hole's layer a path of their own and had been
 measured on an H100 and an H200 only. The same job showed that with the path a kernel
 built for a packed workgroup is 2.7–3.2 times faster than the backend's launch, which
-reversed the December conclusion that packing gains a hole little (`CODE.md`, "The
-right-hand side on an MI250X").
+reversed the December conclusion that packing gains a hole little. Erik decided the same
+day to make a packed shape the default on an AMD GPU, chosen from the block size
+(`CODE.md`, "The right-hand side on an MI250X").
 
 ## Binary black holes
 

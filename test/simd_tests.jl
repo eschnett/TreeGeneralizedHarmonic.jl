@@ -46,12 +46,37 @@ struct NotTheCPU <: Backend end
     @test_throws "wider than a block's row" check_simd_width(16, Float64, CPU(), 8)
 end
 
-@testset "The kernel's workgroup is the backend's unless asked, and survives a new interior" begin
+# A backend named as AMDGPU.jl's is, for the workgroup rule; nothing is launched on
+# it. The package tells an AMD GPU by its backend's type name.
+module FakeAMD
+using KernelAbstractions: Backend
+struct ROCBackend <: Backend end
+end
+
+@testset "An AMD GPU's workgroup is the one that measured fastest, and no other backend gets one" begin
     # Guards the device launch of the right-hand side (CODE.md, "The right-hand side
-    # on an MI250X"). A size the caller did not ask for changes every device run's
-    # speed: `(64, 1, 1, 1)` halves the gauge wave's cost on an MI250X and doubles a
-    # hole's. One that was asked for must not be lost at the next chunk. On the CPU
-    # the size is ignored, so a problem with one computes the same `du`.
+    # on an MI250X"). Without its workgroup an AMD GPU runs a hole's kernel three
+    # times slower; any other backend given one would leave the launch the H200 was
+    # tuned under. The shapes at 16³ and 32³ are the fastest of ten measured.
+    shape(N) = TreeGeneralizedHarmonic.packed_workgroup((N + 1, N + 1, N + 1))
+    @test default_workgroupsize(CPU(), (17, 17, 17)) === nothing
+    @test default_workgroupsize(NotTheCPU(), (17, 17, 17)) === nothing
+    @test default_workgroupsize(FakeAMD.ROCBackend(), (17, 17, 17)) === (17, 5, 3, 1)
+    @test default_workgroupsize(FakeAMD.ROCBackend(), (33, 33, 33)) === (11, 11, 1, 1)
+    # Every block size gets at most 256 lanes, inside the block, with most of them
+    # full: a shape over 256 loses the kernel half of its registers.
+    for N in 6:64
+        w = shape(N)
+        waves = prod(cld.(N + 1, w)) * cld(prod(w), 64)
+        @test prod(w) ≤ 256 && all(w .≤ N + 1)
+        @test (N + 1)^3 ≥ 0.75 * 64 * waves
+    end
+end
+
+@testset "The kernel's workgroup is the default unless asked, and survives a new interior" begin
+    # One that was asked for must not be lost at the next chunk, and `nothing` must
+    # still mean the backend's own choice. On the CPU the size is ignored, so a
+    # problem with one computes the same `du`.
     @test TreeGeneralizedHarmonic.check_workgroupsize((Int32(8), 4, 1, 1)) === (8, 4, 1, 1)
     @test_throws "a size per axis of its launch" TreeGeneralizedHarmonic.check_workgroupsize((64,))
     @test_throws "a size per axis of its launch" TreeGeneralizedHarmonic.check_workgroupsize((0, 1, 1, 1))

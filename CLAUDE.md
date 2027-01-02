@@ -616,7 +616,7 @@ over ranks and `jobs/frontier-mpi-breakdown.toml` where it goes; `jobs/frontier-
 node's other GCDs busy or idle, and a step's host threads;
 `jobs/frontier-holes.toml` the kernel's workgroup on the hole cases
 (`bench/rhs_amdgpu_probe.jl`, `case=`). A workgroup measured on the wave says nothing
-of a hole. Run a script on the CPU before bundling it: a job waits for days. `[after]` does
+of a hole, and one measured before a change of the kernel nothing of the kernel after it. Run a script on the CPU before bundling it: a job waits for days. `[after]` does
 not run through the relay. The specs pin
 `julia = "1.13"`, which needs juliaup's `1.13` channel on Frontier (`juliaup add
 1.13`): `release` alone is refused even while it is 1.13. Check a spec

@@ -31,6 +31,46 @@ function default_simd_width(::Type{T}, backend, N::Integer) where {T}
     return W
 end
 
+"""
+    default_workgroupsize(backend, extents) -> Union{Nothing,NTuple{4,Int}}
+
+The right-hand-side kernel's workgroup on `backend` for blocks whose closed box holds
+`extents` points: on an AMD GPU the shape that launches the fewest wavefronts
+([`packed_workgroup`](@ref)), and `nothing`, the backend's own choice, elsewhere
+(`CODE.md`, "The right-hand side on an MI250X").
+
+AMDGPU.jl bounds a kernel's registers by the workgroup it is built for. Without one the
+compiler budgets for 1024 lanes, and a hole's kernel spills some 2800 registers and takes
+30 ns a point on an MI250X GCD; built for a packed workgroup it takes 9.5 to 12. The
+backend is told by its type's name, since the package depends on no device package.
+Every other backend keeps its own choice, which the H200's kernel was tuned under.
+"""
+default_workgroupsize(backend, extents::NTuple{3,Integer}) =
+    nameof(typeof(backend)) === :ROCBackend ? (packed_workgroup(extents)..., 1) : nothing
+
+"""
+    packed_workgroup(extents; lanes = 256, wavefront = 64) -> NTuple{3,Int}
+
+The workgroup of at most `lanes` points that covers a box of `extents` points with the
+fewest wavefronts of `wavefront` lanes. A wavefront costs the same (0.5 µs of a hole's
+kernel on an MI250X) whether its lanes hold points or not, and a block's `N + 1` points an
+edge are no multiple of a power of two, so `(64, 1, 1)` leaves half of them empty or more.
+Among equals it is the workgroup of the fewest wavefronts, then the longest in the first
+axis, then in the second: the order measured at `16³` and `32³`. Up to 256 lanes a
+kernel has all of the GCD's registers.
+"""
+function packed_workgroup(extents::NTuple{3,Integer}; lanes::Integer=256,
+                          wavefront::Integer=64)
+    nx, ny, nz = Int.(extents)
+    best, least = (1, 1, 1), (typemax(Int), 0, 0, 0)
+    for x in 1:min(nx, lanes), y in 1:min(ny, lanes ÷ x), z in 1:min(nz, lanes ÷ (x * y))
+        waves = cld(x * y * z, wavefront)
+        cost = (cld(nx, x) * cld(ny, y) * cld(nz, z) * waves, waves, -x, -y)
+        cost < least && ((best, least) = ((x, y, z), cost))
+    end
+    return best
+end
+
 # A workgroup as GHProblem takes it: `nothing`, or a size per axis of the kernel's
 # launch (a block's three and the block axis).
 check_workgroupsize(::Nothing) = nothing

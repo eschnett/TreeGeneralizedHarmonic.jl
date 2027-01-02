@@ -27,7 +27,8 @@
 #    (registers, spills, scratch, occupancy), and how many entries of its `du`
 #    differ from the backend's launch (none may).
 #
-# The shapes: `(64, 1, 1)`, `(32, 2, 1)` and `(8, 8, 1)`, and for each bound of 64,
+# The shapes: the package's default (`packed_workgroup`), `(64, 1, 1)`, `(32, 2, 1)` and
+# `(8, 8, 1)`, and for each bound of 64,
 # 128 and 256 lanes the two that fill the most lanes at this `N`. A block's edge is
 # `N + 1` points, which no power of two divides.
 #
@@ -187,7 +188,8 @@ wavefronts(wg) = prod(cld.(ndrange, wg)) * cld(prod(wg), 64)
 lane_share(wg) = prod(ndrange) / (64 * wavefronts(wg))
 
 const EDGE = ndrange[1]
-shapes = [(64, 1, 1, 1), (32, 2, 1, 1), (8, 8, 1, 1)]
+# The package's default on an AMD GPU first.
+shapes = [(TGH.packed_workgroup(ndrange[1:3])..., 1), (64, 1, 1, 1), (32, 2, 1, 1), (8, 8, 1, 1)]
 for bound in (64, 128, 256)
     all_ = [(x, y, z, 1) for x in 4:EDGE for y in 1:EDGE for z in 1:4
             if bound ÷ 2 < x * y * z <= bound]
