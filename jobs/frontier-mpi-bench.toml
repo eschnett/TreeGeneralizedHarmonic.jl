@@ -1,0 +1,61 @@
+# The cost of a step over MPI on one Frontier node (added 2026-12-13):
+# `jobs/mpi-steps.toml` on MI250X GCDs under Cray MPICH. `bench/mpi_steps.jl` is
+# the octant hole with the analytic layer, no finder and no fit, at
+# `L = N = 32` and `48`, on one GCD and at 2, 4 and 8 ranks: strong scaling of
+# the evolution alone. `jobs/frontier-mpi-breakdown.toml` is where a step goes,
+# rank by rank. The two were one spec until 2026-12-21, whose 15 runs of 4 to 10
+# minutes, most of it start-up, would not fit its two hours. Its one job (OLCF
+# 6188844) lost three runs at 4 and 8 ranks to host mirrors that stayed
+# page-locked after they were freed (TreeAMR's `CODE.md`, "MPI+GPU").
+#
+#     simlaunch prepare <study> --site frontier --spec jobs/frontier-mpi-bench.toml
+#     simlaunch submit <study> jobs/frontier-mpi-bench.toml --site frontier
+#
+# Placement and the recipe as in `jobs/frontier-mpi.toml`. `[after]` does not
+# run through the relay: each run's `ranks=` lines are in its `output.log`.
+name = "frontier-mpi-bench"
+julia = "1.13"                      # the package's floor (CLAUDE.md, "Repository facts")
+site = "frontier"
+env = "amdgpu"
+mpi = "default"                     # every run in the recipe's environment
+time = "2:00:00"
+resources = { gpus = 8 }
+threads = 7                         # per rank: a GCD's cores
+
+[[run]]
+label = "steps-L32-serial"
+cmd = "bench/mpi_steps.jl steps_short=8 steps_long=64 backend=amdgpu L=32 N=32"
+
+[[run]]
+label = "steps-L32-n2"
+ranks = 2
+cmd = "bench/mpi_steps.jl steps_short=8 steps_long=64 backend=amdgpu L=32 N=32 mpi=true"
+
+[[run]]
+label = "steps-L32-n4"
+ranks = 4
+cmd = "bench/mpi_steps.jl steps_short=8 steps_long=64 backend=amdgpu L=32 N=32 mpi=true"
+
+[[run]]
+label = "steps-L32-n8"
+ranks = 8
+cmd = "bench/mpi_steps.jl steps_short=8 steps_long=64 backend=amdgpu L=32 N=32 mpi=true"
+
+[[run]]
+label = "steps-L48-serial"
+cmd = "bench/mpi_steps.jl steps_short=8 steps_long=64 backend=amdgpu L=48 N=48"
+
+[[run]]
+label = "steps-L48-n2"
+ranks = 2
+cmd = "bench/mpi_steps.jl steps_short=8 steps_long=64 backend=amdgpu L=48 N=48 mpi=true"
+
+[[run]]
+label = "steps-L48-n4"
+ranks = 4
+cmd = "bench/mpi_steps.jl steps_short=8 steps_long=64 backend=amdgpu L=48 N=48 mpi=true"
+
+[[run]]
+label = "steps-L48-n8"
+ranks = 8
+cmd = "bench/mpi_steps.jl steps_short=8 steps_long=64 backend=amdgpu L=48 N=48 mpi=true"

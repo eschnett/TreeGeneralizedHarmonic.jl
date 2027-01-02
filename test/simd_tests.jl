@@ -46,6 +46,58 @@ struct NotTheCPU <: Backend end
     @test_throws "wider than a block's row" check_simd_width(16, Float64, CPU(), 8)
 end
 
+# A backend named as AMDGPU.jl's is, for the workgroup rule; nothing is launched on
+# it. The package tells an AMD GPU by its backend's type name.
+module FakeAMD
+using KernelAbstractions: Backend
+struct ROCBackend <: Backend end
+end
+
+@testset "An AMD GPU's workgroup is the one that measured fastest, and no other backend gets one" begin
+    # Guards the device launch of the right-hand side (CODE.md, "The right-hand side
+    # on an MI250X"). Without its workgroup an AMD GPU runs a hole's kernel three
+    # times slower; any other backend given one would leave the launch the H200 was
+    # tuned under. The shapes at 16³ and 32³ are the fastest of ten measured.
+    shape(N) = TreeGeneralizedHarmonic.packed_workgroup((N + 1, N + 1, N + 1))
+    @test default_workgroupsize(CPU(), (17, 17, 17)) === nothing
+    @test default_workgroupsize(NotTheCPU(), (17, 17, 17)) === nothing
+    @test default_workgroupsize(FakeAMD.ROCBackend(), (17, 17, 17)) === (17, 5, 3, 1)
+    @test default_workgroupsize(FakeAMD.ROCBackend(), (33, 33, 33)) === (11, 11, 1, 1)
+    # Every block size gets at most 256 lanes, inside the block, with most of them
+    # full: a shape over 256 loses the kernel half of its registers.
+    for N in 6:64
+        w = shape(N)
+        waves = prod(cld.(N + 1, w)) * cld(prod(w), 64)
+        @test prod(w) ≤ 256 && all(w .≤ N + 1)
+        @test (N + 1)^3 ≥ 0.75 * 64 * waves
+    end
+end
+
+@testset "The kernel's workgroup is the default unless asked, and survives a new interior" begin
+    # One that was asked for must not be lost at the next chunk, and `nothing` must
+    # still mean the backend's own choice. On the CPU the size is ignored, so a
+    # problem with one computes the same `du`.
+    @test TreeGeneralizedHarmonic.check_workgroupsize((Int32(8), 4, 1, 1)) === (8, 4, 1, 1)
+    @test_throws "a size per axis of its launch" TreeGeneralizedHarmonic.check_workgroupsize((64,))
+    @test_throws "a size per axis of its launch" TreeGeneralizedHarmonic.check_workgroupsize((0, 1, 1, 1))
+    T = Float64
+    case = gauge_wave_case(T; ε_KO=T(1 // 2), γ0=one(T), γ2=zero(T))
+    forest = gh_forest(T, case; N=6, roots=2)
+    fs = FieldSet{T}(forest, 20; G=3, centering=vertexcentered(3))
+    fill_exact!(fs, case, zero(T))
+    u = statevector(fs)
+    gather!(u, fs)
+    sched = GhostSchedule(fs, Operators(prolongation=6, restriction=6))
+    p0 = GHProblem(fs, sched, case; q=4)
+    p1 = GHProblem(fs, sched, case; q=4, workgroupsize=(8, 4, 1, 1))
+    @test p0.workgroupsize === nothing && p1.workgroupsize === (8, 4, 1, 1)
+    @test with_interior(p1, nothing).workgroupsize === (8, 4, 1, 1)
+    du0, du1 = similar(u), similar(u)
+    gh_rhs!(du0, u, p0, zero(T))
+    gh_rhs!(du1, u, p1, zero(T))
+    @test isequal(du0, du1)
+end
+
 @testset "The groups of lanes cover every row exactly once or overlap at its end" begin
     # Guards the overlapping tail. A point no group covers keeps whatever `du` held;
     # a group that starts past `N − W + 1` reads and writes the next row.

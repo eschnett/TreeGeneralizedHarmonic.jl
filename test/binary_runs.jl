@@ -283,33 +283,22 @@ function abort_all(err)
     println(stderr)
     MPI.Abort(MPI.COMM_WORLD, 1)
 end
-ondevice = opt("backend", "cpu") == "cuda"
-backend = if ondevice
-    @eval using CUDA
-    if use_mpi
-        node = MPI.Comm_split_type(MPI.COMM_WORLD, MPI.COMM_TYPE_SHARED,
-                                   MPI.Comm_rank(MPI.COMM_WORLD))
-        Base.invokelatest(() -> CUDA.device!(MPI.Comm_rank(node) % length(CUDA.devices())))
-        MPI.free(node)
-    end
-    Base.invokelatest(() -> CUDA.CUDABackend())
-else
-    TreeGeneralizedHarmonic.CPU()
-end
+# `cpu`, `cuda` or `amdgpu`; over MPI one device per rank (`bench/script_backend.jl`).
+include(joinpath(@__DIR__, "..", "bench", "script_backend.jl"))
+ondevice = opt("backend", "cpu") != "cpu"
+backend = script_backend(opt("backend", "cpu"); mpi=use_mpi)
 comm = use_mpi ? communicator(MPI.COMM_WORLD;
                               deviceaware=opt("deviceaware", "false") in ("true", "1")) :
        nothing
 # The device's memory in use, in GB, or `NaN` on the host.
 function device_gb()
     ondevice || return NaN
-    # `CUDA.memory_info()` is `(free, total)` in bytes; the job log's `nvidia-smi`
-    # lines are the fallback where this CUDA.jl has another name for it.
-    try
-        free, total = Base.invokelatest(() -> CUDA.memory_info())
-        return (total - free) / 1e9
-    catch
-        return NaN
-    end
+    # `(free, total)` in bytes; the job log's `nvidia-smi` lines are the fallback
+    # where the device package has another name for it.
+    m = script_device_memory(backend)
+    m === nothing && return NaN
+    free, total = m
+    return (total - free) / 1e9
 end
 
 # The pair: each hole's layer stated for a hole of mass one and scaled by its own.

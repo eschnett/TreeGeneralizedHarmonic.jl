@@ -602,6 +602,47 @@ mpiexec --bind-to none -n 4 julia --threads=8 --project=<hpcx-env> test/octant_r
 julia test/harmonic_spin_study.jl
 ```
 
+**On Frontier** (OLCF, MI250X): only device runs make sense there — a job
+gets a whole node, eight GCDs — and Erik carries SimLaunch's bundles over its
+relay with Globus and runs `relay submit` on a login node, so `prepare` and
+`submit` only write bundles into `~/frontier-relay/to-frontier/`. Every script
+that takes `backend=` takes `amdgpu` (`bench/script_backend.jl`;
+`BENCH_BACKEND=amdgpu` for `bench/stepping.jl`). `jobs/frontier-gpu.toml` is
+the device rows on one GCD each, side by side; `jobs/frontier-mpi.toml` the
+octant hole and the ball pair over Cray MPICH, compared with the serial run by
+its last octant run; `jobs/frontier-mpi-bench.toml` the step's cost
+over ranks and `jobs/frontier-mpi-breakdown.toml` where it goes; `jobs/frontier-infra.toml` and
+`jobs/frontier-infra-alone.toml` the kernel's workgroup and block size, a
+node's other GCDs busy or idle, and a step's host threads;
+`jobs/frontier-holes.toml` the kernel's workgroup on the hole cases
+(`bench/rhs_amdgpu_probe.jl`, `case=`). A workgroup measured on the wave says nothing
+of a hole, and one measured before a change of the kernel nothing of the kernel after it. Run a script on the CPU before bundling it: a job waits for days. `[after]` does
+not run through the relay. The specs pin
+`julia = "1.13"`, which needs juliaup's `1.13` channel on Frontier (`juliaup add
+1.13`): `release` alone is refused even while it is 1.13. Check a spec
+with `--dry-run`, and give `--queue batch` when more than one job is queued
+(the `debug` QOS takes one job a user):
+
+```bash
+simlaunch submit <study> jobs/frontier-gpu.toml --site frontier --dry-run
+```
+
+**On LUMI** (the `lumi-hpc` skill has the cluster): Frontier's GPU nodes, reached
+with ssh, so SimLaunch prepares and submits there directly. CPU jobs are refused
+while the project's CPU hours are spent. `jobs/lumi-gpu.toml`,
+`jobs/lumi-mpi.toml`, `jobs/lumi-mpi-bench.toml` and
+`jobs/lumi-mpi-breakdown.toml` are the Frontier specs of the same names, in `dev-g`,
+which takes one job at a time: submit the next when the last has ended. The three
+MPI specs need TreeAMR's branch `eschnett-claude/static-workgroup` until a release
+has it (`jobs/lumi-mpi.toml`'s header). `jobs/lumi-holes-ab.toml` compares the hole
+kernels of two versions of the package (`--variant`), `jobs/lumi-workgroup.toml` and
+`jobs/lumi-split-hole.toml` time AMD's defaults. Ten minutes to three quarters of
+an hour each (`CODE.md`, "The right-hand side on an MI250X" and "Running distributed"):
+
+```bash
+simlaunch submit <study> jobs/lumi-gpu.toml --site lumi --dry-run
+```
+
 **On Nibi** (the `nibi-hpc` skill has the cluster): step H3's `v = 3/10` pair
 ran on eight H100s of one node from an environment with Symmetry's HPC-X
 environment's `Project.toml` and `Manifest.toml` and
@@ -1043,6 +1084,12 @@ what is specific to a GR code. Each is in `CODE.md` with its reason.
   it.** `fitted_interior` reads the coarsest spacing of the blocks the layer
   lives in.
   See `CODE.md`, "The tracked geometry".
+- **On an AMD GPU the right-hand side is the kernels of `src/split.jl`, not
+  `gh_rhs_kernel!`** (`CODE.md`, "The right-hand side split into kernels"). A new term of
+  `F` goes into both: `gh_rhs_head`/`gh_rhs_pi` and the split's coefficients, source or Π
+  component; a new branch of the interior goes into `gh_rhs_point!` alone, which both use.
+  `test/split_tests.jl` compares them on the CPU. The split's first launches do evaluate
+  `F` in the core, and its last overwrites every core point without reading it.
 - **`F` is never evaluated where `w = 0`.** The frozen core holds
   finite, stale data by design — the analytic solution is singular
   inside it — and `F` of that data may be `NaN`; `0 · NaN = NaN`. The

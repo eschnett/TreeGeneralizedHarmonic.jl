@@ -1,0 +1,63 @@
+# Why a hole's right-hand side is slower on LUMI (job 24852345) than on Frontier
+# (OLCF jobs 6188839, 6217314): the kernel as it is (`now`), without commit 8f5d599
+# (`before`), and without its separate path for the points outside every layer alone
+# (`nobranch`), on `bench/rhs_amdgpu_probe.jl`'s hole cases.
+#
+#     simlaunch snapshot . --study <study> --variant before=<dir> --variant nobranch=<dir>
+#
+# <dir> is a copy of this project with the other version of `src/`, and with the same
+# TreeAMR by path: one whose `map_blocks!` builds the kernel for its workgroup (its
+# branch `eschnett-claude/static-workgroup`). Passed in five minutes, job 24853242 on
+# 2027-01-01: the separate path is the whole difference, and pays with a packed
+# workgroup (`CODE.md`, "The right-hand side on an MI250X").
+name = "lumi-holes-ab"
+julia = "1.13"
+site = "lumi"
+env = "amdgpu"
+time = "0:40:00"
+queue = "dev-g"
+resources = { gpus = 8 }
+mode = "parallel"
+threads = 7
+
+[[run]]
+label = "hole-n16-now"
+cmd = "bench/rhs_amdgpu_probe.jl case=hole N=16 roots=2 out=out"
+
+[[run]]
+label = "hole-n32-now"
+cmd = "bench/rhs_amdgpu_probe.jl case=hole N=32 roots=1 out=out"
+
+[[run]]
+label = "fitted-n32-now"
+cmd = "bench/rhs_amdgpu_probe.jl case=fitted N=32 roots=4 out=out"
+
+[[run]]
+label = "hole-n16-before"
+variant = "before"
+cmd = "bench/rhs_amdgpu_probe.jl case=hole N=16 roots=2 out=out"
+
+[[run]]
+label = "hole-n32-before"
+variant = "before"
+cmd = "bench/rhs_amdgpu_probe.jl case=hole N=32 roots=1 out=out"
+
+[[run]]
+label = "fitted-n32-before"
+variant = "before"
+cmd = "bench/rhs_amdgpu_probe.jl case=fitted N=32 roots=4 out=out"
+
+[[run]]
+label = "hole-n32-nobranch"
+variant = "nobranch"
+cmd = "bench/rhs_amdgpu_probe.jl case=hole N=32 roots=1 out=out"
+
+[[run]]
+label = "fitted-n32-nobranch"
+variant = "nobranch"
+cmd = "bench/rhs_amdgpu_probe.jl case=fitted N=32 roots=4 out=out"
+
+[after]
+cmd = """
+for d in $SIMLAUNCH_JOBDIRS; do echo "=== $d"; grep -E '^#|^  |^      ' "$d"/output.log || true; done
+"""

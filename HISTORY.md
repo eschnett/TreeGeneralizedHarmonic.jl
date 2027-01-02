@@ -126,6 +126,7 @@ The briefs of the finished steps are under
   - [The ball's right-hand side on an H100 (2026-12-30)](#the-balls-right-hand-side-on-an-h100-2026-12-30)
   - [The right-hand side on a CPU](CODE.md#the-right-hand-side-on-a-cpu)
   - [The run scripts](#the-run-scripts)
+  - [The right-hand side on an MI250X](#the-right-hand-side-on-an-mi250x)
 - [Binary black holes](#binary-black-holes)
   - [The design proposed on 2026-10-25](#the-design-proposed-on-2026-10-25)
   - [Steps B1–B3 and the review (2026-10-25 to 2026-10-30)](#steps-b1b3-and-the-review-2026-10-25-to-2026-10-30)
@@ -1832,6 +1833,68 @@ along `x` on the quadrant (and `test/boosted_study.jl` reads such runs), from
 production row is the default `4/M` (the moving layer's target rate), and
 `rho=8` is no longer needed. From 2026-10-22 a production run takes
 `chunk=1 split=0`.
+
+### The right-hand side on an MI250X
+
+Frontier's first device job (OLCF 6178724, 2026-12-13, AMDGPU.jl 2.8,
+KernelAbstractions 0.9) ran the kernel at 21–39 ns a point on a GCD against the
+H200's 1.05–1.74. A probe that compiled it under each launch bound through
+GPUCompiler's target (OLCF 6179956, 2026-12-14) found the cause: unbounded, the
+backend budgeted registers for a workgroup of 1024 and spilled about 790; under a
+bound of 128 or 64 it ran at about 5.3 ns, over `N³` rather than the closed box.
+AMDGPU.jl 2.11 bounds a KernelAbstractions kernel built for a fixed workgroup;
+after the move to KernelAbstractions 0.10 the infrastructure job of 2026-12-16
+(OLCF 6188839, 6188841; `jobs/frontier-infra*.toml`) measured the shapes, and
+TreeAMR 0.4.1's `map_blocks!(…; workgroupsize)`, which handed the size to the
+launch, at 57 ns — worse than unbounded. On 2026-12-18 Erik decided both halves:
+TreeAMR builds the kernel for the size it is given, and this package launches the
+right-hand side with `(64, 1, 1, 1)` on an AMD GPU. That default was chosen from the
+gauge wave's kernel alone, and the first runs with it (OLCF 6198014, 2026-12-21) showed
+it wrong: the wave 1.8–2.6 times faster, every hole 1.3–2.4 times slower. It was taken
+back the same day, before it was on `main`; the keyword stayed. The sweep on the hole
+kernels (OLCF 6217314, 2026-12-22) found why, empty lanes, and that packed shapes gain a
+hole at most a fifth.
+
+Those measurements were of the kernel before `8f5d599` (2026-12-30). The right-hand side
+with scatter and fill, ns per owned point (unbounded in job 6188839, `(64, 1, 1, 1)` in
+job 6198014), the octant hole's evolution taking 1.28× as long with `(64, 1, 1, 1)`:
+
+| Mesh | wave, unbounded | wave, 64×1 | hole, unbounded | hole, 64×1 |
+|---|---|---|---|---|
+| `16³`, 512 blocks | 30.9 | 17.6 | 36.1 | 71.4 |
+| `24³`, 512 blocks | 25.9 | 13.0 | 24.9 | 42.7 |
+| `32³`, 64 (wave), 120 (hole) | 28.2 | 10.7 | 25.4 | 32.9 |
+
+and the kernel alone by workgroup (job 6217314, `jobs/frontier-holes.toml`; *packed* is
+the fastest of the shapes that fill the wavefronts at that block size):
+
+| Kernel | Block | backend's | `(64, 1, 1)` | packed |
+|---|---|---|---|---|
+| octant, `:fitted`, algebraic source | `16³` | **20.2** | 56.9 | 21.6 `(17, 5, 3)` |
+| | `24³` | 17.0 | 36.7 | **16.5** `(25, 5, 2)` |
+| | `32³` | 20.2 | 29.5 | **16.8** `(11, 11, 1)` |
+| | `48³` | 17.0 | 20.0 | **14.7** `(49, 5, 1)` |
+| `:damped`, sampled source | `16³` | 20.1 | 55.9 | **19.8** `(17, 5, 3)` |
+| | `32³` | 20.4 | 27.9 | **16.0** `(11, 11, 1)` |
+| gauge wave | `16³` | 26.6 | 13.1 | **9.4** `(17, 1, 3)` |
+| | `32³` | 25.5 | 9.6 | **8.3** `(7, 3, 3)` |
+
+On 2027-01-01 the same rows ran on LUMI (jobs 24852345, 24852675, 24853371, 24853795;
+`jobs/lumi-*.toml`), whose `dev-g` started each within the hour while Frontier's MPI jobs
+of 2026-12-27 still waited. Every printed digit was Frontier's and the gauge wave's time
+too, but the hole's right-hand side was 15–39 % slower. The A/B job (24853242) traced it to
+`8f5d599`, which gave the points outside a hole's layer a path of their own and had been
+measured on an H100 and an H200 only. The same job showed that with the path a kernel
+built for a packed workgroup is 2.7–3.2 times faster than the backend's launch, which
+reversed the December conclusion that packing gains a hole little. Erik decided the same
+day to make a packed shape the default on an AMD GPU, chosen from the block size
+(`CODE.md`, "The right-hand side on an MI250X").
+
+The kernel's split had been measured on an H200 in October 2026 and left out, since it
+gained 6 % there. Erik asked for it on AMD on 2027-01-01, on the gauge wave first (LUMI job
+24855244: 1.8 to 2.2 times faster in three kernels) and then, as that helped, on a hole
+(job 24855496, 2027-01-02: 1.6 to 1.9 times), and decided that it would then be AMD's
+default (`CODE.md`, "The right-hand side split into kernels").
 
 ## Binary black holes
 

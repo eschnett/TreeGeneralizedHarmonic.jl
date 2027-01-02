@@ -64,7 +64,7 @@ using ApparentHorizonFinder: ADMVars, find_horizon, horizon_grid,
 import Adapt
 import KernelAbstractions
 using KernelAbstractions: @Const, @index, @kernel
-using KernelAbstractions: Backend, CPU, allocate, get_backend
+using KernelAbstractions: Backend, CPU, allocate, get_backend, synchronize
 using KorzynskiSpin: horizon_spin
 using LinearAlgebra: Symmetric, UpperTriangular, cond, det, dot, eigvals, qr, tr
 using Dates: Dates, DateTime
@@ -176,7 +176,7 @@ export dirichlet, has_outer_face, state_parity, even_parity, state_rotation,
 
 # Evolution
 export GHProblem, gh_rhs!, gh_dt, max_speed, convergence_rate
-export default_simd_width
+export default_simd_width, default_workgroupsize, default_split_rhs
 export gh_step_limiter!, paste_interior!
 
 # The time integrator (IMEXRungeKutta's RK4 by block owner, 2026-09-26)
@@ -253,6 +253,7 @@ include("boundaries.jl")
 # (added 2026-10-05).
 include("lanes.jl")
 include("evolution.jl")
+include("split.jl")        # 2027-01-01: the right-hand side as several kernels
 include("ball.jl")         # step B5: the cube and the shells
 include("admvars.jl")      # 2026-11-05: the vertex metric in ADM variables
 # After `evolution.jl` and `bounds.jl`: the integrator couples `gh_rhs!` to

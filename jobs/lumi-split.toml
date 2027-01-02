@@ -1,0 +1,36 @@
+# The right-hand side split into two and three kernels on an MI250X GCD, on the gauge
+# wave (added 2027-01-01): `bench/rhs_split_amdgpu.jl`, whose header says what the parts
+# are, at three block sizes side by side, one GCD each.
+#
+#     simlaunch snapshot <copy> --study <study> --note "<what for>"
+#     simlaunch prepare <study> --site lumi --spec jobs/lumi-split.toml
+#     simlaunch submit <study> jobs/lumi-split.toml --site lumi
+#
+# A run whose split does not give the fused kernel's `du` to `1e-12` exits 1. Passed, job
+# 24855244 on 2027-01-01: three kernels, a Π component a lane, are 1.8 to 2.2 times faster.
+name = "lumi-split"
+julia = "1.13"                      # the package's floor (CLAUDE.md, "Repository facts")
+site = "lumi"
+env = "amdgpu"
+time = "0:30:00"
+queue = "dev-g"                     # `--queue small-g` for the long queue
+resources = { gpus = 3 }
+mode = "parallel"
+threads = 7                         # a GCD's cores
+
+[[run]]
+label = "n16"
+cmd = "bench/rhs_split_amdgpu.jl N=16 roots=8 out=out"
+
+[[run]]
+label = "n24"
+cmd = "bench/rhs_split_amdgpu.jl N=24 roots=8 out=out"
+
+[[run]]
+label = "n32"
+cmd = "bench/rhs_split_amdgpu.jl N=32 roots=8 out=out"
+
+[after]
+cmd = """
+for d in $SIMLAUNCH_JOBDIRS; do echo "=== $d"; grep -E '^#|^  ' "$d"/output.log || true; done
+"""

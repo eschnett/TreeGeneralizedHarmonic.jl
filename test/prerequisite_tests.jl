@@ -269,7 +269,7 @@ const TREEAMR_NAMES = (
 # `glue_read_leaves`, the leaves a glue's stencils read, which `regrid!` keeps
 # at their level; since 2026-12-18 `glue_kept` is TreeAMR's `kept_blocks` (in
 # `TREEAMR_NAMES`), and `ball_tests.jl` still reads these leaves to check it.
-const TREEAMR_INTERNAL = (:threadchunks, :inside, :stencil_hits, :stencil_position,
+const TREEAMR_INTERNAL = (:threadchunks, :launch_by_owner!, :inside, :stencil_hits, :stencil_position,
                           :commrank, :commsize, :allgather, :allgatherv, :bcast,
                           :RegridMark, :combine, :hasreflecting, :patch_turn,
                           :ispatched, :glue_read_leaves)

@@ -450,8 +450,9 @@ no lanes for) or for each point of a group of `W` that straddles the hole's laye
                                ε_KO, interior, t, tw, t_f, rate, trail, fitp, I,
                                ::Val{G}, ::Val{q}, ::Val{HASH}, ::Val{DISS},
                                ::Val{INT}, mat=nothing,
-                               ::Val{HASMATTER}=Val(false)) where {G,q,HASH,DISS,INT,
-                                                                  HASMATTER}
+                               ::Val{HASMATTER}=Val(false),
+                               ::Val{STORED}=Val(false)) where {G,q,HASH,DISS,INT,
+                                                                HASMATTER,STORED}
     b = I[4]
     inner = (I[1], I[2], I[3])                    # state-layout index
     T = eltype(du)
@@ -496,9 +497,12 @@ no lanes for) or for each point of a group of `W` that straddles the hole's laye
     if INT === :none || outside_all(interior, t, x)
         # `F` itself, each component stored as it is finished
         # ([`gh_rhs_store!`](@ref), amended 2026-10-05).
-        o, sd = state_offset(du, I)
-        gh_rhs_store!(du, o, sd, T, work, Hwork, inner, b, x, t, var, st, sv, inv_h,
-                      γ0, γ2, εh, Val(q), Val(HASH), Val(DISS), mat, Val(HASMATTER))
+        # With `STORED` the kernels of `split.jl` have left it in `du` already.
+        if !STORED
+            o, sd = state_offset(du, I)
+            gh_rhs_store!(du, o, sd, T, work, Hwork, inner, b, x, t, var, st, sv, inv_h,
+                          γ0, γ2, εh, Val(q), Val(HASH), Val(DISS), mat, Val(HASMATTER))
+        end
     else
         # The one hole that acts here (step B3): for several holes the hole
         # deepest in its own layer — `CODE.md`'s composition, `w = min w_A`,
@@ -588,7 +592,8 @@ no lanes for) or for each point of a group of `W` that straddles the hole's laye
                 end
             end
         else
-            ∂ₜh, ∂ₜΠ = gh_rhs_at_point(T, work, Hwork, inner, b, x, t, var, st, sv,
+            ∂ₜh, ∂ₜΠ = STORED ? stored_rates(du, I) :
+                       gh_rhs_at_point(T, work, Hwork, inner, b, x, t, var, st, sv,
                                        inv_h, γ0, γ2, εh, Val(q), Val(HASH),
                                        Val(DISS), mat, Val(HASMATTER))
             if is_outside(ia, g)
@@ -985,8 +990,22 @@ default, is the host's ([`default_simd_width`](@ref) — four `Float64` on AVX2 
 aarch64, eight with AVX-512, one on a device), and `1` is the scalar kernel. The
 lanes compute the scalar kernel's numbers to roundoff, and the same numbers at any
 thread count.
+
+`workgroupsize` is the right-hand-side kernel's workgroup on a device (added
+2026-12-18; `CODE.md`, "The right-hand side on an MI250X"): a tuple with a size per
+axis of its launch, the three of a block's box and the block axis (`1`), or
+`nothing` for the backend's own choice. The default is
+[`default_workgroupsize`](@ref)'s: a shape that fills an AMD GPU's wavefronts from a
+block's `N + 1` points an edge, and `nothing` on every other backend. TreeAMR's
+`map_blocks!` builds the kernel for it, and an AMD GPU then bounds the kernel's
+registers by it. The CPU ignores it. Any size gives the same numbers bit for bit.
+
+`split_rhs` launches the right-hand side as several kernels instead of one (added
+2027-01-01; `CODE.md`, "The right-hand side split into kernels"), which need thirteen
+more values a point (`split`). The numbers are the same to roundoff. The default is
+[`default_split_rhs`](@ref)'s; the ball has the fused kernel alone.
 """
-struct GHProblem{T,G,q,HASH,DISS,INT,W,F,S,H,D,O,V,C,I,A,X,Y,B}
+struct GHProblem{T,G,q,HASH,DISS,INT,W,F,S,H,D,O,V,C,I,A,X,Y,B,K,Z}
     U::F
     schedule::S
     Hsrc::H                      # the sampled gauge source, or `nothing`
@@ -1027,6 +1046,13 @@ struct GHProblem{T,G,q,HASH,DISS,INT,W,F,S,H,D,O,V,C,I,A,X,Y,B}
     # a forest of patches (`ball.jl`). Last, so that every method that names the
     # leading parameters dispatches as before.
     ball::B
+    # The right-hand-side kernel's workgroup on a device (added 2026-12-18), a
+    # tuple a size per axis of its launch, or `nothing` for the backend's own
+    # (`default_workgroupsize`). After `ball`, for the same reason.
+    workgroupsize::K
+    # The coefficients the split right-hand side hands from kernel to kernel
+    # (`split.jl`, added 2027-01-01), or `nothing` for the fused kernel.
+    split::Z
 end
 
 function GHProblem(U::FieldSet{T,3}, schedule, case::GHCase{T}; q::Integer,
@@ -1034,7 +1060,11 @@ function GHProblem(U::FieldSet{T,3}, schedule, case::GHCase{T}; q::Integer,
                    accounting=nothing, target=nothing, fits=nothing,
                    t_target=zero(T), target_rate::Bool=false, trail=zero(T),
                    target_exact::Bool=false, simd_width=nothing, layout=nothing,
-                   frozen::Bool=false) where {T}
+                   frozen::Bool=false,
+                   workgroupsize=default_workgroupsize(get_backend(U.work),
+                                                       ntuple(d -> U.forest.N + 1,
+                                                              Val(3))),
+                   split_rhs=nothing) where {T}
     q ≥ 2 && iseven(q) || throw(ArgumentError(
         "the finite-difference order must be even and at least 2, so that " *
         "the centered stencils have an integer half-width q/2 and CODE.md's " *
@@ -1167,14 +1197,24 @@ function GHProblem(U::FieldSet{T,3}, schedule, case::GHCase{T}; q::Integer,
     # asks for another — `simd_width = 1` is the scalar kernel.
     W = simd_width === nothing ? default_simd_width(T, backend, U.forest.N) :
         check_simd_width(simd_width, T, backend, U.forest.N)
+    wg = check_workgroupsize(workgroupsize)
+    # A ball's shells have no split kernels, so a ball keeps the fused one; asking for
+    # the split there is refused rather than dropped.
+    split_rhs === true && ball !== nothing && throw(ArgumentError(
+        "split_rhs = true asks for the right-hand side's split kernels, which the " *
+        "ball's shells do not have (CODE.md, \"The right-hand side split into " *
+        "kernels\"). Leave it out."))
+    coef = split_work(U, ball === nothing &&
+                         (split_rhs === nothing ? default_split_rhs(backend) : split_rhs))
     return GHProblem{T,U.G,Int(q),HASH,DISS,INT,W,typeof(U),typeof(schedule),
                      typeof(Hsrc),typeof(diag),typeof(origins),
                      typeof(spacings),typeof(case),typeof(interior),
-                     typeof(accounting),typeof(target),typeof(fits),typeof(ball)}(
+                     typeof(accounting),typeof(target),typeof(fits),typeof(ball),
+                     typeof(wg),typeof(coef)}(
         U, schedule, Hsrc, diag, origins, spacings, case, interior,
         accounting, target, fits, T(t_target), target_rate, T(trail),
         target_exact, hasdirichlet, Val(U.G),
-        Val(Int(q)), Val(HASH), Val(DISS), Val(INT), Val(W), ball)
+        Val(Int(q)), Val(HASH), Val(DISS), Val(INT), Val(W), ball, wg, coef)
 end
 
 # A forest of patches needs its atlas: the positions are logical without it.
@@ -1277,11 +1317,13 @@ function with_interior(p::GHProblem{T,G,q,HASH,DISS,INT0,W}, interior;
     return GHProblem{T,G,q,HASH,DISS,INT,W,typeof(p.U),typeof(p.schedule),
                      typeof(p.Hsrc),typeof(p.diag),typeof(p.origins),
                      typeof(p.spacings),typeof(p.case),typeof(interior),
-                     typeof(p.accounting),typeof(target),typeof(fits),typeof(p.ball)}(
+                     typeof(p.accounting),typeof(target),typeof(fits),typeof(p.ball),
+                     typeof(p.workgroupsize),typeof(p.split)}(
         p.U, p.schedule, p.Hsrc, p.diag, p.origins, p.spacings, p.case,
         interior, p.accounting, target, fits, T(t_target), target_rate,
         T(trail), target_exact, p.hasdirichlet,
-        p.valG, p.valq, p.valH, p.valdiss, Val(INT), p.valsimd, p.ball)
+        p.valG, p.valq, p.valH, p.valdiss, Val(INT), p.valsimd, p.ball,
+        p.workgroupsize, p.split)
 end
 
 """
@@ -1309,11 +1351,12 @@ function with_case(p::GHProblem{T,G,q,HASH,DISS,INT,W}, case::GHCase{T};
                      typeof(q2.schedule),typeof(Hsrc),typeof(q2.diag),
                      typeof(q2.origins),typeof(q2.spacings),typeof(case),
                      typeof(interior),typeof(q2.accounting),typeof(q2.target),
-                     typeof(q2.fits),typeof(q2.ball)}(
+                     typeof(q2.fits),typeof(q2.ball),typeof(q2.workgroupsize),
+                     typeof(q2.split)}(
         q2.U, q2.schedule, Hsrc, q2.diag, q2.origins, q2.spacings, case, interior,
         q2.accounting, q2.target, q2.fits, q2.t_target, q2.target_rate, q2.trail,
         q2.target_exact, q2.hasdirichlet, q2.valG, q2.valq, q2.valH, q2.valdiss,
-        q2.valint, q2.valsimd, q2.ball)
+        q2.valint, q2.valsimd, q2.ball, q2.workgroupsize, q2.split)
 end
 
 """
@@ -1536,9 +1579,12 @@ stays unified (`CODE.md`, "Every state is unified"). On the ball the outer
 sphere's `du` is first set to the hook's rate ([`ball_wall_rates!`](@ref)).
 """
 function rhs!(du, p::GHProblem, t; matter=nothing)
-    if p.ball === nothing
+    if p.split !== nothing
+        split_rhs!(du, p, t, bind_matter(matter, p.U))
+    elseif p.ball === nothing
         map_blocks!(gh_rhs_kernel!, p.U,
-                    gh_rhs_kernel_args(p, du, t, bind_matter(matter, p.U))...)
+                    gh_rhs_kernel_args(p, du, t, bind_matter(matter, p.U))...;
+                    workgroupsize=p.workgroupsize)
     else
         # The cube and the shells (step B5), `ball.jl`: one launch over the closed
         # range, the branch per block on its patch; then the prescribed sphere's

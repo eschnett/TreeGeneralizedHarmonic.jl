@@ -1,0 +1,67 @@
+# The cost of a step over MPI on one LUMI-G node (added 2027-01-01):
+# `jobs/frontier-mpi-bench.toml`'s rows, strong scaling of the evolution alone on
+# one GCD and at 2, 4 and 8 ranks, through host buffers. On Frontier three of them
+# were lost to page-locked mirrors (OLCF job 6188844).
+#
+#     simlaunch snapshot <copy> --study <study> --note "<what for>"
+#     simlaunch prepare <study> --site lumi --spec jobs/lumi-mpi-bench.toml
+#     simlaunch submit <study> jobs/lumi-mpi-bench.toml --site lumi
+#
+# The TreeAMR it needs, the recipe and the placement are `jobs/lumi-mpi.toml`'s.
+#
+# Passed in 25 minutes, job 24853371 on 2027-01-01.
+name = "lumi-mpi-bench"
+julia = "1.13"                      # the package's floor (CLAUDE.md, "Repository facts")
+site = "lumi"
+env = "amdgpu"
+mpi = "cray-gpu"                    # Cray MPICH with the GTL, in every run
+time = "1:30:00"
+queue = "dev-g"                     # `--queue small-g` for the long queue
+resources = { gpus = 8 }
+threads = 7                         # per rank: a GCD's cores
+
+[[run]]
+label = "steps-L32-serial"
+cmd = "bench/mpi_steps.jl steps_short=8 steps_long=64 backend=amdgpu L=32 N=32"
+
+[[run]]
+label = "steps-L32-n2"
+ranks = 2
+cmd = "bench/mpi_steps.jl steps_short=8 steps_long=64 backend=amdgpu L=32 N=32 mpi=true"
+
+[[run]]
+label = "steps-L32-n4"
+ranks = 4
+cmd = "bench/mpi_steps.jl steps_short=8 steps_long=64 backend=amdgpu L=32 N=32 mpi=true"
+
+[[run]]
+label = "steps-L32-n8"
+ranks = 8
+cmd = "bench/mpi_steps.jl steps_short=8 steps_long=64 backend=amdgpu L=32 N=32 mpi=true"
+
+[[run]]
+label = "steps-L48-serial"
+cmd = "bench/mpi_steps.jl steps_short=8 steps_long=64 backend=amdgpu L=48 N=48"
+
+[[run]]
+label = "steps-L48-n2"
+ranks = 2
+cmd = "bench/mpi_steps.jl steps_short=8 steps_long=64 backend=amdgpu L=48 N=48 mpi=true"
+
+[[run]]
+label = "steps-L48-n4"
+ranks = 4
+cmd = "bench/mpi_steps.jl steps_short=8 steps_long=64 backend=amdgpu L=48 N=48 mpi=true"
+
+[[run]]
+label = "steps-L48-n8"
+ranks = 8
+cmd = "bench/mpi_steps.jl steps_short=8 steps_long=64 backend=amdgpu L=48 N=48 mpi=true"
+
+[after]
+cmd = """
+for d in $SIMLAUNCH_JOBDIRS; do
+    echo "--- $d"
+    grep -E '^ranks=|ERROR|Error' "$d"/output.log || echo "FAILED"
+done
+"""
